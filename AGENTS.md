@@ -8,7 +8,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 [docs/PLAN.md](docs/PLAN.md) is the source of truth for what to build. Its "Decisions locked in" table holds requirements, not suggestions: ask Oleh before changing one.
 
-**Status:** milestones 1 (repo skeleton, `tools/validate`) and 2 (lint rules, run-checks, link checker, the checks CI job) are done. Milestone 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) is next. Update this line when a milestone's acceptance check passes.
+**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job) and 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) are done. Milestone 4 (the first weekly batch from the bootstrap targets) is next. Update this line when a milestone's acceptance check passes.
 
 ## Repo map
 
