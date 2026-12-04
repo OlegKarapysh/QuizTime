@@ -67,5 +67,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-007/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Ran the check and a raw-socket probe in Development (GET aborted without header, 204 with header); sources confirmed; no findings." }
 
-status: draft
+status: verified

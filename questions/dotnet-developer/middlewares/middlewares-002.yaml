@@ -75,5 +75,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Ran the check; handler control and empty 500 confirmed; all three sources state their claims; no findings." }
 
-status: draft
+status: verified

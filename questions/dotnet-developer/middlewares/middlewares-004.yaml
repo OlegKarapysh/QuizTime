@@ -52,9 +52,9 @@ answer: [a, c, e]
 
 explanation:
   takeaway: >-
-    Returning without calling `next` ends the request, and `app.Run` ends every
-    request that reaches it. Middleware added earlier still runs its code after
-    `next`.
+    Returning without calling `next` short-circuits the pipeline, and the first
+    `app.Run` always terminates it. Middleware added earlier still runs its code
+    after `next`.
   details: |
     Timing runs first and prints `Timing start`. The key check sets 401 and
     returns without calling `next`, so `app.Run` never runs and nothing writes a
@@ -77,11 +77,13 @@ sources:
   - kind: proof
     title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
-    look_for: "Each delegate can perform operations before and after the next delegate; a delegate can short-circuit by not calling next"
+    look_for: "Middleware added to the pipeline before the terminal middleware still processes code after their next.Invoke statements."
     checked: 2026-12-04
 
 verification:
   method: run
   check: checks/middlewares-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c, e], agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Round 1 (takeaway reworded to short-circuit): ran a Development variant and a keyed request; both sources state their claims; no findings." }
 
-status: draft
+status: verified

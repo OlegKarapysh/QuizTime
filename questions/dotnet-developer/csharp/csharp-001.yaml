@@ -43,7 +43,9 @@ explanation:
   details: |
     Operators are static, so the compiler picks `==` from the operands'
     compile-time types. `a` and `b` are typed `IPrice`, which declares no `==`,
-    so the predefined reference equality applies: two separate objects, `False`.
+    so there is no user-defined candidate and the predefined reference equality
+    applies: two separate objects, `False`. The record's `==` is declared on
+    `Price`, which the compiler never looks at here.
 
     `Equals` is virtual, so `a.Equals(b)` runs the record's synthesized override
     at run time. It compares the run-time type and every field: `True`.
@@ -56,23 +58,30 @@ explanation:
 
 sources:
   - kind: proof
-    title: "C# specification §12.15.7: Reference type equality operators"
-    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12157-reference-type-equality-operators
-    look_for: "The string == overload is not applicable when an operand's binding-time type is object, so reference equality is used"
-    checked: 2026-10-29
+    title: "C# specification §12.4.5: Binary operator overload resolution"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#1245-binary-operator-overload-resolution
+    look_for: "If the set of candidate user-defined operators is not empty, then this becomes the set of candidate operators for the operation. Otherwise, the predefined binary operator «op» implementations, including their lifted forms, become the set of candidate operators for the operation."
+    checked: 2026-12-04
   - kind: proof
-    title: "Equality operators: Reference types equality"
-    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/equality-operators#reference-types-equality
-    look_for: "Reference-type operands, excluding records, are equal by default only if they refer to the same object"
-    checked: 2026-10-29
+    title: "C# specification §12.4.6: Candidate user-defined operators"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#1246-candidate-user-defined-operators
+    look_for: "For all operator «op» declarations in T₀ and all lifted forms of such operators, if at least one operator is applicable (§12.6.4.2) with respect to the argument list A, then the set of candidate operators consists of all such applicable operators in T₀."
+    checked: 2026-12-04
   - kind: proof
     title: "Records: Value equality"
     url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record#value-equality
-    look_for: "The compiler synthesizes an Object.Equals(Object) override and the == and != operators for value equality"
-    checked: 2026-10-29
+    look_for: "To implement value equality, the compiler synthesizes several methods, including: An override of Object.Equals(Object). Overrides of operator == and operator !=."
+    checked: 2026-12-04
+  - kind: further
+    title: "Equality operators: Reference types equality"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/equality-operators#reference-types-equality
+    look_for: "By default, reference-type operands, excluding records, are equal if they refer to the same object"
+    checked: 2026-12-04
 
 verification:
   method: run
   check: checks/csharp-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Round 2 (proof moved to spec §12.4.5 and §12.4.6): ran the check; all four sources quoted verbatim; no findings." }
 
-status: draft
+status: verified

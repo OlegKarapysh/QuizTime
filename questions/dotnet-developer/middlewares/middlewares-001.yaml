@@ -10,7 +10,7 @@ targets: { dotnet: "10.0" }
 stem: |
   A Shop API on ASP.NET Core 10 configures its pipeline as below. The fragment
   starts after `var app = builder.Build();`. A client sends `GET /orders`. What
-  does the app print? Each option lists the printed lines in order.
+  do the `Console.WriteLine` calls print? Each option lists the lines in order.
 
 code:
   lang: csharp
@@ -61,7 +61,7 @@ sources:
   - kind: proof
     title: "ASP.NET Core middleware: Middleware order"
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
-    look_for: "The order middleware appears in Program defines the order they're invoked on a request, and the reverse order for the response"
+    look_for: "The order that middleware appears in the app's Program file defines the order in which middleware are invoked on a request with the reverse order for the response."
     checked: 2026-12-04
   - kind: proof
     title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
@@ -72,5 +72,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Round 1 (stem narrowed to the Console.WriteLine lines): ran the check in Production and Development; sources quoted verbatim; no findings." }
 
-status: draft
+status: verified

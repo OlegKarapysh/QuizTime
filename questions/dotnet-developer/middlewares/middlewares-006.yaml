@@ -8,10 +8,10 @@ type: single-choice
 targets: { dotnet: "10.0" }
 
 stem: |
-  A Shop API on ASP.NET Core 10 calls `UseRouting` explicitly. Its pipeline is
-  below; the fragment starts after `var app = builder.Build();`. A client sends
-  `GET /orders`. What does the app print? Each option lists the two printed
-  lines in order.
+  A Shop API on ASP.NET Core 10 configures its pipeline as below. The fragment
+  starts after `var app = builder.Build();`. A client sends `GET /orders`. What
+  do the `Console.WriteLine` calls print? Each option lists the two lines in
+  order.
 
 code:
   lang: csharp
@@ -45,8 +45,8 @@ explanation:
     endpoint; middleware after it sees the match before the endpoint runs.
   details: |
     The routing middleware matches the request against the mapped endpoints and
-    stores the result on the `HttpContext`. Before it runs, `GetEndpoint()` is
-    always null, so the first middleware prints `Before: False`. The second
+    stores the result on the `HttpContext`. Nothing in this pipeline sets an
+    endpoint before it, so `GetEndpoint()` is null and the first middleware prints `Before: False`. The second
     middleware runs after `UseRouting`, so it sees the `/orders` endpoint, even
     though the endpoint itself hasn't run yet: `After: True`.
 
@@ -72,5 +72,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Round 1 (stem narrowed to the Console.WriteLine calls): ran Production and Development copies; both sources state their claims; no findings." }
 
-status: draft
+status: verified
