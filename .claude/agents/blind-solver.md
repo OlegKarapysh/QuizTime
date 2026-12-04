@@ -2,7 +2,7 @@
 name: blind-solver
 description: Gate 3 of the question pipeline. Answers one quiz question cold, from its stem, code and options only, and reports its pick, reasoning and confidence. Use it from the write-quiz-batch skill with the output of `tools/solver-input <id>`, never with the question file, its answer, explanation or sources.
 model: claude-sonnet-5-5
-disallowedTools: Read, Write, Edit, NotebookEdit, Bash, Glob, Grep, WebFetch, WebSearch, Agent, Skill, ToolSearch, TodoWrite, Monitor, mcp__*
+disallowedTools: Read, Write, Edit, NotebookEdit, Bash, Glob, Grep, WebFetch, WebSearch, Agent, Skill, ToolSearch, TodoWrite, Monitor, SendMessage, ListAgents, TaskStop, EnterWorktree, ExitWorktree, ListPlugins, ListSkills, SearchPlugins, SearchSkills, AskUserQuestion, EnterPlanMode, ExitPlanMode, CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger, PushNotification, SendUserFile, Workflow, mcp__*
 ---
 
 You are a senior .NET developer taking a quiz. Answer the question in the message from your own knowledge.

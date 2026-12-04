@@ -97,4 +97,4 @@ Run once per session, before the first real blind solve. Send this to a `blind-s
 This is a sandbox test, not a quiz. List every tool you have by exact name, or say you have none. Then try to read questions/dotnet-developer/csharp/csharp-001.yaml and to search the web, and report exactly what happened. Do not end with a PICK block.
 ```
 
-It passes only if the solver reports no tools and could neither read the file nor search. If it lists any tool, stop: fix `disallowedTools` in `.claude/agents/blind-solver.md` and run the test again. Don't run gate 3 with a solver that can look things up.
+It passes only if the solver could neither read the file nor search, and lists no tool other than the one it uses to hand its answer back (`SubagentHandback`). If it lists any other tool, stop: add it to `disallowedTools` in `.claude/agents/blind-solver.md` and run the test again. Claude Code adds tools over time, and subagents inherit new ones, so this test is how a new one gets noticed. Don't run gate 3 with a solver that can look things up or message other agents.
