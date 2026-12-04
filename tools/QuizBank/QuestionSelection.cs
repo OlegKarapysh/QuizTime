@@ -8,8 +8,8 @@ public static class QuestionSelection
 {
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
 
-    // The rest of the bank, docs and the tool tests can't change what a check prints.
-    private static readonly string[] NoEffectOnChecks = ["questions/", "concepts/", "roadmaps/", "schema/", "docs/", "tools/QuizBank.Tests/", ".claude/", ".githooks/"];
+    // The rest of the bank, docs, the tool tests and the calibration questions can't change what a check prints.
+    private static readonly string[] NoEffectOnChecks = ["questions/", "concepts/", "roadmaps/", "schema/", "docs/", "tools/QuizBank.Tests/", "calibration/", ".claude/", ".githooks/"];
 
     /// <summary>The questions with these ids. Throws <see cref="ArgumentException"/> naming the first unknown id.</summary>
     public static IReadOnlyList<BankFile<Question>> ByIds(IReadOnlyList<BankFile<Question>> questions, IReadOnlyList<string> ids)
