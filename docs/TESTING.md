@@ -18,8 +18,9 @@ A bug in the code weakens the content without anyone noticing: a validator that 
 | Gate 1: lint rules (option lengths, pinned docs, check snippets, denylist) | `tools/validate` | ✓ | ✓, without denylist | ✓, without denylist | | now |
 | Gate 2: run checks | `tools/run-checks` | | changed questions | all | all | now |
 | Link check | `tools/check-links` | | changed questions | all | all | now |
-| Gates 3–5: blind solve, audit, fix loop | write-quiz-batch skill | | | | | milestone 3 |
-| Gate calibration | write-quiz-batch skill | | | | | milestone 3 |
+| Gate 1 on the calibration questions | `tools/verify` | | ✓ | ✓ | | now |
+| Gates 3–5: blind solve, audit, fix loop | write-quiz-batch skill | | | | | now |
+| Gate calibration | write-quiz-batch skill | | | | | now |
 
 CI's verify job runs `tools/verify`; its checks job runs `tools/run-checks` and `tools/check-links`. Those two stay out of `tools/verify` because they need Docker and the network. PLAN.md puts the lint rules in gate 1, so they belong in `tools/validate` and run wherever it runs. The denylist needs `private/`, which CI can't see, so it only runs locally: in the pre-commit hook and in the batch skill. The hook validates a copy of the staged files, so the `tools/validate` wrapper passes `--denylist` with the real repo root's `private/denylist.txt`. Without that file, validate says so in its summary line. When a tool lands, wire it into `tools/verify` (if it's offline and fast) or the checks job, the hook if it's fast, and CI in the same PR, and update this table.
 
@@ -47,7 +48,7 @@ The gates, in short. The full rules are in PLAN.md.
 
 1. **Schema and lint** (`tools/validate`).
 2. **Run it** (`tools/run-checks`): `checks/<id>/check.cs` or `check.sql` asserts the marked answer.
-3. **Blind solve** (`blind-solver` subagent): no tools, a different model from the writer, never sees the answer.
+3. **Blind solve** (`blind-solver` subagent): no tools, a different model from the writer, never sees the answer. Its whole prompt is the output of `tools/solver-input <id>`.
 4. **Adversarial audit** (`adversarial-reviewer` subagent): tries to break the question and opens every source.
 5. **Fix loop:** at most two rounds. Anything still failing is dropped and listed in the PR.
 
@@ -60,7 +61,7 @@ Rules for agents running the gates:
 
 ### Gate calibration
 
-The gates are prompts and code, and both drift. Milestone 3 plants three faulty questions: a wrong marked answer, two defensible answers, and a false sentence in an explanation. Keep them in a top-level `calibration/` folder laid out like the bank (`calibration/questions/`, `calibration/checks/`). That keeps them out of the pool in `questions/`, and out of `tools/`, where the test project would compile their checks and `tools/Directory.*.props` would break them as file-based apps.
+The gates are prompts and code, and both drift. Milestone 3 plants three faulty questions: a wrong marked answer, two defensible answers, and a false sentence in an explanation. Keep them in a top-level `calibration/` folder laid out like the bank (`calibration/questions/`, `calibration/checks/`). That keeps them out of the pool in `questions/`, and out of `tools/`, where the test project would compile their checks and `tools/Directory.*.props` would break them as file-based apps. `calibration/schema`, `roadmaps` and `concepts` are symlinks to the real ones, so every tool runs on it with `--root calibration`. `tools/verify` runs gate 1 on it; its checks never run in CI, because one of them fails on purpose. `calibration/README.md` is the answer key, and the procedure is in `.claude/skills/write-quiz-batch/references/calibration.md`.
 
 Re-run calibration whenever `SKILL.md`, a subagent prompt or the model behind a gate changes. Each planted fault must still be caught, and the run report names the gate that caught it. Put the results in the PR.
 
