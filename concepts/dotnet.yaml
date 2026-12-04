@@ -28,6 +28,26 @@
   area: ASP.NET Core / APIs
   nodes: [routing, middlewares]
 
+- id: middleware-short-circuit
+  idea: "A middleware that doesn't call next ends the request there: later middleware and the endpoint never run, but earlier middleware still runs its code after next"
+  area: ASP.NET Core / APIs
+  nodes: [middlewares]
+
+- id: response-headers-sent-with-body
+  idea: "Status and headers go out with the first body write; after that they are read-only, and OnStarting is the hook that runs just before they are sent"
+  area: ASP.NET Core / APIs
+  nodes: [middlewares]
+
+- id: middleware-constructed-once
+  idea: "Convention-based middleware is built once at startup, so a scoped service it takes in its constructor is not the request's instance; take it in InvokeAsync"
+  area: ASP.NET Core / APIs
+  nodes: [middlewares, service-lifetimes]
+
+- id: map-branch-does-not-rejoin
+  idea: "app.Map forks the pipeline for a path prefix and never rejoins it, and the branch sees the prefix moved from Path to PathBase"
+  area: ASP.NET Core / APIs
+  nodes: [middlewares]
+
 # EF Core & PostgreSQL
 
 - id: ef-update-detached-marks-all-modified
