@@ -1,0 +1,74 @@
+id: middlewares-005
+roadmap: dotnet-developer
+node: middlewares
+concept: routing-select-then-execute
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A minimal API on ASP.NET Core 10 runs in the Production environment and
+  calls neither `UseRouting` nor `UseEndpoints`. Its pipeline is below; the
+  fragment starts after `var app = builder.Build();`. A client sends
+  `GET /orders/42`, then `GET /orders/abc`. What does the app print?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine(context.GetEndpoint() is null ? "no match" : "matched");
+        await next(context);
+    });
+
+    app.MapGet("/orders/{id:int}", (int id) => $"Order {id}");
+
+options:
+  - { id: a, text: "no match, then no match" }
+  - { id: b, text: "matched, then matched" }
+  - { id: c, text: "no match, then matched" }
+  - { id: d, text: "matched, then no match" }
+answer: d
+
+explanation:
+  takeaway: >-
+    When the app doesn't call `UseRouting`, WebApplication adds it ahead of the
+    middleware in Program.cs, so that middleware already sees the selected
+    endpoint.
+  details: |
+    Routing works in two steps: `UseRouting` selects an endpoint and stores it
+    on the `HttpContext`, and the endpoint runs later, at the end of the
+    pipeline. WebApplication adds `UseRouting` itself when endpoints are mapped
+    and the app didn't call it, before the middleware added in Program.cs. So
+    `GetEndpoint()` already returns the match for `/orders/42`.
+
+    `/orders/abc` fails the `int` route constraint, so no endpoint is selected
+    and `GetEndpoint()` returns null.
+
+    The tempting `no match, then no match` assumes routing happens where
+    `MapGet` appears, after the middleware. `MapGet` only registers the
+    endpoint; selection happens at the start of the pipeline.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseRouting is added second, if the user code didn't already call UseRouting and endpoints are configured"
+    checked: 2026-12-04
+  - kind: proof
+    title: "Routing in ASP.NET Core: Routing basics"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#routing-basics
+    look_for: "WebApplicationBuilder configures a pipeline that wraps middleware added in Program.cs with UseRouting and UseEndpoints"
+    checked: 2026-12-04
+  - kind: proof
+    title: "Routing in ASP.NET Core: ASP.NET Core endpoint definition"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#aspnet-core-endpoint-definition
+    look_for: "If a match is found, the endpoint is non-null between UseRouting and UseEndpoints"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-005/check.cs
+
+status: draft

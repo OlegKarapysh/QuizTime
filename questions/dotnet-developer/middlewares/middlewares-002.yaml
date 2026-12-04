@@ -1,0 +1,79 @@
+id: middlewares-002
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-order-wraps-later
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Billing API on ASP.NET Core 10 runs in the Production environment and calls
+  `builder.Services.AddProblemDetails()`. Its pipeline is below; the fragment
+  starts after `var app = builder.Build();`. A client sends `GET /invoices/7`
+  without an `X-Tenant` header. What does the client get back?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.Headers.ContainsKey("X-Tenant"))
+            throw new InvalidOperationException("No tenant.");
+
+        await next(context);
+    });
+
+    app.UseExceptionHandler();
+
+    app.MapGet("/invoices/{id:int}", (int id) => $"Invoice {id}");
+
+options:
+  - { id: a, text: "A 500 with a ProblemDetails body written by the handler" }
+  - { id: b, text: "A 500 with an empty body, and the handler never runs" }
+  - { id: c, text: "A 400 with a ProblemDetails body, since routing hasn't run" }
+  - { id: d, text: "No status at all: Kestrel drops the connection mid-request" }
+answer: b
+
+explanation:
+  takeaway: >-
+    The exception handler only wraps the middleware added after it. An
+    exception thrown earlier never passes through it, so Kestrel answers with a
+    bare 500.
+  details: |
+    `UseExceptionHandler` catches exceptions by wrapping `next`: it sees only
+    what is thrown inside the part of the pipeline added after it. The tenant
+    check was added first, so it runs outside the handler, and its exception
+    goes straight up to the server.
+
+    Kestrel catches unhandled exceptions too. When the response hasn't started,
+    it sends a 500 with an empty body rather than dropping the connection. The
+    developer exception page isn't involved, since WebApplication adds it only in
+    Development.
+
+    The tempting ProblemDetails 500 is what the client would get if the check
+    ran after `UseExceptionHandler`, which is why exception handling goes first
+    in the pipeline.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "Exception-handling delegates should be called early in the pipeline, so they can catch exceptions that occur in later stages of the pipeline"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
+    look_for: "Exception Handler Middleware (UseExceptionHandler) catches exceptions thrown in the following middlewares"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseDeveloperExceptionPage is added first only when the environment is Development"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-002/check.cs
+
+status: draft

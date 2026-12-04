@@ -1,0 +1,76 @@
+id: middlewares-001
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-order-wraps-later
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 configures its pipeline as below. The fragment
+  starts after `var app = builder.Build();`. A client sends `GET /orders`. What
+  does the app print? Each option lists the printed lines in order.
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine("Timing in");
+        await next(context);
+        Console.WriteLine("Timing out");
+    });
+
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine("Tenant in");
+        await next(context);
+        Console.WriteLine("Tenant out");
+    });
+
+    app.MapGet("/orders", () =>
+    {
+        Console.WriteLine("Orders");
+        return "[]";
+    });
+
+options:
+  - { id: a, text: "Timing in, Tenant in, Orders, Timing out, Tenant out" }
+  - { id: b, text: "Tenant in, Timing in, Orders, Timing out, Tenant out" }
+  - { id: c, text: "Timing in, Tenant in, Orders, Tenant out, Timing out" }
+  - { id: d, text: "Timing in, Timing out, Tenant in, Tenant out, Orders" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Middleware runs in the order it's added on the way in and in reverse on the
+    way out, so the first one added wraps everything after it.
+  details: |
+    Each `app.Use` delegate runs its code before `await next(context)` on the
+    way in, then the rest of the pipeline runs, then its code after `next` on
+    the way out. Timing was added first, so it starts first and finishes last;
+    Tenant sits inside it, and the endpoint sits inside both.
+
+    The tempting `Timing in, Tenant in, Orders, Timing out, Tenant out` treats
+    the "out" halves as a second pass in registration order. There is no second
+    pass: `await next(context)` returns only after everything inside it is done,
+    so the inner Tenant finishes before the outer Timing resumes.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
+    look_for: "The order middleware appears in Program defines the order they're invoked on a request, and the reverse order for the response"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "Each delegate can perform operations before and after the next delegate"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-001/check.cs
+
+status: draft

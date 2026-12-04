@@ -1,0 +1,87 @@
+id: middlewares-004
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-short-circuit
+area: ASP.NET Core / APIs
+level: advanced
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders API on ASP.NET Core 10 configures its pipeline as below. The
+  fragment starts after `var app = builder.Build();`. A request arrives
+  without an `X-Api-Key` header. Which statements are true? Select all that
+  apply.
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine("Timing start");
+        await next(context);
+        Console.WriteLine($"Timing {context.Response.StatusCode}");
+    });
+
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.Headers.ContainsKey("X-Api-Key"))
+        {
+            context.Response.StatusCode = 401;
+            return;
+        }
+
+        await next(context);
+    });
+
+    app.Run(context => context.Response.WriteAsync("Orders"));
+
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine("Audit");
+        await next(context);
+    });
+
+options:
+  - { id: a, text: "The app prints \"Timing 401\"" }
+  - { id: b, text: "The app prints \"Audit\" once" }
+  - { id: c, text: "The client gets an empty body" }
+  - { id: d, text: "The client gets the body \"Orders\"" }
+  - { id: e, text: "The app prints \"Timing start\"" }
+answer: [a, c, e]
+
+explanation:
+  takeaway: >-
+    Returning without calling `next` ends the request, and `app.Run` ends every
+    request that reaches it. Middleware added earlier still runs its code after
+    `next`.
+  details: |
+    Timing runs first and prints `Timing start`. The key check sets 401 and
+    returns without calling `next`, so `app.Run` never runs and nothing writes a
+    body: the client gets an empty 401. Control then returns to Timing, which
+    prints `Timing 401`, because a short circuit only skips what comes after it.
+
+    `Audit` is never printed, for any request. `app.Run` is terminal: it gets no
+    `next`, so a `Use` added after the first `Run` can't be reached.
+
+    The tempting `Audit` assumes middleware runs because it was registered.
+    Registration only builds the chain; a delegate runs only if the one before
+    it calls `next`.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Run delegate"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#run-delegate
+    look_for: "The first Run delegate always terminates the pipeline; any Use or Run delegates after it aren't called"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "Each delegate can perform operations before and after the next delegate; a delegate can short-circuit by not calling next"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-004/check.cs
+
+status: draft
