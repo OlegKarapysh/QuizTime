@@ -152,6 +152,33 @@ public sealed class CliTests
         Assert.Equal("check-links: OK, 1 link in 1 question\n", stdout);
     }
 
+    // solver-input
+
+    [Fact]
+    public async Task Solver_input_prints_the_question_without_its_answer()
+    {
+        using var repo = new TestRepo();
+
+        var (exitCode, stdout, _) = await RunAsync("solver-input", "--root", repo.Root, "csharp-001");
+
+        Assert.Equal(0, exitCode);
+        Assert.StartsWith("Question csharp-001\n", stdout);
+        Assert.EndsWith("d) Throws at run\n", stdout);
+        Assert.DoesNotContain("interned", stdout);
+    }
+
+    [Fact]
+    public async Task Solver_input_for_an_unknown_id_exits_with_2()
+    {
+        using var repo = new TestRepo();
+
+        var (exitCode, stdout, stderr) = await RunAsync("solver-input", "--root", repo.Root, "csharp-404");
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal("", stdout);
+        Assert.Equal("No question has id 'csharp-404'.\n", stderr);
+    }
+
     // Usage
 
     [Theory]
@@ -164,6 +191,8 @@ public sealed class CliTests
     [InlineData("check-links", "--denylist", "names.txt")]
     [InlineData("run-checks", "csharp-001", "--changed-since", "main")]
     [InlineData("run-checks", "--changed-since")]
+    [InlineData("solver-input")]
+    [InlineData("solver-input", "--changed-since", "main")]
     public async Task Bad_usage_exits_with_2(params string[] args)
     {
         var (exitCode, _, stderr) = await RunAsync(args);

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Gate 3: prints what the blind solver may see of each question id: area, level, targets, stem, code
+# and options, never the answer, explanation or sources. The write-quiz-batch skill sends this text to
+# the blind-solver subagent as its whole prompt.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec dotnet run --project "$root/tools/QuizBank" --verbosity quiet -- solver-input --root "$root" "$@"
