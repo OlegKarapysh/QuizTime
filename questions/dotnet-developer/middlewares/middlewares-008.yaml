@@ -1,0 +1,72 @@
+id: middlewares-008
+roadmap: dotnet-developer
+node: middlewares
+concept: response-headers-sent-with-body
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 records the status code in a response header.
+  The fragment starts after `var app = builder.Build();`. A client sends
+  `GET /orders/8`. What does the client see?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["X-Status-Seen"] = $"{context.Response.StatusCode}";
+            return Task.CompletedTask;
+        });
+
+        await next(context);
+    });
+
+    app.MapGet("/orders/{id:int}", (int id) =>
+        id == 7 ? Results.Ok(new { id }) : Results.NotFound());
+
+options:
+  - { id: a, text: "A 404 with X-Status-Seen: 404" }
+  - { id: b, text: "A 404 with X-Status-Seen: 200" }
+  - { id: c, text: "A 404, no header: no body was sent" }
+  - { id: d, text: "A 500: headers were read-only by then" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `OnStarting` callbacks run just before the status and headers are sent, so
+    they see the final status and can still change headers.
+  details: |
+    The callback is registered before `next` but doesn't run then. It runs when
+    the response starts: at the first body write, or, for a response with no
+    body, when the pipeline finishes. By then the endpoint has set 404, so the
+    header says 404. Headers are still writable inside the callback, because
+    nothing has been sent yet.
+
+    The tempting `X-Status-Seen: 200` assumes the lambda reads the status when
+    it's registered. It reads `context.Response.StatusCode` when it runs.
+
+    An empty body doesn't skip the callback: every response sends a status line
+    and headers, so every response starts once.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core best practices: Do not modify the status code or headers after the response body has started"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-modify-the-status-code-or-headers-after-the-response-body-has-started
+    look_for: "The example uses HttpResponse.OnStarting to set the headers before the response headers are flushed to the client"
+    checked: 2026-12-04
+  - kind: further
+    title: "HttpResponse.OnStarting method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httpresponse.onstarting?view=aspnetcore-10.0
+    look_for: "Adds a delegate to be invoked just before response headers will be sent to the client"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-008/check.cs
+
+status: draft

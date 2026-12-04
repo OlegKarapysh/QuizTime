@@ -1,0 +1,71 @@
+id: middlewares-007
+roadmap: dotnet-developer
+node: middlewares
+concept: response-headers-sent-with-body
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders API on ASP.NET Core 10 adds a timing header in middleware. The
+  fragment starts after `var app = builder.Build();`. A client sends
+  `GET /orders` and `DELETE /orders/7`. Which responses arrive with an
+  `X-Elapsed-Ms` header?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        await next(context);
+        var elapsed = TimeProvider.System.GetElapsedTime(started);
+        context.Response.Headers["X-Elapsed-Ms"] = $"{elapsed.TotalMilliseconds:F0}";
+    });
+
+    app.MapGet("/orders", () => "[]");
+    app.MapDelete("/orders/{id:int}", (int id) => Results.NoContent());
+
+options:
+  - { id: a, text: "Both responses carry the header" }
+  - { id: b, text: "Only the DELETE response has it" }
+  - { id: c, text: "Only the GET response carries it" }
+  - { id: d, text: "Neither response carries it" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Headers are sent with the first byte of the body. After an endpoint writes a
+    body, setting a header throws; set it in `Response.OnStarting` instead.
+  details: |
+    The GET endpoint writes `[]`, which starts the response: status and headers
+    go out before the body. When control returns to the middleware, the headers
+    are read-only, so the assignment throws `InvalidOperationException` and the
+    response is aborted without the header.
+
+    The DELETE endpoint returns 204 and writes no body, so the response hasn't
+    started when the middleware resumes. The header is still writable and is
+    sent with the 204.
+
+    The tempting "both" assumes headers are collected until the pipeline
+    finishes. They are only buffered until the body starts. Registering the
+    header in `context.Response.OnStarting` before `next` works for both.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core best practices: Do not modify the status code or headers after the response body has started"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-modify-the-status-code-or-headers-after-the-response-body-has-started
+    look_for: "Setting headers after next() has written to the response throws; OnStarting sets headers before they're flushed"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "After an HttpResponse is started, changes result in an exception; check HasStarted"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-007/check.cs
+
+status: draft
