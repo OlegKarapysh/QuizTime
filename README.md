@@ -19,8 +19,7 @@ The full plan, decisions and milestones are in [docs/PLAN.md](docs/PLAN.md).
 | `tools/` | `QuizBank` (.NET 10 console app), its tests, and one wrapper script per tool |
 | `private/` | Git-ignored: weekly exports and the name denylist |
 
-Still to come, by milestone: the `write-quiz-batch` skill and its subagents (3); the roadmap
-app in `app/` (5).
+Still to come, by milestone: the first weekly batch (4); the roadmap app in `app/` (5).
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md), with the style in
 [docs/CODE_STYLE.md](docs/CODE_STYLE.md) and the testing strategy in
