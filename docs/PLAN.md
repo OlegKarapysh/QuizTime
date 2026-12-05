@@ -1,10 +1,10 @@
-# Daily .NET quiz + Brights roadmap quizzes: implementation plan
+# Daily .NET quiz + roadmap quizzes: implementation plan
 
 Oct 29, 2026 · @Oleh
 
 ## Goal and context
 
-One public question bank will serve both Oleh's daily .NET quiz and the Brights roadmap skill quizzes. Claude Code writes and verifies questions in weekly batches. Oleh answers and rates 7 a day in claude.ai, and questions he rates 4–5 become the coworker-facing roadmap quizzes.
+One public question bank will serve both Oleh's daily .NET quiz and the in-house roadmap skill quizzes. Claude Code writes and verifies questions in weekly batches. Oleh answers and rates 7 a day in claude.ai, and questions he rates 4–5 become the coworker-facing roadmap quizzes.
 
 The bar: no question reaches anyone unverified. Every marked answer is checked by running code where possible, by a blind solver, by an adversarial reviewer, and against sources that were opened and confirmed.
 
