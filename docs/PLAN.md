@@ -1,10 +1,10 @@
-# Daily .NET quiz + Brights roadmap quizzes: implementation plan
+# Daily .NET quiz + roadmap quizzes: implementation plan
 
 Oct 29, 2026 · @Oleh
 
 ## Goal and context
 
-One public question bank will serve both Oleh's daily .NET quiz and the Brights roadmap skill quizzes. Claude Code writes and verifies questions in weekly batches. Oleh answers and rates 7 a day in claude.ai, and questions he rates 4–5 become the coworker-facing roadmap quizzes.
+One public question bank will serve both Oleh's daily .NET quiz and the in-house roadmap skill quizzes. Claude Code writes and verifies questions in weekly batches. Oleh answers and rates 7 a day in claude.ai, and questions he rates 4–5 become the coworker-facing roadmap quizzes.
 
 The bar: no question reaches anyone unverified. Every marked answer is checked by running code where possible, by a blind solver, by an adversarial reviewer, and against sources that were opened and confirmed.
 
@@ -38,13 +38,16 @@ All of these were settled with Oleh; treat them as requirements, not suggestions
 
 Questions flow one way into a verified pool, and Oleh's results flow back once a week.
 
-&#91;embedded content: quiz system · weekly and daily loops\]
+- **Weekly lane (Claude Code):** the batch skill writes questions, runs gates 1–5 and opens a PR; merged questions join the verified pool in the repo.
+- **Daily lane (claude.ai):** the daily run picks 7 questions from the pool and publishes them to the quiz page, where Oleh answers and rates them.
+- **Back to the repo:** a weekly export of answers, ratings and the concept schedule lands in `private/` and steers the next batch.
+- **Roadmap app:** reads only `reviewed` questions from the repo.
 
 Claude Code builds the weekly lane and the roadmap app. The daily run and the quiz page are built in a claude.ai chat.
 
 ## Repo layout
 
-One public repo holds the bank, the checks, the tooling, the skill and the roadmap app. Repo name and owner are still open.
+One public repo holds the bank, the checks, the tooling, the skill and the roadmap app: [OlegKarapysh/QuizTime](https://github.com/OlegKarapysh/QuizTime).
 
 ```
 <repo>/
@@ -56,9 +59,9 @@ One public repo holds the bank, the checks, the tooling, the skill and the roadm
 ├─ schema/question.schema.json
 ├─ schema/concept.schema.json
 ├─ schema/roadmap.schema.json
-├─ tools/                               # validate, lint, run-checks, check-links, pool-stats
+├─ tools/                               # validate (with lint), run-checks, check-links, solver-input; pool-stats later
 ├─ app/                                 # roadmap quiz app (GitHub Pages)
-├─ .claude/skills/write-quiz-batch/     # SKILL.md + scripts
+├─ .claude/skills/write-quiz-batch/     # SKILL.md + references/
 ├─ .claude/agents/blind-solver.md
 ├─ .claude/agents/adversarial-reviewer.md
 ├─ .github/workflows/                   # ci.yml, pages.yml, weekly-recheck.yml
@@ -122,7 +125,7 @@ The concept registry holds one entry per idea:
 Rules:
 
 - A concept is one idea that can be tested from at least three different angles. Aim for 10–20 concepts per area. Every question tests exactly one concept.
-- Status flow: `draft` → `verified` (all gates passed, merged) → `reviewed` (Oleh rated quality 4–5). Any status → `quarantined` (a failed re-check or a 1–2 rating for a wrong or doubly defensible answer) → fixed back to `verified`, or `retired`.
+- Status flow: `draft` → `verified` (all gates passed, set by the batch skill, merged through a PR) → `reviewed` (Oleh rated quality 4–5). Any status → `quarantined` (a failed re-check or a 1–2 rating for a wrong or doubly defensible answer) → fixed back to `verified`, or `retired`.
 - The daily quiz page uses single-choice and multi-choice only. Ordering questions are for the roadmap app.
 - Old difficulty labels map as: mid-level → intermediate; upper mid-level and senior → advanced.
 
@@ -161,7 +164,7 @@ Each question passes five gates before merge and keeps being re-checked after it
 
 After merge:
 
-- **CI on every PR** re-runs gates 1 and 2 plus a link check. Merge sets `status: verified`.
+- **CI on every PR** re-runs gates 1 and 2 plus a link check. The batch skill sets `status: verified` once gates 1–5 pass; merging puts the question in the pool.
 - **A weekly CI re-check** runs every check and link. A failure opens an issue and quarantines the question, which catches .NET patch changes and moved docs.
 - **Oleh's ratings:** quality 1–2 with "wrong answer" or "more than one defensible answer" quarantines the question. It leaves the pool and his stats until fixed.
 
@@ -291,7 +294,7 @@ Three GitHub Actions workflows, all using the .NET 10 SDK (`actions/setup-dotnet
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | Pull request | Validate and lint; run checks for changed questions (all of them on `main`); check links |
+| `ci.yml` | Pull request, push to `main`, manual | Validate and lint; run checks for changed questions (all of them on `main`); check links |
 | `pages.yml` | Push to `main` | Build JSON from reviewed questions; deploy the roadmap app |
 | `weekly-recheck.yml` | Weekly schedule | Run every check and link; on failure, open an issue listing the questions to quarantine |
 
@@ -313,7 +316,7 @@ After milestone 4, in a claude.ai chat: the quiz page upgrade, the daily skill, 
 
 None of these block milestone 1.
 
-- [ ] Choose the repo name and owner; the daily skill needs both.
+- [x] Choose the repo name and owner: `OlegKarapysh/QuizTime`.
 - [ ] Decide how beginner-level roadmap questions get reviewed, since Oleh's daily quiz only covers intermediate and advanced.
 - [ ] Add the other 55 roadmap nodes, ideally from an export of the in-house app.
 - [ ] Schedule the weekly batch once manual runs are stable.

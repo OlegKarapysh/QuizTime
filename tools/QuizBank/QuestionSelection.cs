@@ -3,7 +3,7 @@ using QuizBank.Validation;
 
 namespace QuizBank;
 
-/// <summary>Which questions run-checks and check-links cover: all of them, the ids asked for, or the changed ones.</summary>
+/// <summary>Which questions run-checks, check-links and solver-input cover: all of them, the ids asked for, or the changed ones.</summary>
 public static class QuestionSelection
 {
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
@@ -23,7 +23,7 @@ public static class QuestionSelection
     /// <summary>
     /// The questions whose question file or checks/&lt;id&gt;/ folder changed. Any other change can change every result
     /// (the tools, global.json, build files the checks inherit, CI), so it selects every question, unless it is to the
-    /// rest of the bank, the docs or the tool tests.
+    /// rest of the bank, the docs, Markdown files, the tool tests, the calibration questions, .claude/ or .githooks/.
     /// </summary>
     public static IReadOnlyList<BankFile<Question>> ByChangedFiles(IReadOnlyList<BankFile<Question>> questions, IEnumerable<string> changedFiles)
     {

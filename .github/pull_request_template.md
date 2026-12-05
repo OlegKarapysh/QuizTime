@@ -12,5 +12,7 @@
 
 ## Question batches only
 
-<!-- Counts by area, node and level; dropped questions with reasons; every
-     blind-solve disagreement and how it was resolved. Delete if not a batch. -->
+<!-- Everything the write-quiz-batch skill's step 6 lists: counts by area, node,
+     level and type; docs-method questions by id; every blind-solve disagreement
+     and gate 4 fail and how it was resolved; dropped questions with the gate and
+     reason; what wasn't verified. Delete if not a batch. -->

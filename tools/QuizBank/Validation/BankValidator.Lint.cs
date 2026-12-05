@@ -56,7 +56,7 @@ public sealed partial class BankValidator
         }
     }
 
-    /// <summary>Why a docs link isn't pinned to the target versions (.NET 10, ASP.NET Core 10, PostgreSQL 16), or null.</summary>
+    /// <summary>Why a docs link isn't pinned to the target versions (.NET 10, ASP.NET Core 10, EF Core 10, PostgreSQL 16), or null.</summary>
     private static string? UnpinnedDocs(string url)
     {
         // The schema already reports URLs that don't parse.

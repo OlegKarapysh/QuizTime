@@ -17,10 +17,11 @@ The full plan, decisions and milestones are in [docs/PLAN.md](docs/PLAN.md).
 | `checks/<id>/check.cs` | Runnable check for a question (a .NET 10 file-based app), or `check.sql` |
 | `schema/*.schema.json` | JSON Schemas for the three file kinds, plus shared definitions |
 | `tools/` | `QuizBank` (.NET 10 console app), its tests, and one wrapper script per tool |
+| `calibration/` | Questions with planted faults for gate calibration; a bank root of its own, never in the pool |
+| `.claude/` | Claude Code settings, the batch skill and its blind-solver and adversarial-reviewer subagents |
 | `private/` | Git-ignored: weekly exports and the name denylist |
 
-Still to come, by milestone: the `write-quiz-batch` skill and its subagents (3); the roadmap
-app in `app/` (5).
+Still to come, by milestone: the first weekly batch (4); the roadmap app in `app/` (5).
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md), with the style in
 [docs/CODE_STYLE.md](docs/CODE_STYLE.md) and the testing strategy in

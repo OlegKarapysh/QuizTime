@@ -3,7 +3,7 @@
 Two different things have to be correct here, and they're verified in different ways:
 
 - **Code:** the tools, the check harness and the app. Verified by tests, the compiler (warnings are errors) and formatting checks.
-- **Content:** each question's marked answer. Verified by the five gates in the PLAN.md section "Verification pipeline", and re-checked every week after merge.
+- **Content:** each question's marked answer. Verified by the five gates in the PLAN.md section "Verification pipeline". A weekly re-check after merge is planned (`weekly-recheck.yml`, not built yet).
 
 A bug in the code weakens the content without anyone noticing: a validator that misses a rule lets bad questions through. So tool tests are held to a higher bar than usual. Every rule must be shown to fire.
 
@@ -16,15 +16,15 @@ A bug in the code weakens the content without anyone noticing: a validator that 
 | Gate 1: schemas and cross-references | `tools/validate` | ✓ | ✓ | ✓ | | now |
 | actionlint | `tools/verify` if installed | | ✓ | ✓ | | now |
 | Gate 1: lint rules (option lengths, pinned docs, check snippets, denylist) | `tools/validate` | ✓ | ✓, without denylist | ✓, without denylist | | now |
-| Gate 2: run checks | `tools/run-checks` | | changed questions | all | all | now |
-| Link check | `tools/check-links` | | changed questions | all | all | now |
+| Gate 2: run checks | `tools/run-checks` | | changed questions | all | planned | now |
+| Link check | `tools/check-links` | | changed questions | all | planned | now |
 | Gate 1 on the calibration questions | `tools/verify` | | ✓ | ✓ | | now |
 | Gates 3–5: blind solve, audit, fix loop | write-quiz-batch skill | | | | | now |
 | Gate calibration | write-quiz-batch skill | | | | | now |
 
 CI's verify job runs `tools/verify`; its checks job runs `tools/run-checks` and `tools/check-links`. Those two stay out of `tools/verify` because they need Docker and the network. PLAN.md puts the lint rules in gate 1, so they belong in `tools/validate` and run wherever it runs. The denylist needs `private/`, which CI can't see, so it only runs locally: in the pre-commit hook and in the batch skill. The hook validates a copy of the staged files, so the `tools/validate` wrapper passes `--denylist` with the real repo root's `private/denylist.txt`. Without that file, validate says so in its summary line. When a tool lands, wire it into `tools/verify` (if it's offline and fast) or the checks job, the hook if it's fast, and CI in the same PR, and update this table.
 
-"Changed questions" means `--changed-since <PR base>`: questions whose YAML file or `checks/<id>/` folder differs from the merge base. Any other change can change every result (the tools, `global.json`, build files the checks inherit such as `checks/Directory.Build.props`, CI), so it selects every question. The exceptions are the rest of the bank (`concepts/`, `roadmaps/`, `schema/`), `docs/`, Markdown files, `tools/QuizBank.Tests/`, `.claude/` and `.githooks/`.
+"Changed questions" means `--changed-since <PR base>`: questions whose YAML file or `checks/<id>/` folder differs from the merge base. Any other change can change every result (the tools, `global.json`, build files the checks would inherit, such as a `Directory.Build.props` above `checks/`, CI), so it selects every question. The exceptions are the rest of the bank (`concepts/`, `roadmaps/`, `schema/`), `docs/`, Markdown files, `tools/QuizBank.Tests/`, `calibration/`, `.claude/` and `.githooks/`.
 
 ## Testing the tools
 
@@ -84,7 +84,7 @@ Say in the PR what you ran and what you couldn't run (for example, Docker unavai
 ## CI
 
 - **`ci.yml`** (now): on PRs, pushes to `main` and manual runs. The `verify` job runs `tools/verify` on the SDK from `global.json`, with `QUIZTIME_REQUIRE_DOCKER=1`. The `checks` job runs `tools/run-checks` and `tools/check-links`: on PRs with `--changed-since` the PR's base commit, on `main` and manual runs for every question. run-checks starts its own `postgres:16.15` container, so CI and local runs use the same server; the link check runs even when a check failed. A `workflows` job runs actionlint. A new push to a PR cancels the PR's older run; runs on `main` always finish.
-- **`weekly-recheck.yml`** comes once run-checks and the link checker exist; PLAN.md doesn't tie it to a milestone. It runs every check and link and, on failure, opens an issue listing the questions to quarantine.
+- **`weekly-recheck.yml`** isn't built yet, and PLAN.md doesn't tie it to a milestone. It runs every check and link and, on failure, opens an issue listing the questions to quarantine.
 - **Milestone 5** adds `pages.yml`: build JSON from reviewed questions and deploy the app.
 
 ## Flaky checks
