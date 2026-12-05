@@ -173,7 +173,7 @@ public static class Cli
         return 0;
     }
 
-    /// <summary>The questions a run-checks, check-links or solver-input or check-links run covers. The bank must pass validation first.</summary>
+    /// <summary>The questions a run-checks, check-links or solver-input run covers. The bank must pass validation first.</summary>
     private static async Task<IReadOnlyList<BankFile<Question>>> SelectAsync(Options options, CancellationToken cancellationToken)
     {
         var report = BankValidator.Validate(options.Root);

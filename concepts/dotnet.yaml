@@ -2,7 +2,8 @@
 # tests exactly one concept. A concept must be testable from at least three
 # different angles. Aim for 10-20 concepts per area.
 #
-# Seeded with the bootstrap targets from docs/PLAN.md (Oct 16-28 misses).
+# Seeded with the bootstrap targets from docs/PLAN.md (Oct 16-28 misses), plus
+# the concepts of the Middlewares pilot and the PostgreSQL example question.
 
 # C# language features
 
