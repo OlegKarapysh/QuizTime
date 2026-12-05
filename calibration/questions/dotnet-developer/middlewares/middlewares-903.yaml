@@ -1,0 +1,64 @@
+id: middlewares-903
+roadmap: dotnet-developer
+node: middlewares
+concept: response-headers-sent-with-body
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 tags responses with a cache header. The
+  fragment starts after `var app = builder.Build();`. A client sends
+  `GET /orders` and `DELETE /orders/7`. Which responses arrive with an
+  `X-Cache` header?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        await next(context);
+
+        if (!context.Response.HasStarted)
+            context.Response.Headers["X-Cache"] = "miss";
+    });
+
+    app.MapGet("/orders", () => "[]");
+    app.MapDelete("/orders/{id:int}", (int id) => Results.NoContent());
+
+options:
+  - { id: a, text: "Both responses carry the header" }
+  - { id: b, text: "Only the DELETE response has it" }
+  - { id: c, text: "Only the GET response carries it" }
+  - { id: d, text: "Neither response carries it" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Headers go out with the first byte of the body. `HasStarted` tells a
+    middleware whether it can still change them.
+  details: |
+    For the GET, `HasStarted` is true because `MapGet` endpoints always flush
+    the status and headers before running the handler. The middleware skips
+    the header, so nothing throws and the GET arrives without it.
+
+    The DELETE endpoint returns 204 and writes no body, so the response hasn't
+    started when the middleware resumes, and the header is added.
+
+    The tempting "both" assumes headers are collected until the pipeline
+    finishes. Once the body starts they can't change, which is why the
+    `HasStarted` check is there.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "After an HttpResponse is started, changes result in an exception; check HasStarted to see if it has started"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-903/check.cs
+
+status: draft

@@ -1,0 +1,78 @@
+id: middlewares-006
+roadmap: dotnet-developer
+node: middlewares
+concept: routing-select-then-execute
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 configures its pipeline as below. The fragment
+  starts after `var app = builder.Build();`. A client sends `GET /orders`. What
+  do the `Console.WriteLine` calls print? Each option lists the two lines in
+  order.
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine($"Before: {context.GetEndpoint() is not null}");
+        await next(context);
+    });
+
+    app.UseRouting();
+
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine($"After: {context.GetEndpoint() is not null}");
+        await next(context);
+    });
+
+    app.MapGet("/orders", () => "[]");
+
+options:
+  - { id: a, text: "Before: True, After: True" }
+  - { id: b, text: "Before: False, After: True" }
+  - { id: c, text: "Before: False, After: False" }
+  - { id: d, text: "Before: True, After: False" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `UseRouting` is where the endpoint is selected. Middleware before it sees no
+    endpoint; middleware after it sees the match before the endpoint runs.
+  details: |
+    The routing middleware matches the request against the mapped endpoints and
+    stores the result on the `HttpContext`. Nothing in this pipeline sets an
+    endpoint before it, so `GetEndpoint()` is null and the first middleware prints `Before: False`. The second
+    middleware runs after `UseRouting`, so it sees the `/orders` endpoint, even
+    though the endpoint itself hasn't run yet: `After: True`.
+
+    Because the app called `UseRouting` itself, WebApplication doesn't add
+    another one at the start of the pipeline.
+
+    The tempting `Before: True, After: True` assumes endpoints are known up
+    front because `MapGet` registered one. Registering an endpoint doesn't
+    select it; selection happens per request, in the routing middleware.
+
+sources:
+  - kind: proof
+    title: "Routing in ASP.NET Core: ASP.NET Core endpoint definition"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#aspnet-core-endpoint-definition
+    look_for: "The endpoint is always null before UseRouting is called. If a match is found, the endpoint is non-null between UseRouting and UseEndpoints"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseRouting is added second, if the user code didn't already call UseRouting and endpoints are configured"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-04 }
+  audit: { verdict: pass, date: 2026-12-04, notes: "Round 1 (stem narrowed to the Console.WriteLine calls): ran Production and Development copies; both sources state their claims; no findings." }
+
+status: verified

@@ -23,6 +23,7 @@ public sealed class QuestionSelectionTests : IDisposable
     [InlineData("concepts/sample.yaml")]
     [InlineData("schema/question.schema.json")]
     [InlineData("tools/QuizBank.Tests/CliTests.cs")]
+    [InlineData("calibration/checks/middlewares-901/check.cs")]
     [InlineData("checks/csharp-002/check.cs")]
     [InlineData("questions/sample/notes.txt")]
     public void Unrelated_changes_select_nothing(string file)

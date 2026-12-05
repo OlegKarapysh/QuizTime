@@ -71,6 +71,19 @@ points to exist. It needs the network; CI runs it on every PR.
 tools/check-links
 ```
 
+## Write and verify questions
+
+Questions are written in batches by Claude Code with the
+[write-quiz-batch skill](.claude/skills/write-quiz-batch/SKILL.md). It runs gates 3–5 with
+two subagents: a blind solver that sees only what `tools/solver-input` prints, and an
+adversarial reviewer that opens every source. Questions with planted faults in
+`calibration/` check that the gates still catch what they should; every tool takes
+`--root calibration` to run on them.
+
+```bash
+tools/solver-input middlewares-001
+```
+
 ## Test the tools
 
 ```bash

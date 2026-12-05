@@ -8,7 +8,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 [docs/PLAN.md](docs/PLAN.md) is the source of truth for what to build. Its "Decisions locked in" table holds requirements, not suggestions: ask Oleh before changing one.
 
-**Status:** milestones 1 (repo skeleton, `tools/validate`) and 2 (lint rules, run-checks, link checker, the checks CI job) are done. Milestone 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) is next. Update this line when a milestone's acceptance check passes.
+**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job) and 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) are done. Milestone 4 (the first weekly batch from the bootstrap targets) is next. Update this line when a milestone's acceptance check passes.
 
 ## Repo map
 
@@ -22,11 +22,12 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 | `checks/<id>/check.cs`, `check.sql` | Runnable proof for one question | now |
 | `tools/QuizBank/` | The tools: one .NET 10 console app, one command per tool (`Validation/`, `Checks/`, `Links/`) | now |
 | `tools/QuizBank.Tests/` | xunit v3 tests for the tools | now |
-| `tools/validate`, `tools/run-checks`, `tools/check-links` | Wrapper scripts, one per tool | now |
+| `tools/validate`, `tools/run-checks`, `tools/check-links`, `tools/solver-input` | Wrapper scripts, one per tool | now |
 | `tools/verify`, `tools/format` | Dev scripts | now |
 | `.github/workflows/ci.yml` | CI on PRs and `main`: `tools/verify`, run-checks and check-links, actionlint | now |
 | `.claude/` | Claude Code settings, hooks and the `small-commits` skill | now |
-| `.claude/skills/write-quiz-batch/`, `.claude/agents/` | Batch skill, blind-solver, adversarial-reviewer | milestone 3 |
+| `.claude/skills/write-quiz-batch/`, `.claude/agents/` | Batch skill (gates 3-5, calibration), blind-solver, adversarial-reviewer | now |
+| `calibration/` | Questions with planted faults for gate calibration; a bank root of its own (`--root calibration`), never in the pool | now |
 | `app/` | Roadmap quiz app (TypeScript) on GitHub Pages | milestone 5 |
 | `private/` | Git-ignored: Oleh's weekly exports, name denylist | local only |
 
@@ -45,6 +46,8 @@ This table is the canonical command list. Other docs show a subset and link here
 | `tools/run-checks --changed-since main` | Only the questions changed on your branch (all of them if the tools, build files or CI changed). Run before committing questions or checks. |
 | `tools/run-checks <id>...` | Only these questions |
 | `tools/check-links` | Open every source link and check its page and anchor (network). Takes ids or `--changed-since` too. |
+| `tools/solver-input <id>...` | Gate 3: print what the blind solver may see of a question (no answer, explanation or sources) |
+| `tools/validate --root calibration` | Any tool on the calibration questions instead of the bank (run from the repo root) |
 | `dotnet test --solution QuizTime.slnx` | All tool tests. Database tests skip without Docker. |
 | `dotnet test --project tools/QuizBank.Tests --filter-method "*Unknown_node_is_reported"` | One test |
 | `dotnet run checks/<id>/check.cs` | One C# check on its own (database checks need `QUIZTIME_PG` set to an empty PostgreSQL 16 database) |

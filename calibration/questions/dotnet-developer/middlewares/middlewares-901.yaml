@@ -1,0 +1,67 @@
+id: middlewares-901
+roadmap: dotnet-developer
+node: middlewares
+concept: map-branch-does-not-rejoin
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs in the Production environment. Its
+  pipeline is below; the fragment starts after `var app = builder.Build();`.
+  A client sends `GET /admin/users`. What does the app print? Each option lists
+  the printed lines in order, or says that nothing else is printed.
+
+code:
+  lang: csharp
+  text: |
+    app.Map("/admin", admin =>
+    {
+        admin.Use(async (context, next) =>
+        {
+            Console.WriteLine($"Admin {context.Request.Path}");
+            await next(context);
+        });
+    });
+
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine($"Main {context.Request.Path}");
+        await next(context);
+    });
+
+    app.MapGet("/admin/users", () => "[]");
+
+options:
+  - { id: a, text: "Admin /users, and nothing else" }
+  - { id: b, text: "Admin /admin/users, nothing else" }
+  - { id: c, text: "Admin /users, Main /admin/users" }
+  - { id: d, text: "Main /admin/users, nothing else" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `app.Map` runs its branch for matching paths and then continues with the
+    main pipeline, so both middlewares see the request.
+  details: |
+    Inside the branch, the matched prefix moves from `Path` to `PathBase`, so
+    the branch middleware prints `Admin /users`. When the branch finishes, the
+    request rejoins the main pipeline with its original path, where the second
+    middleware prints `Main /admin/users` and the endpoint returns `[]`.
+
+    The tempting `Admin /users, and nothing else` assumes a branch ends the request. That is
+    what `app.Run` does, not `app.Map`.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Branch the middleware pipeline"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#branch-the-middleware-pipeline
+    look_for: "Map extensions branch the pipeline based on matches of the given request path"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-901/check.cs
+
+status: draft

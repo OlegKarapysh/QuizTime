@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Everything CI's verify job runs: formatting, build (warnings are errors), tests, and gate 1 on the
-# real bank. Run before every commit and PR. Stops at the first failure. CI's checks job also runs
-# tools/run-checks and tools/check-links, which need Docker and the network.
+# real bank and the calibration questions. Run before every commit and PR. Stops at the first failure.
+# CI's checks job also runs tools/run-checks and tools/check-links, which need Docker and the network.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
@@ -12,9 +12,12 @@ step "format: tools"
 dotnet format QuizTime.slnx --verify-no-changes
 step "format: checks"
 dotnet format whitespace checks --folder --verify-no-changes
+dotnet format whitespace calibration/checks --folder --verify-no-changes
 step "test"
 dotnet test --solution QuizTime.slnx
 step "validate"
 tools/validate
+step "validate: calibration"
+tools/validate --root calibration
 step "workflows"
 if command -v actionlint >/dev/null; then actionlint; else echo "skipped: actionlint not installed (brew install actionlint); CI runs it"; fi

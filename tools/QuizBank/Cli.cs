@@ -1,6 +1,7 @@
 using QuizBank.Checks;
 using QuizBank.Links;
 using QuizBank.Model;
+using QuizBank.Solving;
 using QuizBank.Validation;
 
 namespace QuizBank;
@@ -17,6 +18,8 @@ public static class Cli
           run-checks    Gate 2: run each question's check. Database checks get PostgreSQL 16 from
                         QUIZTIME_PG, or from a Docker container started for the run.
           check-links   Open every source link and check that the page and its anchor exist.
+          solver-input  Gate 3: print what the blind solver may see of each question <id>: area, level,
+                        targets, stem, code and options. Never the answer, explanation or sources.
 
           run-checks and check-links cover every question, or only:
                           <id>...                   these questions
@@ -42,7 +45,7 @@ public static class Cli
             return 0;
         }
 
-        if (args is not [("validate" or "run-checks" or "check-links") and var command, .. var rest])
+        if (args is not [("validate" or "run-checks" or "check-links" or "solver-input") and var command, .. var rest])
             return UsageError(stderr, args is [] ? null : $"Unknown command '{args[0]}'.");
 
         var (options, error) = Parse(command, rest);
@@ -54,6 +57,7 @@ public static class Cli
             {
                 "validate" => Validate(options, stdout),
                 "run-checks" => await RunChecksAsync(options, stdout, stderr, cancellationToken),
+                "solver-input" => await SolverInputAsync(options, stdout, cancellationToken),
                 _ => await CheckLinksAsync(options, stdout, httpHandler, cancellationToken),
             };
         }
@@ -84,7 +88,7 @@ public static class Cli
                 case "--denylist" when hasValue && command == "validate":
                     denylist = Path.GetFullPath(rest[++i]);
                     break;
-                case "--changed-since" when hasValue && command != "validate":
+                case "--changed-since" when hasValue && command is "run-checks" or "check-links":
                     changedSince = rest[++i];
                     break;
                 case var id when command != "validate" && !id.StartsWith('-'):
@@ -96,6 +100,7 @@ public static class Cli
         }
 
         if (changedSince is not null && ids.Count > 0) return (null, "Pass question ids or --changed-since, not both.");
+        if (command == "solver-input" && ids.Count == 0) return (null, "Pass the ids of the questions to print.");
 
         root = root is null ? RepoRoot.Find(Directory.GetCurrentDirectory()) : Path.GetFullPath(root);
         if (root is null || !RepoRoot.IsRoot(root))
@@ -161,7 +166,14 @@ public static class Cli
         return report.IsValid ? 0 : 1;
     }
 
-    /// <summary>The questions a run-checks or check-links run covers. The bank must pass validation first.</summary>
+    private static async Task<int> SolverInputAsync(Options options, TextWriter stdout, CancellationToken cancellationToken)
+    {
+        var questions = await SelectAsync(options, cancellationToken);
+        await stdout.WriteAsync(string.Join("\n", questions.Select(q => SolverInput.Render(q.Value))));
+        return 0;
+    }
+
+    /// <summary>The questions a run-checks, check-links or solver-input or check-links run covers. The bank must pass validation first.</summary>
     private static async Task<IReadOnlyList<BankFile<Question>>> SelectAsync(Options options, CancellationToken cancellationToken)
     {
         var report = BankValidator.Validate(options.Root);

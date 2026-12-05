@@ -1,0 +1,75 @@
+id: middlewares-902
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-short-circuit
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 configures its pipeline as below. The fragment
+  starts after `var app = builder.Build();`. Requests to `/health` never show
+  up in the request log. Which single change makes the app print
+  `Request /health` while `GET /health` still returns `Healthy`?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path == "/health")
+        {
+            await context.Response.WriteAsync("Healthy");
+            return;
+        }
+
+        await next(context);
+    });
+
+    app.Use(async (context, next) =>
+    {
+        Console.WriteLine($"Request {context.Request.Path}");
+        await next(context);
+    });
+
+    app.MapGet("/orders", () => "[]");
+
+options:
+  - { id: a, text: "Move the logging middleware above the health check" }
+  - { id: b, text: "Replace the health check with a MapGet(\"/health\") endpoint" }
+  - { id: c, text: "Register the health check with app.Run, not app.Use" }
+  - { id: d, text: "Match the path with StartsWithSegments(\"/health\")" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A middleware only sees requests that reach it. To log short-circuited
+    requests, add the logging middleware before the one that short-circuits.
+  details: |
+    The health check writes `Healthy` and returns without calling `next`, so
+    the logging middleware added after it never runs for `/health`. Moving the
+    logging middleware first puts the health check inside it: the log line is
+    printed, then the health check answers as before.
+
+    `app.Run` would make the health check terminal for every request, so
+    `/orders` would break too. `StartsWithSegments` only changes which paths
+    match; the logging middleware still comes after the short circuit.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
+    look_for: "The order middleware appears in Program defines the order they're invoked on a request"
+    checked: 2026-12-04
+  - kind: proof
+    title: "ASP.NET Core middleware: Run delegate"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#run-delegate
+    look_for: "The first Run delegate always terminates the pipeline"
+    checked: 2026-12-04
+
+verification:
+  method: run
+  check: checks/middlewares-902/check.cs
+
+status: draft
