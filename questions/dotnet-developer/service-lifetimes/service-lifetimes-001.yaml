@@ -1,0 +1,84 @@
+id: service-lifetimes-001
+roadmap: dotnet-developer
+node: service-lifetimes
+concept: root-provider-tracks-disposables
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop app on .NET 10 registers the two types as the comments show. A timer
+  calls `ReportJob.Run` every minute for the life of the app. Memory grows a
+  little with every run and drops only on a restart, even though each
+  `ReportBuilder` is disposed. Why?
+
+code:
+  lang: csharp
+  text: |
+    // builder.Services.AddTransient<ReportBuilder>();
+    // builder.Services.AddSingleton<ReportJob>();
+    public sealed class ReportJob(IServiceProvider services)
+    {
+        public byte[] Run() // called every minute; the caller uploads the bytes
+        {
+            using var report = services.GetRequiredService<ReportBuilder>();
+            report.AddOrders(1_000);
+            return report.Build();
+        }
+    }
+
+    public sealed class ReportBuilder : IDisposable
+    {
+        private readonly MemoryStream _report = new();
+
+        public void AddOrders(int count) => _report.Write(new byte[count * 100]);
+        public byte[] Build() => _report.ToArray();
+        public void Dispose() => _report.Dispose();
+    }
+
+options:
+  - { id: a, text: "`services` is the root provider, which keeps each disposable transient it creates until the app stops, disposed or not." }
+  - { id: b, text: "Disposed objects wait in the finalization queue, and with a new report every minute the finalizer thread never catches up." }
+  - { id: c, text: "`GetRequiredService` compiles and caches a fresh factory delegate on every single call, and that cache is never trimmed." }
+  - { id: d, text: "The singleton `ReportJob` captures every transient it resolves, so each builder lives exactly as long as the job does." }
+answer: a
+
+explanation:
+  takeaway: >-
+    The container keeps every disposable transient it creates until the scope
+    that created it is disposed. Resolved from the root provider, that's the
+    app's lifetime.
+  details: |
+    A singleton gets the root provider as `IServiceProvider`. When a provider
+    creates a transient that implements `IDisposable`, it records the instance
+    so it can dispose it when the provider, or scope, is disposed. For the root
+    provider that happens at shutdown. Your `using` calls `Dispose`, but the
+    record stays, so every `ReportBuilder` and the 100 KB buffer its disposed
+    `MemoryStream` still holds stay reachable: one more each minute.
+
+    The tempting `ReportJob` option blames the singleton, but the job keeps no
+    reference to the builders; drop the job and they're still alive. The
+    provider holds them. A finalizer can't help either: `ReportBuilder` has
+    none, and the GC never collects reachable objects.
+
+    Fix: `using var scope = services.CreateScope();` and resolve from
+    `scope.ServiceProvider`, or create the builder with `new`.
+
+sources:
+  - kind: proof
+    title: "Dependency injection guidelines: Disposable transient services captured by container"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/guidelines#disposable-transient-services-captured-by-container
+    look_for: "The container holds transient IDisposable references until it is disposed at app stop if resolved from the container, or until the scope is disposed; resolving from container level can leak memory."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Dependency injection guidelines: General IDisposable guidelines"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/guidelines#general-idisposable-guidelines
+    look_for: "Don't resolve IDisposable instances with a transient or scoped lifetime in the root scope."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/service-lifetimes-001/check.cs
+
+status: draft

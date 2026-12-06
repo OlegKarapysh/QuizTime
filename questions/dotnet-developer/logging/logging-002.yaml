@@ -1,0 +1,112 @@
+id: logging-002
+roadmap: dotnet-developer
+node: logging
+concept: logging-scopes-async-local
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 logs to the JSON console and, through the
+  OpenTelemetry .NET 1.21 logging provider, to an OTLP backend. The fragment is
+  from Program.cs, after `var builder = WebApplication.CreateBuilder(args);`,
+  with usings omitted. A client sends `POST /orders/17` with `X-Tenant: north`.
+  In the JSON console, `Order 17 accepted` carries `TenantId` but
+  `Order 17 processed` doesn't. In the OTLP backend, neither line has it.
+  Which explanation covers all of it?
+
+code:
+  lang: csharp
+  text: |
+    builder.Logging.AddJsonConsole(o => o.IncludeScopes = true);
+    builder.Logging.AddOpenTelemetry(o => o.IncludeFormattedMessage = true); // OTLP exporter setup omitted
+    builder.Services.AddSingleton(Channel.CreateUnbounded<int>());
+    builder.Services.AddHostedService<OrderProcessor>();
+
+    var app = builder.Build();
+
+    app.Use(async (context, next) =>
+    {
+        var tenant = context.Request.Headers["X-Tenant"].ToString();
+        using (app.Logger.BeginScope(new Dictionary<string, object?> { ["TenantId"] = tenant }))
+        {
+            await next(context);
+        }
+    });
+
+    app.MapPost("/orders/{id:int}", async (int id, Channel<int> queue, ILogger<Program> logger) =>
+    {
+        logger.LogInformation("Order {OrderId} accepted", id);
+        await queue.Writer.WriteAsync(id);
+        return Results.Accepted();
+    });
+
+    public sealed class OrderProcessor(Channel<int> queue, ILogger<OrderProcessor> logger) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await foreach (var orderId in queue.Reader.ReadAllAsync(stoppingToken))
+            {
+                logger.LogInformation("Order {OrderId} processed", orderId);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "The OpenTelemetry logger leaves scopes off unless asked. `processed` lacks it: scopes are thread-static, and the worker runs on another thread." }
+  - { id: b, text: "The OpenTelemetry logger never reads `ILogger` scopes. `processed` lacks it: only loggers resolved inside the request see that scope." }
+  - { id: c, text: "The OpenTelemetry logger leaves scopes off unless asked. `processed` lacks it: a hosted service's logger has no scope provider." }
+  - { id: d, text: "The OpenTelemetry logger leaves scopes off unless asked. Scopes flow in an `AsyncLocal`, and the worker never ran in the request's flow." }
+answer: d
+
+explanation:
+  takeaway: >-
+    Each logging provider includes scopes only if it opts in, and scopes live
+    in an `AsyncLocal`, so only code running in the scope's async flow sees
+    them.
+  details: |
+    Two separate rules. Scopes are opt-in per provider: the JSON console got
+    `IncludeScopes = true`, but the OpenTelemetry provider has its own
+    `IncludeScopes`, off by default, so no line reaches OTLP with scope data.
+    Setting it to `true` there exports `TenantId` as well.
+
+    `BeginScope` doesn't tag a logger instance. It pushes the state onto a
+    scope stack that the logger factory shares across categories, kept in an
+    `AsyncLocal`. Code in the same async flow sees it, whatever logger or
+    thread it uses, which is why `accepted` has it. `ExecuteAsync` started
+    with the host, before any request, and the channel hands over only the
+    `int`, not the writer's execution context. A scope that is active when the
+    host starts does reach the worker's lines, so the worker's logger supports
+    scopes fine.
+
+    Fix: enable `IncludeScopes` on the OpenTelemetry logger, put the tenant in
+    the message, and open a scope per message in the worker.
+
+sources:
+  - kind: proof
+    title: "Logging in .NET and ASP.NET Core: App settings"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#app-settings
+    look_for: "If a provider supports log scopes, IncludeScopes indicates whether they're enabled."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Logging in .NET and ASP.NET Core: Log scopes"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#log-scopes
+    look_for: "A scope groups a set of logical operations and attaches the same data to each log created as part of the set; it lasts until it's disposed."
+    checked: 2026-12-05
+  - kind: further
+    title: "OpenTelemetry .NET: Customizing the logging SDK, IncludeScopes"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/logs/customizing-the-sdk/README.md#includescopes
+    look_for: "IncludeScopes is off by default. Setting this to true will include all scopes with the exported LogRecord."
+    checked: 2026-12-05
+  - kind: further
+    title: "dotnet/runtime: LoggerFactoryScopeProvider (release/10.0)"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs
+    look_for: "The factory's scope provider keeps the current scope in a private AsyncLocal<Scope?> field."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/logging-002/check.cs
+
+status: draft

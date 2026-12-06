@@ -1,0 +1,95 @@
+id: service-lifetimes-002
+roadmap: dotnet-developer
+node: service-lifetimes
+concept: captive-dependency-scope-validation
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 uses EF Core 10 with Npgsql against PostgreSQL
+  16. The fragment is from `Program.cs`, with the types it registers. On a
+  developer machine, in the Development environment, the app refuses to start.
+  In Production it starts, and a quick manual test passes. What happens under
+  real traffic, and why the difference?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddDbContext<ShopDb>(o => o.UseNpgsql(connectionString));
+    builder.Services.AddSingleton<PriceCache>();
+
+    public sealed class PriceCache(ShopDb db)
+    {
+        private readonly ConcurrentDictionary<int, decimal> _prices = new();
+
+        public async Task<decimal> GetAsync(int productId)
+        {
+            if (_prices.TryGetValue(productId, out var price)) return price;
+
+            price = await db.Products.Where(p => p.Id == productId)
+                .Select(p => p.Price).SingleAsync();
+            _prices[productId] = price;
+            return price;
+        }
+    }
+
+    public sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options)
+    {
+        public DbSet<Product> Products => Set<Product>();
+    }
+
+    public sealed class Product
+    {
+        public int Id { get; set; }
+        public decimal Price { get; set; }
+    }
+
+options:
+  - { id: a, text: "Only Development validates scopes. In Production `PriceCache` keeps one `ShopDb` for good, and two cache misses at once throw." }
+  - { id: b, text: "Production injects a fresh `ShopDb` from each request's scope into `PriceCache`, so it works; Development is just stricter." }
+  - { id: c, text: "Production checks lifetimes too, but lazily: the first request that resolves `PriceCache` fails with the same error." }
+  - { id: d, text: "In Production one `ShopDb` lives forever; EF Core queues overlapping queries on it, so traffic is slower but correct." }
+answer: a
+
+explanation:
+  takeaway: >-
+    A singleton that takes a scoped service keeps one instance forever. Only
+    scope validation catches it at startup, and `WebApplication` turns that on
+    in Development only.
+  details: |
+    In Development, `WebApplication` builds the container with `ValidateScopes`
+    and `ValidateOnBuild`, so `Build()` fails with "Cannot consume scoped
+    service 'ShopDb' from singleton 'PriceCache'". Production skips both checks.
+    There, the singleton is created once from the root provider, and the
+    `ShopDb` it receives is resolved there too, so it lives as long as the app,
+    shared by every request.
+
+    A `DbContext` allows one operation at a time. When two requests miss the
+    cache together, the second query starts while the first is still running,
+    and EF Core throws `InvalidOperationException`: "A second operation was
+    started on this context instance before a previous operation completed."
+
+    The tempting "fresh `ShopDb` per request" is wrong: a singleton's
+    constructor runs once, so it never sees a request's scope.
+
+    Fix: inject `IDbContextFactory<ShopDb>` or `IServiceScopeFactory`.
+
+sources:
+  - kind: proof
+    title: "Dependency injection in ASP.NET Core: Scope validation"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection?view=aspnetcore-10.0#scope-validation
+    look_for: "When the app runs in the Development environment, the default service provider performs checks that scoped services aren't resolved from the root provider and aren't injected into singletons."
+    checked: 2026-12-05
+  - kind: proof
+    title: "DbContext lifetime, configuration, and initialization: Avoiding DbContext threading issues"
+    url: https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#avoiding-dbcontext-threading-issues
+    look_for: "EF Core doesn't support multiple parallel operations on the same DbContext instance, and tries to detect it with an InvalidOperationException."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/service-lifetimes-002/check.cs
+
+status: draft

@@ -1,0 +1,88 @@
+id: background-services-002
+roadmap: dotnet-developer
+node: background-services
+concept: background-service-exception-stops-host
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0" }
+
+stem: |
+  This worker runs inside a Shop API on ASP.NET Core 10 with Npgsql 10 and
+  default host settings. The fragment is from `Program.cs`. PostgreSQL fails
+  over, and while it's unreachable the worker's `ExecuteNonQueryAsync` throws
+  `NpgsqlException`. What happens?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+    builder.Services.AddHostedService<CartCleanupWorker>();
+
+    public sealed class CartCleanupWorker(
+        NpgsqlDataSource db, ILogger<CartCleanupWorker> logger) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await using var cmd = db.CreateCommand(
+                    "DELETE FROM carts WHERE updated_at < now() - interval '1 day'");
+                var removed = await cmd.ExecuteNonQueryAsync(stoppingToken);
+                logger.LogInformation("Removed {Count} stale carts", removed);
+
+                await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "The host logs the exception and shuts down, so the whole API stops serving requests along with the worker." }
+  - { id: b, text: "The host logs the exception and the worker ends for good, but the API keeps serving requests as before." }
+  - { id: c, text: "The host logs the exception and calls `ExecuteAsync` again after a delay, so cleanup resumes after failover." }
+  - { id: d, text: "The exception escapes to the thread pool and crashes the process at once, before anything is logged." }
+answer: a
+
+explanation:
+  takeaway: >-
+    Since .NET 6, an exception that escapes `ExecuteAsync` is logged and stops
+    the host by default, so one failed query in a worker takes the whole app
+    down.
+  details: |
+    The host watches each `BackgroundService`'s task. When it faults, the host
+    logs "BackgroundService failed" with the exception and then, because
+    `HostOptions.BackgroundServiceExceptionBehavior` defaults to `StopHost`,
+    stops the application: Kestrel shuts down with it, so the API goes away
+    with the worker. It's a graceful stop, not a crash, and nothing restarts the
+    worker.
+
+    The tempting "the API keeps serving" was true before .NET 6, when the
+    faulted task was simply ignored. It's also what you get with
+    `BackgroundServiceExceptionBehavior.Ignore`, but even then the worker isn't
+    restarted.
+
+    Fix: catch and log inside the loop, back off, and keep going, so a
+    transient database outage costs a few cleanup runs instead of the app.
+
+sources:
+  - kind: proof
+    title: "HostOptions.BackgroundServiceExceptionBehavior property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.hosting.hostoptions.backgroundserviceexceptionbehavior?view=net-10.0-pp
+    look_for: "Property value: the default is StopHost."
+    checked: 2026-12-05
+  - kind: proof
+    title: ".NET 6 breaking change: Exception handling in hosting"
+    url: https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/6.0/hosting-exception-handling#change-description
+    look_for: "Starting in .NET 6, an exception thrown from ExecuteAsync is logged to the current ILogger, and by default the host is stopped."
+    checked: 2026-12-05
+  - kind: further
+    title: "BackgroundServiceExceptionBehavior enum"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.hosting.backgroundserviceexceptionbehavior?view=net-10.0-pp
+    look_for: "StopHost stops the IHost instance; Ignore ignores exceptions thrown in a BackgroundService."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/background-services-002/check.cs
+
+status: draft
