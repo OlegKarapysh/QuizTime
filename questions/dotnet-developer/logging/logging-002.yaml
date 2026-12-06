@@ -62,14 +62,14 @@ answer: d
 
 explanation:
   takeaway: >-
-    Each logging provider includes scopes only if it opts in, and scopes live
-    in an `AsyncLocal`, so only code running in the scope's async flow sees
-    them.
+    Each provider decides whether to include scopes; the console and
+    OpenTelemetry providers default to off. Scopes live in an `AsyncLocal`, so
+    only code in the scope's async flow sees them.
   details: |
-    Two separate rules. Scopes are opt-in per provider: the JSON console got
+    Two separate rules. Scopes are enabled per provider: the JSON console got
     `IncludeScopes = true`, but the OpenTelemetry provider has its own
     `IncludeScopes`, off by default, so no line reaches OTLP with scope data.
-    Setting it to `true` there exports `TenantId` as well.
+    Setting it to `true` there exports `TenantId`.
 
     `BeginScope` doesn't tag a logger instance. It pushes the state onto a
     scope stack that the logger factory shares across categories, kept in an
@@ -78,7 +78,7 @@ explanation:
     with the host, before any request, and the channel hands over only the
     `int`, not the writer's execution context. A scope that is active when the
     host starts does reach the worker's lines, so the worker's logger supports
-    scopes fine.
+    scopes.
 
     Fix: enable `IncludeScopes` on the OpenTelemetry logger, put the tenant in
     the message, and open a scope per message in the worker.
@@ -92,11 +92,11 @@ sources:
   - kind: proof
     title: "Logging in .NET and ASP.NET Core: Log scopes"
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#log-scopes
-    look_for: "A scope groups a set of logical operations and attaches the same data to each log created as part of the set; it lasts until it's disposed."
+    look_for: "A scope can group a set of logical operations. This grouping can be used to attach the same data to each log that's created as part of a set."
     checked: 2026-12-05
   - kind: further
     title: "OpenTelemetry .NET: Customizing the logging SDK, IncludeScopes"
-    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/logs/customizing-the-sdk/README.md#includescopes
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/logs/customizing-the-sdk/README.md#user-content-includescopes
     look_for: "IncludeScopes is off by default. Setting this to true will include all scopes with the exported LogRecord."
     checked: 2026-12-05
   - kind: further
