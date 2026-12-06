@@ -1,0 +1,84 @@
+id: authentication-001
+roadmap: dotnet-developer
+node: authentication
+concept: jwt-audience-validation
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Billing API runs on ASP.NET Core 10. The company identity provider at
+  `https://id.example.com` signs the tokens of every internal app with the same
+  key, including those of the public Feedback widget. The fragment starts after
+  `var builder = WebApplication.CreateBuilder(args);` and omits usings.
+
+  A user signs in to the Feedback widget and gets an unexpired token with
+  `iss: https://id.example.com` and `aud: feedback`. They send it to Billing as
+  a bearer token on `GET /invoices`. What happens?
+
+code:
+  lang: csharp
+  text: |
+    var signingKey = new SymmetricSecurityKey(
+        Convert.FromBase64String(builder.Configuration["Idp:SigningKey"]!));
+
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = "https://id.example.com",
+            IssuerSigningKey = signingKey,
+            ValidateAudience = false, // every token comes from our own IdP
+        });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+    app.UseAuthentication();
+    app.UseAuthorization();
+
+    app.MapGet("/invoices", () => new[] { "INV-1001", "INV-1002" })
+        .RequireAuthorization();
+
+options:
+  - { id: a, text: "401: the token was issued for another app, so the `ValidIssuer` check rejects it" }
+  - { id: b, text: "200 with the invoices: the signature and issuer are valid, and no check looks at `aud`" }
+  - { id: c, text: "403: the token authenticates, but `RequireAuthorization()` refuses tokens for other apps" }
+  - { id: d, text: "401: with no audience configured, a token that carries an `aud` claim is still rejected" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A valid signature and issuer show who issued a token, not which API it's
+    for. Without audience validation, an API accepts tokens meant for other
+    apps.
+  details: |
+    The JwtBearer handler checks what `TokenValidationParameters` tells it to:
+    the signature against `signingKey`, the issuer against `ValidIssuer`, and
+    the lifetime. The Feedback token passes all three, because the same
+    provider signed it with the same key. `ValidateAudience = false` switches
+    off the one check that would notice `aud: feedback`, so Billing
+    authenticates the user and `RequireAuthorization()`, which only asks for an
+    authenticated user, lets the request through: 200 with the invoices.
+
+    The tempting `ValidIssuer` answer mixes up the two claims: `iss` names who
+    issued the token, and it is the same provider for every app. `aud` names
+    the API the token is for. The fix is to set `ValidAudience` (or
+    `o.Audience`) to Billing's identifier and leave audience validation on.
+
+sources:
+  - kind: proof
+    title: "RFC 7519 (JWT) §4.1.3: \"aud\" (Audience) Claim"
+    url: https://www.rfc-editor.org/rfc/rfc7519#section-4.1.3
+    look_for: "If the principal processing the claim does not identify itself with a value in the aud claim when this claim is present, then the JWT MUST be rejected."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Configure JWT bearer authentication in ASP.NET Core: Implementing JWT bearer token authentication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0#implementing-jwt-bearer-token-authentication
+    look_for: "JWT bearer tokens should be fully validated in an API: signature, issuer claim, audience claim with the expected value, and token expiration."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/authentication-001/check.cs
+
+status: draft
