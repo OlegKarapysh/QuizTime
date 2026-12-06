@@ -1,0 +1,68 @@
+id: sql-basics-001
+roadmap: dotnet-developer
+node: sql-basics
+concept: order-by-ties-unstable-paging
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A Shop admin screen on PostgreSQL 16 pages through orders 10 at a time with
+  the queries below. One bulk import stored 100 orders (ids 1 to 100) with the
+  same `created_at`. Nothing writes to the table while someone pages, yet order
+  1 shows up on both pages and order 11 on neither. Why?
+
+code:
+  lang: sql
+  text: |
+    -- page 1
+    SELECT id FROM orders ORDER BY created_at LIMIT 10 OFFSET 0;
+
+    -- page 2
+    SELECT id FROM orders ORDER BY created_at LIMIT 10 OFFSET 10;
+
+options:
+  - { id: a, text: "Tied rows have no fixed order, and each LIMIT/OFFSET query can order them differently." }
+  - { id: b, text: "OFFSET skips rows in storage order before the sort, so each page sorts another slice." }
+  - { id: c, text: "Each query gets a new READ COMMITTED snapshot, so rows shift between the two pages." }
+  - { id: d, text: "The sort spills past `work_mem` to disk, and merging the sorted runs repeats some rows." }
+answer: a
+
+explanation:
+  takeaway: >-
+    `ORDER BY created_at` isn't a total order: tied rows can come back in a
+    different order for each LIMIT/OFFSET. Add a unique tiebreaker:
+    `ORDER BY created_at, id`.
+  details: |
+    All 100 rows tie on `created_at`, so any order of them satisfies the query,
+    and PostgreSQL plans with the LIMIT in mind. Here each page runs a bounded
+    top-N heap sort in memory: page 1 keeps 10 rows, page 2 keeps 20, and the
+    two heaps leave the ties in different orders. Order 1 lands in both slices
+    and order 11 in neither. The PostgreSQL docs warn that different
+    LIMIT/OFFSET values give inconsistent results unless `ORDER BY` fixes the
+    order.
+
+    Option b gets the order of operations wrong: OFFSET applies to the sorted
+    result, and slices taken before sorting couldn't share a row. Nothing
+    changes between the queries, so snapshots (c) don't matter, and 100 small
+    rows sort in memory (d). With `ORDER BY created_at, id` (in EF Core,
+    `.ThenBy(o => o.Id)`) the pages are 1-10 and 11-20.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16 docs §7.6: LIMIT and OFFSET"
+    url: https://www.postgresql.org/docs/16/queries-limit.html#QUERIES-LIMIT
+    look_for: "Using different LIMIT/OFFSET values to select different subsets of a query result will give inconsistent results unless you enforce a predictable result ordering with ORDER BY"
+    checked: 2026-12-05
+  - kind: further
+    title: "PostgreSQL 16 docs §7.5: Sorting Rows"
+    url: https://www.postgresql.org/docs/16/queries-order.html#QUERIES-ORDER
+    look_for: "When more than one expression is specified, the later values are used to sort rows that are equal according to the earlier values"
+    checked: 2026-12-05
+
+verification:
+  method: sql
+  check: checks/sql-basics-001/check.sql
+
+status: draft

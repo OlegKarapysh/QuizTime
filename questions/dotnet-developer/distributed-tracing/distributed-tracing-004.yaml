@@ -1,0 +1,105 @@
+id: distributed-tracing-004
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: start-activity-null-without-listener
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 imports files from a storage service. Tracing
+  uses the OpenTelemetry .NET 1.21 packages and exports to Jaeger. The fragment
+  is from Program.cs, after `var builder = WebApplication.CreateBuilder(args);`,
+  with usings omitted. In Jaeger, a `POST /imports/{file}` trace shows the
+  storage `GET` span directly under the request span. There's no `ImportFile`
+  span, and no errors or warnings anywhere. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddHttpClient<ImportService>(); // base address set in config
+    builder.Services.AddOpenTelemetry().WithTracing(t => t
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddSource("Shop.Imports")); // exporter setup omitted
+
+    var app = builder.Build();
+
+    app.MapPost("/imports/{file}", (string file, ImportService imports) => imports.ImportAsync(file));
+
+    public sealed class ImportService(HttpClient storage)
+    {
+        static readonly ActivitySource Source = new("Shop.Import");
+
+        public async Task ImportAsync(string file)
+        {
+            using var activity = Source.StartActivity("ImportFile");
+            activity?.SetTag("import.file", file);
+
+            var csv = await storage.GetStringAsync($"files/{file}");
+            activity?.SetTag("import.bytes", csv.Length);
+            // ... parse and save the rows ...
+        }
+    }
+
+options:
+  - { id: a, text: "The default sampler keeps only spans from instrumentation libraries; spans from your own sources need `AlwaysOnSampler`." }
+  - { id: b, text: "`Shop.Imports` isn't `Shop.Import`, so `StartActivity` returns `null`, `?.` hides it, and the GET parents to the request." }
+  - { id: c, text: "The static `Source` is created before the tracer provider is built, and only sources created after startup get a listener." }
+  - { id: d, text: "`using var` ends the span at the first `await`, so it's exported with almost no duration and Jaeger folds it away." }
+answer: b
+
+explanation:
+  takeaway: >-
+    `AddSource` must match the `ActivitySource` name exactly. Otherwise
+    `StartActivity` returns `null`, `?.` makes that silent, and child spans
+    attach to whatever activity was already current.
+  details: |
+    The tracer provider listens to `Shop.Imports`; the code creates
+    `Shop.Import`. No listener wants that source, so `StartActivity` returns
+    `null` and every `activity?.` call does nothing: no exception, no warning.
+    Because no activity was started, `Activity.Current` is still the ASP.NET
+    Core request span when the HTTP client instrumentation starts its span, so
+    the storage `GET` hangs directly off the request and the trace looks
+    almost right.
+
+    The tempting sampler option is wrong: the SDK's default sampler is
+    parent-based and always samples a root, so a child of a recorded request
+    is recorded too. With the names matching, the same code exports
+    `ImportFile` with the `GET` inside it, which also rules out the other two.
+    Keep the name in one constant used on both sides, or subscribe with a
+    wildcard such as `AddSource("Shop.*")`.
+
+sources:
+  - kind: proof
+    title: "Collect a distributed trace: Sources"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-collection-walkthroughs#sources
+    look_for: "Telemetry from any ActivitySource can be captured by calling AddSource() with the source's name."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Add distributed tracing instrumentation: Activity, Notes"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-instrumentation-walkthroughs#notes
+    look_for: "If there are no registered listeners or there are listeners that are not interested, StartActivity() will return null and avoid creating the Activity object."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Distributed tracing concepts: Start and stop Activities"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-concepts#start-and-stop-activities
+    look_for: "If Activity A is the current activity and code starts a new Activity B, B treats A as its parent by default."
+    checked: 2026-12-05
+  - kind: further
+    title: "OpenTelemetry .NET: Customizing the tracing SDK, Activity Source"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#activity-source
+    look_for: "The SDK listens to no sources by default; every source must be added with AddSource by name, which also accepts * and ? wildcards."
+    checked: 2026-12-05
+  - kind: further
+    title: "OpenTelemetry .NET: Customizing the tracing SDK, Samplers"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#samplers
+    look_for: "If no sampler is explicitly configured, the default is to use ParentBased(root=AlwaysOn)."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/distributed-tracing-004/check.cs
+
+status: draft
