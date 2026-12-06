@@ -80,7 +80,8 @@ async Task<Run> Burst(string path)
             maxThreads = Math.Max(maxThreads, ThreadPool.ThreadCount);
             Thread.Sleep(20);
         }
-    }) { IsBackground = true };
+    })
+    { IsBackground = true };
     sampling.Start();
 
     var calls = Enumerable.Range(0, requests).Select(async i =>
