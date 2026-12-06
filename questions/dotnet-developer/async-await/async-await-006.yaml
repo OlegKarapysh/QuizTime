@@ -1,0 +1,91 @@
+id: async-await-006
+roadmap: dotnet-developer
+node: async-await
+concept: async-void-exception-crashes
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs this complete `Program.cs` in Production.
+  A client sends `POST /customers/sync`, and the CRM rejects customer 2. What
+  happens?
+
+code:
+  lang: csharp
+  text: |
+    var builder = WebApplication.CreateBuilder(args);
+    var app = builder.Build();
+
+    app.MapPost("/customers/sync", (ILogger<Program> logger) =>
+    {
+        List<int> ids = [1, 2, 3];
+        ids.ForEach(async id => await SyncCustomerAsync(id));
+        logger.LogInformation("Sync finished");
+        return Results.Ok();
+    });
+
+    app.Run();
+
+    static async Task SyncCustomerAsync(int id)
+    {
+        await Task.Delay(200); // stands in for the CRM call
+        if (id == 2) throw new HttpRequestException($"CRM rejected customer {id}");
+        Console.WriteLine($"Synced customer {id}");
+    }
+
+options:
+  - { id: a, text: "`ForEach` awaits each sync in turn, so the endpoint returns 500 once customer 2 fails" }
+  - { id: b, text: "It returns 200 while the syncs still run, and customer 2's failure crashes the process" }
+  - { id: c, text: "It returns 200 while the syncs still run, and customer 2's failure goes unobserved" }
+  - { id: d, text: "It doesn't compile: `ForEach` takes an `Action<int>`, which can't be an async lambda" }
+answer: b
+
+explanation:
+  takeaway: >-
+    An async lambda passed where an `Action<T>` is expected becomes `async
+    void`. Nothing waits for it, and an exception it throws later crashes the
+    process.
+  details: |
+    `List<T>.ForEach` takes an `Action<T>`, so the compiler turns the async
+    lambda into an `async void` delegate; that's legal, so the code compiles.
+    Each call runs until `await Task.Delay(200)` and returns, so `ForEach`
+    finishes at once, "Sync finished" is logged and the client gets 200 while
+    all three syncs are still pending.
+
+    When customer 2's sync throws, there's no task to store the exception in.
+    An `async void` method raises it on the `SynchronizationContext` it
+    started on; ASP.NET Core has none, so it's thrown on a thread-pool thread,
+    where nothing catches it, and the runtime terminates the process. The
+    tempting "goes unobserved" is how a faulted `Task` that nobody awaits
+    behaves. Use `await Task.WhenAll(ids.Select(SyncCustomerAsync))` or a
+    `foreach` with `await` instead.
+
+sources:
+  - kind: proof
+    title: "Async/Await - Best Practices in Asynchronous Programming (MSDN Magazine): Avoid Async Void"
+    url: https://learn.microsoft.com/en-us/archive/msdn-magazine/2013/march/async-await-best-practices-in-asynchronous-programming#avoid-async-void
+    look_for: "Passing an async lambda to a method taking an Action parameter makes the lambda return void, with all the problems of async void; its exceptions are raised directly on the SynchronizationContext."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Async return types: Void return type"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types#void-return-type
+    look_for: "An async void method can't be awaited; its caller can't catch its exceptions, and such unhandled exceptions are likely to cause your application to fail."
+    checked: 2026-12-05
+  - kind: proof
+    title: "The managed thread pool: Exceptions in thread pool threads"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/threading/the-managed-thread-pool#exceptions-in-thread-pool-threads
+    look_for: "Unhandled exceptions in thread pool threads terminate the process."
+    checked: 2026-12-05
+  - kind: further
+    title: "List<T>.ForEach(Action<T>)"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.foreach?view=net-10.0
+    look_for: "ForEach takes an Action<T> delegate and calls it on each element of the list."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/async-await-006/check.cs
+
+status: draft

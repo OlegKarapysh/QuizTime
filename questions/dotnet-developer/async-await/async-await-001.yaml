@@ -1,0 +1,81 @@
+id: async-await-001
+roadmap: dotnet-developer
+node: async-await
+concept: valuetask-consume-once
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service's `Rates.GetAsync` returns `ValueTask<decimal>` and uses
+  `PoolingAsyncValueTaskMethodBuilder`, so when it completes asynchronously its
+  `ValueTask` is backed by a pooled object that later calls reuse. What happens
+  when this complete program runs on .NET 10 (invariant culture)?
+
+code:
+  lang: csharp
+  text: |
+    using System.Runtime.CompilerServices;
+
+    var rates = new Rates();
+    ValueTask<decimal> pending = rates.GetAsync("EUR");
+
+    Console.WriteLine($"First: {await pending}");
+    Console.WriteLine($"Second: {await pending}");
+
+    class Rates
+    {
+        private int _calls;
+
+        [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+        public async ValueTask<decimal> GetAsync(string currency)
+        {
+            await Task.Delay(50); // stands in for the provider call
+            _calls++;
+            return 1.00m + _calls / 100m;
+        }
+    }
+
+options:
+  - { id: a, text: "It prints `First: 1.01` and `Second: 1.01`: the result is kept like a Task's" }
+  - { id: b, text: "It prints `First: 1.01` and `Second: 1.02`: each await runs `GetAsync` again" }
+  - { id: c, text: "It prints `First: 1.01`, then the second await throws `InvalidOperationException`" }
+  - { id: d, text: "It prints `First: 1.01`, then the second await waits forever and never resumes" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A `ValueTask` may be consumed only once. After the first `await`, a pooled
+    source is reset for reuse, so a second `await` is invalid and can throw or
+    see another operation's result.
+  details: |
+    The first `await` waits for the delay, gets the result 1.01 from the pooled
+    box, and the box goes back to its pool. Returning it resets the box and bumps
+    its version, so the token stored in `pending` no longer matches. The second
+    `await` asks the box for its status with that stale token, and the box
+    throws `InvalidOperationException`. With a source that doesn't check tokens,
+    the second `await` could instead read whatever operation reused the object.
+
+    The docs list awaiting a `ValueTask` multiple times as something you should
+    never do, with undefined results. The tempting answer, the result kept like
+    a `Task`'s, is what a `Task` does, and what the default builder happens to
+    do. To await more than once, call `AsTask()` once and await that `Task`.
+
+sources:
+  - kind: proof
+    title: "ValueTask<TResult> Struct: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.valuetask-1?view=net-10.0#remarks
+    look_for: "A ValueTask<TResult> instance may only be awaited once; awaiting the instance multiple times should never be done, and if you do, the results are undefined."
+    checked: 2026-12-05
+  - kind: further
+    title: "Understanding the Whys, Whats, and Whens of ValueTask (.NET Blog)"
+    url: https://devblogs.microsoft.com/dotnet/understanding-the-whys-whats-and-whens-of-valuetask/
+    look_for: "Valid consumption patterns: awaiting a ValueTask multiple times is invalid because the underlying object may already be recycled and in use by another operation."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/async-await-001/check.cs
+
+status: draft

@@ -1,0 +1,93 @@
+id: async-await-004
+roadmap: dotnet-developer
+node: async-await
+concept: sync-over-async-starvation
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 prices products with the endpoint below. The
+  code is a fragment: `RatesClient` is registered with
+  `AddHttpClient<RatesClient>` and the rates service's base address, and all
+  limits are left at their defaults. In testing it's fine. Under a burst of a
+  few hundred concurrent requests, latency climbs to many seconds while CPU
+  stays low, the rates service still answers in 50 ms, and nothing throws.
+  What's the cause?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/prices/{sku}", (string sku, RatesClient rates) =>
+    {
+        decimal rate = rates.GetRateAsync("EUR").Result;
+        return Results.Ok(new { sku, price = 10m * rate });
+    });
+
+    class RatesClient(HttpClient http)
+    {
+        public async Task<decimal> GetRateAsync(string currency)
+        {
+            var rate = await http.GetFromJsonAsync<Rate>($"rates/{currency}");
+            return rate!.Value;
+        }
+    }
+
+    record Rate(decimal Value);
+
+options:
+  - { id: a, text: "`HttpClient` opens only a few connections per server, so the rate calls queue up" }
+  - { id: b, text: "`.Result` deadlocks each request on its synchronization context until a timeout" }
+  - { id: c, text: "Thread-pool starvation: each request blocks a pool thread, and the pool grows slowly" }
+  - { id: d, text: "Kestrel caps concurrent requests by default, so the rest wait in its accept queue" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Blocking on async work holds a thread-pool thread for the whole wait. Under
+    a burst the pool runs out, adds threads only gradually, and every request
+    waits. Make the endpoint async and await.
+  details: |
+    Each request runs on a pool thread and blocks it in `.Result` for at least
+    50 ms. The continuation that finishes `GetRateAsync` also needs a pool
+    thread, so once every thread is blocked, completions queue up with the new
+    requests. Past its minimum (one thread per core by default) the pool adds
+    threads only gradually, so latency climbs while the CPU idles. That's
+    thread-pool starvation. Making the lambda `async` and awaiting
+    `GetRateAsync` frees the thread during the wait.
+
+    The tempting deadlock is a classic of ASP.NET on .NET Framework and of UI
+    apps, where the blocked thread owns the context the continuation needs.
+    Here every request does finish, only late, and nothing times out. Neither
+    a client nor a server cap explains it either: Kestrel's connection limits
+    default to unlimited, and an awaiting version of the same endpoint, with
+    the same `RatesClient` and server, handles the same burst quickly.
+
+sources:
+  - kind: proof
+    title: "Debug ThreadPool starvation: Detect ThreadPool starvation"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-threadpool-starvation#detect-threadpool-starvation
+    look_for: "Starvation occurs when no free threads handle queued work; the key signals are a slow, steady increase of ThreadPool threads and CPU usage much less than 100%."
+    checked: 2026-12-05
+  - kind: proof
+    title: "ASP.NET Core Best Practices: Avoid blocking calls"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#avoid-blocking-calls
+    look_for: "Many synchronous blocking calls lead to Thread Pool starvation and degraded response times. Do not block asynchronous execution by calling Task.Wait or Task<TResult>.Result."
+    checked: 2026-12-05
+  - kind: further
+    title: "ThreadPool.GetMinThreads(Int32, Int32): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.threadpool.getminthreads?view=net-10.0#system-threading-threadpool-getminthreads(system-int32@-system-int32@)
+    look_for: "By default the minimum number of threads is the number of processors; once it's reached, the pool can create more threads or wait until some tasks complete."
+    checked: 2026-12-05
+  - kind: further
+    title: "Configure options for Kestrel: Maximum client connections"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/options?view=aspnetcore-10.0#maximum-client-connections
+    look_for: "Both connection limits default to null (unlimited)."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/async-await-004/check.cs
+
+status: draft

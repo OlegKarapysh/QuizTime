@@ -1,0 +1,84 @@
+id: async-await-005
+roadmap: dotnet-developer
+node: async-await
+concept: cached-task-keeps-exception
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API registers `FxRates` as a singleton; the fragment omits its
+  `using` directives. Rates rarely change, so caching them for the app's
+  lifetime is intended. At 09:00 the FX provider was down for 30 seconds. It
+  has been healthy since, yet at 15:00 every EUR request still fails with
+  `HttpRequestException`, while USD, first requested at 10:00, works. Why?
+
+code:
+  lang: csharp
+  text: |
+    class FxRates(HttpClient http)
+    {
+        private readonly ConcurrentDictionary<string, Task<decimal>> _rates = new();
+
+        public Task<decimal> GetAsync(string currency) =>
+            _rates.GetOrAdd(currency, c => FetchAsync(c));
+
+        private async Task<decimal> FetchAsync(string currency)
+        {
+            var rate = await http.GetFromJsonAsync<Rate>($"rates/{currency}");
+            return rate!.Value;
+        }
+    }
+
+    record Rate(decimal Value);
+
+options:
+  - { id: a, text: "The faulted task was cached: every await rethrows its stored exception, and EUR is never refetched" }
+  - { id: b, text: "The factory threw, so nothing was cached: each EUR call reaches the provider, which still rejects EUR" }
+  - { id: c, text: "`HttpClient` keeps the broken 09:00 connection pooled and sends every EUR request over it again" }
+  - { id: d, text: "`HttpClient` cached the provider's 09:00 error response and replays it for every EUR request" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A completed task keeps its outcome, failures included. Cache a `Task` and
+    every later `await` rethrows the same stored exception, so evict faulted
+    entries or cache only successful results.
+  details: |
+    `FetchAsync` is an `async` method, so the provider's failure doesn't escape
+    the factory: it returns a task that later faults with the
+    `HttpRequestException`. `GetOrAdd` stores that task under EUR. A faulted
+    task never changes state again, and each `await` on it rethrows the stored
+    exception, the very same object every time. Because the key now exists,
+    `GetOrAdd` returns the cached task and never calls the factory for EUR
+    again. USD was first requested after the outage, so its task succeeded.
+
+    The tempting "nothing was cached" holds for a synchronous factory that
+    throws. An `async` lambda or method turns the exception into a faulted
+    task instead, and that task is the value that gets cached. Fix it by
+    removing the entry when the task faults, or by caching results with an
+    expiry.
+
+sources:
+  - kind: proof
+    title: "Async return types: Void return type"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types#void-return-type
+    look_for: "If a method that returns a Task or Task<TResult> throws an exception, the exception is stored in the returned task, and it's rethrown when the task is awaited."
+    checked: 2026-12-05
+  - kind: proof
+    title: "ConcurrentDictionary<TKey,TValue>.GetOrAdd(TKey, Func<TKey,TValue>)"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.concurrent.concurrentdictionary-2.getoradd?view=net-10.0#system-collections-concurrent-concurrentdictionary-2-getoradd(-0-system-func((-0-1)))
+    look_for: "Returns the existing value if the key is already in the dictionary; valueFactory generates a value only when the key isn't there."
+    checked: 2026-12-05
+  - kind: further
+    title: "Consuming the Task-based Asynchronous Pattern: Suspending Execution with Await"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/asynchronous-programming-patterns/consuming-the-task-based-asynchronous-pattern#suspending-execution-with-await
+    look_for: "An unhandled exception leaving an async method's body ends its task in the Faulted state; awaiting a faulted task throws the exception that caused it to fault."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/async-await-005/check.cs
+
+status: draft

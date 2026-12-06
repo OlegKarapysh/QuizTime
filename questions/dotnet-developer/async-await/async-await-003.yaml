@@ -1,0 +1,97 @@
+id: async-await-003
+roadmap: dotnet-developer
+node: async-await
+concept: async-void-exception-crashes
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs this complete `Program.cs` in Production.
+  A client sends `POST /orders/42/confirm`, and 200 ms later `SendAsync` throws
+  because the mail relay is down. What happens?
+
+code:
+  lang: csharp
+  text: |
+    var builder = WebApplication.CreateBuilder(args);
+    builder.Services.AddSingleton<OrderNotifier>();
+    var app = builder.Build();
+
+    app.MapPost("/orders/{id:int}/confirm", (int id, OrderNotifier notifier) =>
+    {
+        notifier.SendConfirmation(id);
+        return Results.Accepted();
+    });
+
+    app.Run();
+
+    class OrderNotifier
+    {
+        public async void SendConfirmation(int orderId)
+        {
+            await SendAsync(orderId);
+            Console.WriteLine($"Confirmation sent for order {orderId}");
+        }
+
+        private static async Task SendAsync(int orderId)
+        {
+            await Task.Delay(200); // stands in for the mail relay call
+            throw new HttpRequestException("Mail relay unavailable");
+        }
+    }
+
+options:
+  - { id: a, text: "The client gets a 500, as the exception propagates back into the endpoint" }
+  - { id: b, text: "The client gets a 202; ASP.NET Core logs the exception and keeps serving" }
+  - { id: c, text: "The client gets a 202; the exception is silently lost and the app keeps serving" }
+  - { id: d, text: "The client gets a 202; the exception then terminates the whole app process" }
+answer: d
+
+explanation:
+  takeaway: >-
+    An `async void` method has no task to hold its exception. In ASP.NET Core
+    the exception is rethrown on a thread-pool thread, nothing can catch it,
+    and the process dies.
+  details: |
+    `SendConfirmation` runs until its first incomplete `await`, then returns to
+    the endpoint, which answers 202 at once. When `SendAsync` throws 200 ms
+    later, a `Task`-returning method would store the exception in its task, but
+    an `async void` method has none. The exception is raised on the
+    `SynchronizationContext` the method started on, and ASP.NET Core has none,
+    so it's thrown on a thread-pool thread. No request is running and no
+    `catch` is on that stack, so it's unhandled and the runtime terminates the
+    process, taking every other request with it.
+
+    The tempting "silently lost" is how an unawaited faulted `Task` behaves; it
+    holds its exception, so nothing crashes. Return `Task` and hand the work to
+    a background queue or hosted service instead.
+
+sources:
+  - kind: proof
+    title: "Async return types: Void return type"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types#void-return-type
+    look_for: "The caller of a void-returning async method can't catch exceptions thrown from the method; such unhandled exceptions are likely to cause your application to fail."
+    checked: 2026-12-05
+  - kind: proof
+    title: "ASP.NET Core Best Practices: Do not use the HttpContext after the request is complete"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-use-the-httpcontext-after-the-request-is-complete
+    look_for: "Using async void is ALWAYS a bad practice in ASP.NET Core apps; with async void the request completes at the first await, and the example's late exception crashes the process."
+    checked: 2026-12-05
+  - kind: proof
+    title: "The managed thread pool: Exceptions in thread pool threads"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/threading/the-managed-thread-pool#exceptions-in-thread-pool-threads
+    look_for: "Unhandled exceptions in thread pool threads terminate the process (with three exceptions: ThreadAbortException, AppDomainUnloadedException, runtime or host termination)."
+    checked: 2026-12-05
+  - kind: further
+    title: "Async/Await - Best Practices in Asynchronous Programming (MSDN Magazine): Avoid Async Void"
+    url: https://learn.microsoft.com/en-us/archive/msdn-magazine/2013/march/async-await-best-practices-in-asynchronous-programming#avoid-async-void
+    look_for: "With async void there is no Task object, so exceptions are raised directly on the SynchronizationContext that was active when the method started."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/async-await-003/check.cs
+
+status: draft
