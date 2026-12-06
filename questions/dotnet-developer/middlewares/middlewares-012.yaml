@@ -85,5 +85,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-012/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "First-round pass: answer, check and all three sources confirmed; KnownIPNetworks checked against .NET 10." }
 
-status: draft
+status: verified
