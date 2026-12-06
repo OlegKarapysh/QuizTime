@@ -49,8 +49,9 @@ answer: b
 
 explanation:
   takeaway: >-
-    Calling a non-readonly method on a `readonly` struct field compiles, but runs
-    on a hidden copy of the field, so the field itself never changes.
+    Outside a constructor, calling a non-readonly method on a `readonly` field
+    of a mutable struct type compiles, but runs on a hidden copy, so the field
+    doesn't change.
   details: |
     Outside a constructor, a `readonly` field is classified as a value, not a
     variable. `Increment` isn't a `readonly` member and `Counter` isn't a
@@ -65,8 +66,7 @@ explanation:
     reassigned. That's true for classes, but for a struct the field's contents
     are protected too, silently, through the copy. Writing `_units.Value += 3`
     directly would be a compile error; a method call isn't, which is why this
-    bug is easy to miss. Make the struct or the method `readonly`, or drop
-    `readonly` from the field.
+    bug is easy to miss. Dropping `readonly` from the field fixes it.
 
 sources:
   - kind: proof
@@ -88,5 +88,7 @@ sources:
 verification:
   method: run
   check: checks/csharp-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and spec sources confirmed after round 1 scoped the takeaway to outside a constructor." }
 
-status: draft
+status: verified
