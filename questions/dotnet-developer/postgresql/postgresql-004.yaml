@@ -89,5 +89,7 @@ sources:
 verification:
   method: run
   check: checks/postgresql-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds; a, c, d refuted incl. legacy switch and session TimeZone readings; all three sources confirmed. Nits: takeaway omits DateTimeOffset; binding wording loose." }
 
-status: draft
+status: verified
