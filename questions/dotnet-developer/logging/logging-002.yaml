@@ -57,7 +57,7 @@ options:
   - { id: a, text: "The OpenTelemetry logger leaves scopes off unless asked. `processed` lacks it: scopes are thread-static, and the worker runs on another thread." }
   - { id: b, text: "The OpenTelemetry logger never reads `ILogger` scopes. `processed` lacks it: only loggers resolved inside the request see that scope." }
   - { id: c, text: "The OpenTelemetry logger leaves scopes off unless asked. `processed` lacks it: a hosted service's logger has no scope provider." }
-  - { id: d, text: "The OpenTelemetry logger leaves scopes off unless asked. Scopes flow in an `AsyncLocal`, and the worker never ran in the request's flow." }
+  - { id: d, text: "The OpenTelemetry logger leaves scopes off unless asked. `processed` lacks it: scopes flow in an `AsyncLocal`, and the worker never ran in the request's flow." }
 answer: d
 
 explanation:
@@ -81,7 +81,7 @@ explanation:
     scopes.
 
     Fix: enable `IncludeScopes` on the OpenTelemetry logger, put the tenant in
-    the message, and open a scope per message in the worker.
+    the channel item, and open a scope per message in the worker.
 
 sources:
   - kind: proof
@@ -89,7 +89,7 @@ sources:
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#app-settings
     look_for: "If a provider supports log scopes, IncludeScopes indicates whether they're enabled."
     checked: 2026-12-05
-  - kind: proof
+  - kind: further
     title: "Logging in .NET and ASP.NET Core: Log scopes"
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#log-scopes
     look_for: "A scope can group a set of logical operations. This grouping can be used to attach the same data to each log that's created as part of a set."
@@ -99,14 +99,21 @@ sources:
     url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/logs/customizing-the-sdk/README.md#user-content-includescopes
     look_for: "IncludeScopes is off by default. Setting this to true will include all scopes with the exported LogRecord."
     checked: 2026-12-05
-  - kind: further
-    title: "dotnet/runtime: LoggerFactoryScopeProvider (release/10.0)"
-    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs
-    look_for: "The factory's scope provider keeps the current scope in a private AsyncLocal<Scope?> field."
-    checked: 2026-12-05
+  - kind: proof
+    title: "dotnet/runtime 10.0: LoggerFactoryScopeProvider keeps the current scope in an AsyncLocal"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs#L16-L18
+    look_for: "private readonly AsyncLocal<Scope?> _currentScope = new AsyncLocal<Scope?>();"
+    checked: 2026-12-06
+  - kind: proof
+    title: "dotnet/runtime 10.0: LoggerFactoryScopeProvider.Push stores each new scope in that AsyncLocal"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs#L91-L98
+    look_for: "Scope? parent = _currentScope.Value; ... _currentScope.Value = newScope;"
+    checked: 2026-12-06
 
 verification:
   method: run
   check: checks/logging-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Pass after option d took the shared frame and the AsyncLocal proof moved to pinned runtime source under the source-as-proof rule." }
 
-status: draft
+status: verified
