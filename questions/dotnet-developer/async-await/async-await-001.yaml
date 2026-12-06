@@ -47,8 +47,8 @@ answer: c
 explanation:
   takeaway: >-
     A `ValueTask` may be consumed only once. After the first `await`, a pooled
-    source is reset for reuse, so a second `await` is invalid and can throw or
-    see another operation's result.
+    source is reset for reuse, so awaiting again can throw or read another
+    operation's result.
   details: |
     The first `await` waits for the delay, gets the result 1.01 from the pooled
     box, and the box goes back to its pool. Returning it resets the box and bumps
@@ -66,16 +66,28 @@ sources:
   - kind: proof
     title: "ValueTask<TResult> Struct: Remarks"
     url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.valuetask-1?view=net-10.0#remarks
-    look_for: "A ValueTask<TResult> instance may only be awaited once; awaiting the instance multiple times should never be done, and if you do, the results are undefined."
+    look_for: "An instance may only be awaited once; awaiting it multiple times is listed among the operations that should never be performed, with undefined results."
     checked: 2026-12-05
   - kind: further
     title: "Understanding the Whys, Whats, and Whens of ValueTask (.NET Blog)"
     url: https://devblogs.microsoft.com/dotnet/understanding-the-whys-whats-and-whens-of-valuetask/
     look_for: "Valid consumption patterns: awaiting a ValueTask multiple times is invalid because the underlying object may already be recycled and in use by another operation."
     checked: 2026-12-05
+  - kind: further
+    title: "dotnet/runtime release/10.0: PoolingAsyncValueTaskMethodBuilder StateMachineBox.GetResult"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/PoolingAsyncValueTaskMethodBuilderT.cs#L416-L428
+    look_for: "GetResult returns the result, then in a finally calls ReturnToCache, which resets the box's ManualResetValueTaskSourceCore for the next use."
+    checked: 2026-12-06
+  - kind: further
+    title: "dotnet/runtime release/10.0: ManualResetValueTaskSourceCore.ValidateToken"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Sources/ManualResetValueTaskSourceCore.cs#L199-L208
+    look_for: "Reset increments _version; GetStatus and GetResult call ValidateToken, which throws InvalidOperationException when the token no longer matches _version."
+    checked: 2026-12-06
 
 verification:
   method: run
   check: checks/async-await-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and sources confirmed after round 1 trimmed the takeaway and added runtime sources for the version-token throw." }
 
-status: draft
+status: verified
