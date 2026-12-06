@@ -52,9 +52,9 @@ answer: b
 
 explanation:
   takeaway: >-
-    `AddSource` must match the `ActivitySource` name exactly. Otherwise
-    `StartActivity` returns `null`, `?.` makes that silent, and child spans
-    attach to whatever activity was already current.
+    `AddSource` must name the `ActivitySource` or match it by wildcard.
+    Otherwise, with no other listener, `StartActivity` returns `null`, `?.`
+    makes that silent, and child spans attach to the current activity.
   details: |
     The tracer provider listens to `Shop.Imports`; the code creates
     `Shop.Import`. No listener wants that source, so `StartActivity` returns
@@ -89,17 +89,19 @@ sources:
     checked: 2026-12-05
   - kind: further
     title: "OpenTelemetry .NET: Customizing the tracing SDK, Activity Source"
-    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#activity-source
-    look_for: "The SDK listens to no sources by default; every source must be added with AddSource by name, which also accepts * and ? wildcards."
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#user-content-activity-source
+    look_for: "The SDK listens to no sources by default; every source must be added with AddSource by its name (case-insensitive), which also accepts * and ? wildcards."
     checked: 2026-12-05
   - kind: further
     title: "OpenTelemetry .NET: Customizing the tracing SDK, Samplers"
-    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#samplers
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#user-content-samplers
     look_for: "If no sampler is explicitly configured, the default is to use ParentBased(root=AlwaysOn)."
     checked: 2026-12-05
 
 verification:
   method: run
   check: checks/distributed-tracing-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 pass after the takeaway dropped 'exactly' (names match ignoring case) and added the no-other-listener condition." }
 
-status: draft
+status: verified
