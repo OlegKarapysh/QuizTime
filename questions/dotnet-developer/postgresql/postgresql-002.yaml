@@ -54,9 +54,9 @@ explanation:
     UTC is supported"), which EF Core wraps in a `DbUpdateException`. Nothing is
     inserted.
 
-    The tempting option a describes Npgsql before 6.0, which converted local
-    values to UTC on write. That conversion was removed on purpose, because the
-    result depended on the machine's time zone. Option b is what you get if you
+    The tempting option a is how Npgsql before 6.0 treated a `Local` value
+    written to a `timestamptz` column: it converted it to UTC. 6.0 removed that
+    implicit conversion. Option b is what you get if you
     relabel the value with `DateTime.SpecifyKind(..., DateTimeKind.Utc)`. The fix
     is `DateTime.UtcNow`, or `DateTime.Now.ToUniversalTime()`.
 
@@ -75,5 +75,7 @@ sources:
 verification:
   method: run
   check: checks/postgresql-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after correcting the pre-6.0 sentence: answer c holds, solver exception-type worry refuted by the check, both sources confirmed. Nit: check does not pin the time zone." }
 
-status: draft
+status: verified
