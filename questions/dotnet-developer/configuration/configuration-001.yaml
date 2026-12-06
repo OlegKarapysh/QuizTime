@@ -52,15 +52,16 @@ explanation:
     interface does with that differs. `IOptions<T>` is a singleton that binds
     the section the first time `Value` is read and keeps that instance for the
     app's lifetime. The first request already read it, so it stays 20.
-    `IOptionsMonitor<T>` watches the configuration's change token, drops its
-    cached instance on reload and rebinds on the next `CurrentValue`, so it
-    returns 35.
+    `IOptionsMonitor<T>` listens for the configuration's change token; on
+    reload it drops its cached instance and binds a fresh one straight away, so
+    `CurrentValue` returns 35.
 
     The tempting `35 / 35` assumes `Value` reads through to configuration on
-    every access. It doesn't: only the monitor, or `IOptionsSnapshot<T>` once
-    per request scope, sees reloads. `20 / 20` is wrong the other way: a
-    singleton that holds the monitor still gets fresh values, because it asks
-    the monitor on every call instead of keeping a copy.
+    every access. It doesn't: of `IOptions<T>`, `IOptionsSnapshot<T>` and
+    `IOptionsMonitor<T>`, only the monitor, or the snapshot once per request
+    scope, sees reloads. `20 / 20` is wrong the other way: a singleton that
+    holds the monitor still gets fresh values, because it asks the monitor on
+    every call instead of keeping a copy.
 
 sources:
   - kind: proof
@@ -77,5 +78,7 @@ sources:
 verification:
   method: run
   check: checks/configuration-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 pass after the monitor-rebind wording and the options-interface scope were fixed." }
 
-status: draft
+status: verified
