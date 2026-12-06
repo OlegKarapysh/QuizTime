@@ -31,7 +31,7 @@ code:
     }
 
 options:
-  - { id: a, text: "It prints `True` and `none`: the annotations change nothing at run time" }
+  - { id: a, text: "It prints `True` and `none`: annotations add no runtime type or null check" }
   - { id: b, text: "It prints `False` and `none`: `string?` is a separate type at run time" }
   - { id: c, text: "It throws `NullReferenceException`: `coupon!` checks the value for null" }
   - { id: d, text: "It throws `ArgumentNullException`: `Normalize` rejects a null argument" }
@@ -39,9 +39,9 @@ answer: a
 
 explanation:
   takeaway: >-
-    Nullable reference types are compile-time only. `string?` and `string` are
-    both `System.String` at run time, and neither `!` nor a non-nullable
-    parameter adds a null check.
+    Nullable annotations don't change the runtime type: `string?` and `string`
+    are both `System.String`. Neither `!` nor a non-nullable parameter adds a
+    runtime null check.
   details: |
     The `?` on a reference type is an annotation for the compiler's null-state
     analysis. It doesn't create a new type, so the property's type is plain
@@ -55,16 +55,15 @@ explanation:
     receives `null`, its own `is null` test catches it, and it returns `none`.
 
     The tempting `NullReferenceException` answer treats `!` like Kotlin's `!!`,
-    which throws on null. C#'s `!` never throws: it only silences warnings, so
-    a `null` that slips past it surfaces later, at the first dereference.
-    `ArgumentNullException` needs an explicit guard such as
+    which throws on null. C#'s `!` never throws: it only silences warnings.
+    For `ArgumentNullException`, `Normalize` would need a guard such as
     `ArgumentNullException.ThrowIfNull`.
 
 sources:
   - kind: proof
     title: "Nullable reference types: Express intent with annotations"
     url: https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/null-safety/nullable-reference-types#express-intent-with-annotations
-    look_for: "The annotation doesn't change the runtime type: string and string? are both System.String; the intro adds that the feature is entirely compile-time and runtime behavior is unchanged."
+    look_for: "The annotation doesn't change the runtime type: string and string? are both System.String. The page intro adds that the runtime behavior of the program is unchanged."
     checked: 2026-12-05
   - kind: proof
     title: "! (null-forgiving) operator"
@@ -75,5 +74,7 @@ sources:
 verification:
   method: run
   check: checks/csharp-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and both sources confirmed after two rounds: annotations are readable metadata, so claims now limit to runtime type and null checks." }
 
-status: draft
+status: verified
