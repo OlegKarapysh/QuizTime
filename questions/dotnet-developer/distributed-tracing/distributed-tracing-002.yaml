@@ -1,0 +1,112 @@
+id: distributed-tracing-002
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: activity-current-async-local
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 queues orders for a background worker. Tracing
+  uses the OpenTelemetry .NET 1.21 packages and exports to Jaeger. The fragment
+  is from Program.cs, after `var builder = WebApplication.CreateBuilder(args);`,
+  with usings omitted. In Jaeger, `ProcessOrder` spans do show up, but each one
+  is a trace of its own, never inside the `POST /orders/{id}` trace that queued
+  the order. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddSingleton(Channel.CreateUnbounded<int>());
+    builder.Services.AddHostedService<OrderProcessor>();
+    builder.Services.AddOpenTelemetry().WithTracing(t => t
+        .AddAspNetCoreInstrumentation()
+        .AddSource("Shop.Orders")); // exporter setup omitted
+
+    var app = builder.Build();
+
+    app.MapPost("/orders/{id:int}", async (int id, Channel<int> queue) =>
+    {
+        await queue.Writer.WriteAsync(id);
+        return Results.Accepted();
+    });
+
+    public sealed class OrderProcessor(Channel<int> queue) : BackgroundService
+    {
+        static readonly ActivitySource Source = new("Shop.Orders");
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await foreach (var orderId in queue.Reader.ReadAllAsync(stoppingToken))
+            {
+                using var activity = Source.StartActivity("ProcessOrder");
+                activity?.SetTag("order.id", orderId);
+                // ... charge, reserve stock, send the confirmation ...
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "`Activity.Current` follows the async flow. The loop began at startup, outside any request; the channel passes only the id." }
+  - { id: b, text: "The static `Source` is created before the tracer provider is built, so its spans are recorded but never linked to a parent." }
+  - { id: c, text: "`Activity.Current` is kept per thread, and the worker reads from the channel on a different pool thread than the request did." }
+  - { id: d, text: "The request span has already ended when the worker runs, and a span can't start under a parent that has already ended." }
+answer: a
+
+explanation:
+  takeaway: >-
+    `Activity.Current` travels with the async execution context. Code that
+    didn't start inside the request never sees its span, so a queue must carry
+    the trace context explicitly.
+  details: |
+    `StartActivity` picks the parent from `Activity.Current`, which is stored
+    in an `AsyncLocal` and flows with the `ExecutionContext`, not with a thread.
+    `ExecuteAsync` started when the host started, before any request, so its
+    loop has no current activity. Writing an `int` to the channel hands over
+    the value only; the request's context stays with the request. Each
+    `ProcessOrder` therefore starts a new root trace.
+
+    The fix is to put the context in the message, for example
+    `Activity.Current?.Context` next to the id, and pass it as `parentContext`
+    (or as a link) when the worker starts its span.
+
+    The thread option sounds close but has the mechanism backwards: the
+    current activity follows async calls onto whatever thread they resume on,
+    so switching threads alone never loses it. Ended parents are fine too: in
+    the exported trace, a child refers to its parent by trace id and span id.
+
+sources:
+  - kind: proof
+    title: "Distributed tracing concepts: Start and stop Activities"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-concepts#start-and-stop-activities
+    look_for: "The current activity flows along synchronous calls and follows async calls processed on other threads; a new Activity B treats the current Activity A as its parent by default."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Activity.Current"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activity.current?view=net-10.0#system-diagnostics-activity-current
+    look_for: "Gets or sets the current operation (Activity) for the current thread. This flows across async calls."
+    checked: 2026-12-05
+  - kind: proof
+    title: "dotnet/runtime release/10.0: Activity.cs, the Activity.Current backing field"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/Activity.cs#L65
+    look_for: "Activity.Current is backed by a static AsyncLocal<Activity?> field, s_current; the Current getter returns s_current.Value."
+    checked: 2026-12-06
+  - kind: further
+    title: "AsyncLocal<T>: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.asynclocal-1?view=net-10.0#remarks
+    look_for: "Because the task-based asynchronous programming model tends to abstract the use of threads, AsyncLocal<T> instances can be used to persist data across threads."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Distributed tracing concepts: Activity IDs"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-concepts#activity-ids
+    look_for: "Each Activity records the trace-id, its own span-id, and the span-id of its parent; trace-id plus parent span-id identify the parent globally, even in another process."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/distributed-tracing-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after a source fix: answer a holds, check controls refute b, c, d; all five sources confirmed. Nits on takeaway and fix-paragraph wording." }
+
+status: verified
