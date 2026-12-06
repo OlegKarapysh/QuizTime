@@ -1,0 +1,88 @@
+id: transactions-001
+roadmap: dotnet-developer
+node: transactions
+concept: retrying-strategy-user-transaction
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop checkout saves an order and its payment together. `ShopContext` is
+  registered with `UseNpgsql(connectionString, o => o.EnableRetryOnFailure())`
+  on EF Core 10 and the Npgsql provider 10, and `db` is a fresh instance. The
+  database is up and no transient error occurs. What happens when this
+  fragment runs?
+
+code:
+  lang: csharp
+  text: |
+    await using var tx = await db.Database.BeginTransactionAsync();
+
+    db.Orders.Add(new Order { Number = 1042 });
+    await db.SaveChangesAsync();
+
+    db.Payments.Add(new Payment { OrderNumber = 1042, Amount = 25m });
+    await db.SaveChangesAsync();
+
+    await tx.CommitAsync();
+
+    class Order
+    {
+        public int Id { get; set; }
+        public int Number { get; set; }
+    }
+
+    class Payment
+    {
+        public int Id { get; set; }
+        public int OrderNumber { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public DbSet<Order> Orders => Set<Order>();
+        public DbSet<Payment> Payments => Set<Payment>();
+    }
+
+options:
+  - { id: a, text: "Both rows commit; after a transient error, only the failed `SaveChangesAsync` is retried." }
+  - { id: b, text: "Both rows commit; after a transient error, the strategy reruns the whole transaction." }
+  - { id: c, text: "The first `SaveChangesAsync` throws `InvalidOperationException`; nothing is saved." }
+  - { id: d, text: "Both rows commit; the strategy turns retries off while your own transaction is open." }
+answer: c
+
+explanation:
+  takeaway: >-
+    A retrying execution strategy refuses a transaction you begin yourself. Run
+    the whole unit, transaction included, inside
+    `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`.
+  details: |
+    With retries on, every query and every `SaveChangesAsync` runs as its own
+    retriable unit. A transaction you open groups several of them, and the
+    strategy can't replay your code from `BeginTransactionAsync`. So when the
+    first operation inside it starts, here the first `SaveChangesAsync`, EF
+    Core throws `InvalidOperationException`: "The configured execution strategy
+    'NpgsqlRetryingExecutionStrategy' does not support user-initiated
+    transactions." The order is never inserted, and the transaction is rolled
+    back when `tx` is disposed.
+
+    The tempting option a describes retrying a single `SaveChangesAsync` inside
+    the transaction. After a dropped connection the earlier work is gone, so
+    that retry would commit half a checkout; EF Core refuses up front instead.
+    The strategy doesn't rerun the block on its own (b) or quietly switch off
+    (d): you pass it the block as a delegate, and it reruns that delegate.
+
+sources:
+  - kind: proof
+    title: "EF Core: Connection Resiliency, Execution strategies and transactions"
+    url: https://learn.microsoft.com/en-us/ef/core/miscellaneous/connection-resiliency#execution-strategies-and-transactions
+    look_for: "If your code initiates a transaction using BeginTransactionAsync() ... You will receive an exception like: InvalidOperationException: The configured execution strategy ... does not support user-initiated transactions"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/transactions-001/check.cs
+
+status: draft

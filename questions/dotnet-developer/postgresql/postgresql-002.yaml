@@ -1,0 +1,79 @@
+id: postgresql-002
+roadmap: dotnet-developer
+node: postgresql
+concept: npgsql-timestamptz-utc-only
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API runs on servers whose clock is set to UTC+2. `db` is a
+  `ShopContext` registered with `UseNpgsql(connectionString)` on EF Core 10 and
+  the Npgsql provider 10, with default type mappings, and the `Orders` table was
+  created from this model. What happens when this fragment runs?
+
+code:
+  lang: csharp
+  text: |
+    var order = new Order { Number = 1042, PlacedAt = DateTime.Now };
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+
+    class Order
+    {
+        public int Id { get; set; }
+        public int Number { get; set; }
+        public DateTime PlacedAt { get; set; }
+    }
+
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public DbSet<Order> Orders => Set<Order>();
+    }
+
+options:
+  - { id: a, text: "Npgsql converts the local time to UTC, so the right instant is stored." }
+  - { id: b, text: "The wall-clock time is stored as though it were UTC, two hours off." }
+  - { id: c, text: "`SaveChangesAsync` throws: only a UTC `DateTime` can go to `timestamptz`." }
+  - { id: d, text: "It's stored with no zone, since `DateTime` maps to `timestamp` by default." }
+answer: c
+
+explanation:
+  takeaway: >-
+    Npgsql writes `timestamptz` only from a `DateTime` with `Kind=Utc`. A `Local`
+    value isn't converted; the write throws. Use `DateTime.UtcNow`.
+  details: |
+    Since version 6, the Npgsql EF Core provider maps a `DateTime` property to
+    `timestamp with time zone` by default, so `PlacedAt` is a `timestamptz`
+    column and option d is wrong.
+
+    `DateTime.Now` has `Kind=Local`. When `SaveChangesAsync` binds the
+    parameter, Npgsql refuses it with an `ArgumentException` ("Cannot write
+    DateTime with Kind=Local to PostgreSQL type 'timestamp with time zone', only
+    UTC is supported"), which EF Core wraps in a `DbUpdateException`. Nothing is
+    inserted.
+
+    The tempting option a describes Npgsql before 6.0, which converted local
+    values to UTC on write. That conversion was removed on purpose, because the
+    result depended on the machine's time zone. Option b is what you get if you
+    relabel the value with `DateTime.SpecifyKind(..., DateTimeKind.Utc)`. The fix
+    is `DateTime.UtcNow`, or `DateTime.Now.ToUniversalTime()`.
+
+sources:
+  - kind: proof
+    title: "Npgsql docs: Date and Time Handling, Timestamps and timezones"
+    url: https://www.npgsql.org/doc/types/datetime.html#timestamps-and-timezones
+    look_for: "Npgsql maps UTC DateTime to timestamp with time zone; trying to send a non-UTC DateTime as timestamptz will throw an exception"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Npgsql EF Core provider 6.0 release notes: Detailed notes"
+    url: https://www.npgsql.org/efcore/release-notes/6.0.html#detailed-notes
+    look_for: "DateTime properties now map to timestamptz by default; it is no longer possible to write DateTime with Kinds Local or Unspecified to timestamptz properties; previously Npgsql converted local to UTC"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/postgresql-002/check.cs
+
+status: draft
