@@ -1,0 +1,77 @@
+id: middlewares-014
+roadmap: dotnet-developer
+node: middlewares
+concept: response-headers-sent-with-body
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs on Kestrel in the Production environment
+  and calls `builder.Services.AddProblemDetails()`. Its pipeline is below; the
+  fragment starts after `var app = builder.Build();`. A client sends
+  `GET /orders` over HTTP/1.1. What does the client receive?
+
+code:
+  lang: csharp
+  text: |
+    app.UseExceptionHandler();
+
+    app.Use(async (context, next) =>
+    {
+        var stopwatch = Stopwatch.StartNew();
+        await next(context);
+        context.Response.Headers["Server-Timing"] = $"app;dur={stopwatch.ElapsedMilliseconds}";
+    });
+
+    app.MapGet("/orders", () => Results.Ok(new[] { "BOOK-1", "PEN-2" }));
+
+options:
+  - { id: a, text: "A 500 with a ProblemDetails body written by the exception handler" }
+  - { id: b, text: "A complete 200 with the JSON array and no Server-Timing header" }
+  - { id: c, text: "A 200 and the JSON, then the connection closes before the end" }
+  - { id: d, text: "An empty 500 from Kestrel, since the handler can't write a body" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Once the status line and headers are sent, nothing can turn the response
+    into an error. An exception after that point makes the server close the
+    connection.
+  details: |
+    The endpoint writes the JSON array, which sends the 200 status line and
+    headers with the first chunk. Back in the timing middleware, setting
+    `Server-Timing` throws `InvalidOperationException` because the headers are
+    read-only. `UseExceptionHandler` catches it, sees the response has
+    started, logs that it can't run, and rethrows. Kestrel then closes the
+    connection without the final chunk, so the client gets a 200 and the
+    JSON but the response never completes.
+
+    The tempting ProblemDetails 500 assumes the outermost handler can always
+    replace the response. It can only do that before anything is sent. An
+    empty 500 is what Kestrel sends when an exception arrives before the
+    headers go out; here they already have.
+
+sources:
+  - kind: proof
+    title: "Handle errors in ASP.NET Core: Response headers"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-10.0#response-headers
+    look_for: "Once the headers for a response are sent, the app can't change the status code and exception handlers can't run; the response must be completed or the connection aborted"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Handle errors in ASP.NET Core: Server exception handling"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-10.0#server-exception-handling
+    look_for: "If the server catches an exception after response headers are sent, the server closes the connection"
+    checked: 2026-12-05
+  - kind: proof
+    title: "ASP.NET Core best practices: Do not modify the status code or headers after the response body has started"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-modify-the-status-code-or-headers-after-the-response-body-has-started
+    look_for: "Setting a header after next() has written to the response will throw an exception"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/middlewares-014/check.cs
+
+status: draft
