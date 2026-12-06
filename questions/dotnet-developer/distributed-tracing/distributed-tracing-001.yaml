@@ -1,0 +1,100 @@
+id: distributed-tracing-001
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: start-activity-null-without-listener
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 sets up tracing with the OpenTelemetry .NET
+  1.21 packages. The fragment is from Program.cs, after
+  `var builder = WebApplication.CreateBuilder(args);`, with usings omitted.
+  A client sends `POST /imports?file=orders.csv`. What happens in
+  `ImportAsync`?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddSingleton<ImportService>();
+    builder.Services.AddOpenTelemetry().WithTracing(t => t
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddConsoleExporter());
+
+    var app = builder.Build();
+
+    app.MapPost("/imports", async (string file, ImportService imports) =>
+    {
+        await imports.ImportAsync(file);
+        return Results.Accepted();
+    });
+
+    public sealed class ImportService
+    {
+        static readonly ActivitySource Source = new("Shop.Import");
+
+        public async Task ImportAsync(string file)
+        {
+            using var activity = Source.StartActivity("ImportFile");
+            activity.SetTag("import.file", file);
+            await Task.Delay(10); // stands in for reading and saving rows
+        }
+    }
+
+options:
+  - { id: a, text: "`SetTag` throws `InvalidOperationException`, because an activity must be started with `Start()` before it takes tags." }
+  - { id: b, text: "No exception. `ImportFile` starts under the request span, then is dropped at export because its source isn't added." }
+  - { id: c, text: "No listener wants `Shop.Import`, so `StartActivity` returns `null` and `SetTag` throws `NullReferenceException`." }
+  - { id: d, text: "No exception. `ImportFile` is exported under the request span, since the request's listener records its children." }
+answer: c
+
+explanation:
+  takeaway: >-
+    `StartActivity` returns `null` when no listener wants the source. Here
+    nothing calls `AddSource("Shop.Import")`, so the unguarded `SetTag` throws.
+  details: |
+    An `ActivitySource` creates an activity only if some `ActivityListener`
+    listens to that source and samples the activity; otherwise `StartActivity`
+    returns `null` and creates nothing. The OpenTelemetry tracer provider
+    listens to the sources it's told about: the instrumentation libraries add
+    their own (`Microsoft.AspNetCore`, `System.Net.Http`), and your sources
+    need `AddSource` with their name. Nobody added `Shop.Import`, so `activity`
+    is `null` and `activity.SetTag` throws `NullReferenceException`, which
+    fails the request with a 500. The compiler warns about it (CS8602).
+
+    The tempting "created, then dropped at export" assumes filtering happens at
+    the exporter. It happens earlier: with no listener there is no `Activity`
+    object at all, which is why instrumentation code writes `activity?.`.
+    `StartActivity` already starts the activity, so no `Start()` call is needed.
+
+sources:
+  - kind: proof
+    title: "ActivitySource.StartActivity(String, ActivityKind): Returns"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitysource.startactivity?view=net-10.0#system-diagnostics-activitysource-startactivity(system-string-system-diagnostics-activitykind)
+    look_for: "The created activity object, if it had active listeners, or null if it has no event listeners."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Add distributed tracing instrumentation: Activity, Notes"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-instrumentation-walkthroughs#notes
+    look_for: "If there are no registered listeners or there are listeners that are not interested, StartActivity() will return null and avoid creating the Activity object."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Collect a distributed trace: Sources"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-collection-walkthroughs#sources
+    look_for: "Telemetry from any ActivitySource can be captured by calling AddSource() with the source's name."
+    checked: 2026-12-05
+  - kind: further
+    title: "OpenTelemetry .NET: Customizing the tracing SDK, Activity Source"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#user-content-activity-source
+    look_for: "The SDK listens to no sources by default; every source must be added with AddSource by name, which also accepts * and ? wildcards."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/distributed-tracing-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer c holds; b, a and d refuted by the check and details; all four sources confirmed. Nit: CS8602 assumes nullable enabled." }
+
+status: verified

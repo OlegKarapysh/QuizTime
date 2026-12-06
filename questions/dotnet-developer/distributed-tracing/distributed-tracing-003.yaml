@@ -1,0 +1,114 @@
+id: distributed-tracing-003
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: activity-current-async-local
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 caches exchange rates and refreshes them once a
+  second. Tracing uses the OpenTelemetry .NET 1.21 packages and exports to
+  Jaeger. The fragment is from Program.cs, after
+  `var builder = WebApplication.CreateBuilder(args);`, with usings omitted.
+  In Jaeger, every `RefreshRates` span since the deploy sits inside one trace:
+  the first `GET /quotes` request after startup, which now has thousands of
+  spans. Later requests have traces of their own. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<RatesCache>();
+    builder.Services.AddOpenTelemetry().WithTracing(t => t
+        .AddAspNetCoreInstrumentation()
+        .AddSource("Shop.Rates")); // exporter setup omitted
+
+    var app = builder.Build();
+
+    app.MapGet("/quotes", (RatesCache rates) => $"EUR/USD {rates.EurUsd}");
+
+    public sealed class RatesCache : IDisposable
+    {
+        static readonly ActivitySource Source = new("Shop.Rates");
+        readonly ITimer _timer;
+
+        public RatesCache(TimeProvider time) =>
+            _timer = time.CreateTimer(_ => Refresh(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+
+        public decimal EurUsd { get; private set; }
+
+        void Refresh()
+        {
+            using var activity = Source.StartActivity("RefreshRates");
+            EurUsd = 1.08m; // stands in for calling the rates provider
+        }
+
+        public void Dispose() => _timer.Dispose();
+    }
+
+options:
+  - { id: a, text: "A static `ActivitySource` remembers the parent of its first activity and hands it to every activity it starts later." }
+  - { id: b, text: "Timer callbacks run on the thread that created the timer, which still holds the request's span in a thread-static slot." }
+  - { id: c, text: "`Activity.Current` is one static slot for the whole process, so it still holds the first request's span." }
+  - { id: d, text: "The cache was built during the first request, and the timer captured that request's execution context with its span." }
+answer: d
+
+explanation:
+  takeaway: >-
+    A timer captures the `ExecutionContext` it was created in, `Activity.Current`
+    included, and restores it for every callback, long after the request that
+    created it has ended.
+  details: |
+    The singleton `RatesCache` is created on first use, which is inside the
+    first `GET /quotes`, while the request span is `Activity.Current`.
+    `CreateTimer` captures the current `ExecutionContext` and runs each
+    callback in it. `Activity.Current` lives in an `AsyncLocal`, part of that
+    context, so every `Refresh` starts its span with the first request's span
+    as parent. An ended span can still be a parent, so the trace keeps
+    growing.
+
+    The fix is to create the timer without that context: wrap the creation in
+    `ExecutionContext.SuppressFlow()`, or start it from a hosted service at
+    startup.
+
+    The thread option fails twice: timer callbacks run on thread pool threads,
+    not the creating thread, and suppressing context flow when the timer is
+    created is enough to remove the parent. A single process-wide slot would
+    have picked up later requests' spans instead.
+
+sources:
+  - kind: proof
+    title: "TimeProvider.CreateTimer method, Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.timeprovider.createtimer?view=net-10.0#system-timeprovider-createtimer(system-threading-timercallback-system-object-system-timespan-system-timespan)
+    look_for: "CreateTimer captures the ExecutionContext and stores that with the ITimer for use in invoking callback each time it's called. That capture can be suppressed with SuppressFlow()."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Distributed tracing concepts: Start and stop Activities"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-concepts#start-and-stop-activities
+    look_for: "The current activity flows along synchronous calls and follows async calls processed on other threads; a new Activity B treats the current Activity A as its parent by default."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Activity.Current"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activity.current?view=net-10.0#system-diagnostics-activity-current
+    look_for: "Gets or sets the current operation (Activity) for the current thread. This flows across async calls."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Timer(TimerCallback, Object, TimeSpan, TimeSpan): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.timer.-ctor?view=net-10.0#system-threading-timer-ctor(system-threading-timercallback-system-object-system-timespan-system-timespan)
+    look_for: "The method specified for callback should be reentrant, because it is called on ThreadPool threads."
+    checked: 2026-12-05
+  - kind: further
+    title: "ExecutionContext and SynchronizationContext: How ExecutionContext flows"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/asynchronous-programming-patterns/executioncontext-synchronizationcontext#how-executioncontext-flows
+    look_for: "APIs that fork work capture ExecutionContext and use the stored context when invoking your callback."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/distributed-tracing-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer d holds; check refutes a, b, c with controls; all five sources confirmed. Nits: no doc ties Activity.Current to ExecutionContext; takeaway timer wording broad." }
+
+status: verified
