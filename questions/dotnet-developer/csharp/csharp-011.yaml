@@ -82,5 +82,7 @@ sources:
 verification:
   method: run
   check: checks/csharp-011/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check (3 runs) and all four sources confirmed against release/10.0 HashSet; no findings." }
 
-status: draft
+status: verified

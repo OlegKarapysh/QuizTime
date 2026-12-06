@@ -69,5 +69,7 @@ sources:
 verification:
   method: run
   check: checks/csharp-012/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and source confirmed on C# 14; ++ fails with CS1059 as stated; no findings." }
 
-status: draft
+status: verified
