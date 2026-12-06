@@ -41,7 +41,7 @@ options:
   - { id: a, text: "`services` is the root provider, which keeps each disposable transient it creates until the app stops, disposed or not." }
   - { id: b, text: "Disposed objects wait in the finalization queue, and with a new report every minute the finalizer thread never catches up." }
   - { id: c, text: "`GetRequiredService` compiles and caches a fresh factory delegate on every single call, and that cache is never trimmed." }
-  - { id: d, text: "The singleton `ReportJob` captures every transient it resolves, so each builder lives exactly as long as the job does." }
+  - { id: d, text: "`Build` hands the caller the stream's own buffer instead of a copy, so every uploaded array keeps that report's memory alive." }
 answer: a
 
 explanation:
@@ -57,10 +57,10 @@ explanation:
     record stays, so every `ReportBuilder` and the 100 KB buffer its disposed
     `MemoryStream` still holds stay reachable: one more each minute.
 
-    The tempting `ReportJob` option blames the singleton, but the job keeps no
-    reference to the builders; drop the job and they're still alive. The
-    provider holds them. A finalizer can't help either: `ReportBuilder` has
-    none, and the GC never collects reachable objects.
+    The tempting `Build` option is wrong: `ToArray` returns a new array, a
+    copy of the stream's contents, so an uploaded array keeps nothing else
+    alive. A finalizer can't help either: `ReportBuilder` has none, and the GC
+    never collects reachable objects.
 
     Fix: `using var scope = services.CreateScope();` and resolve from
     `scope.ServiceProvider`, or create the builder with `new`.
@@ -76,6 +76,11 @@ sources:
     url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/guidelines#general-idisposable-guidelines
     look_for: "Don't resolve IDisposable instances with a transient or scoped lifetime in the root scope."
     checked: 2026-12-05
+  - kind: proof
+    title: "MemoryStream.ToArray method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.io.memorystream.toarray?view=net-10.0
+    look_for: "Returns a new byte array: this method returns a copy of the contents of the MemoryStream as a byte array, and it works when the MemoryStream is closed."
+    checked: 2026-12-06
 
 verification:
   method: run

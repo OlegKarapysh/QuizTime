@@ -3,14 +3,14 @@
 // Check for service-lifetimes-001 (marked answer: a).
 // Registers the question's types as its comment says, in a Production WebApplication, and measures the
 // managed heap after full collections that also run pending finalizers:
-// - after 200 runs of a ReportJob built on app.Services (the root provider), with the job itself dropped;
+// - after 200 runs of the ReportJob singleton, resolved from the container as registered;
 // - after 200 resolutions of a non-disposable transient of the same size from the root provider;
 // - after 200 ReportBuilders resolved from a scope that is disposed each time;
 // - after the app, and with it the root provider, is gone.
 // It decides each option's claim from those numbers and passes only if exactly one holds and it is the marked one:
 // a: the reports stay alive while the root provider lives, a scope releases them, and they go with the provider.
 // b: waiting for finalizers frees the reports.  c: resolving a transient grows memory even when it isn't disposable.
-// d: the reports are held by the job, so they go when the job does.
+// d: Build hands out the stream's own buffer, so two Build calls on one builder return the same array.
 
 using System.Runtime.CompilerServices;
 
@@ -24,15 +24,16 @@ var (jobRetained, plainRetained, scopedRetained) = await MeasureWithProvider();
 var afterProvider = Heap() - baseline;
 
 var perRun = jobRetained / runs;
+var sharesBuffer = BuildSharesBuffer();
 var claims = new Dictionary<string, bool>
 {
     ["a"] = perRun >= reportBytes * 9 / 10 && scopedRetained / runs < small && afterProvider / runs < small,
     ["b"] = perRun < small,
     ["c"] = plainRetained / runs >= 1_000,
-    ["d"] = perRun < small,
+    ["d"] = sharesBuffer,
 };
-var observed = $"{perRun} bytes kept per job run after the job was dropped; {plainRetained / runs} per non-disposable resolve; " +
-               $"{scopedRetained / runs} per scoped resolve; {afterProvider / runs} per run once the provider was gone";
+var observed = $"{perRun} bytes kept per job run; {plainRetained / runs} per non-disposable resolve; " +
+               $"{scopedRetained / runs} per scoped resolve; {afterProvider / runs} per run once the provider was gone; Build returns the same array twice: {sharesBuffer}";
 var matching = claims.Where(c => c.Value).Select(c => c.Key).ToArray();
 
 if (matching is not [marked])
@@ -61,7 +62,7 @@ static async Task<(long Job, long Plain, long Scoped)> MeasureWithProvider()
     }
 
     var start = Heap();
-    RunJob(app.Services);
+    RunJob(app.Services.GetRequiredService<ReportJob>());
     var afterJob = Heap();
     ResolvePlain(app.Services);
     var afterPlain = Heap();
@@ -74,9 +75,8 @@ static async Task<(long Job, long Plain, long Scoped)> MeasureWithProvider()
 
 // Each helper keeps its objects in a frame of its own, so no local outlives it.
 [MethodImpl(MethodImplOptions.NoInlining)]
-static void RunJob(IServiceProvider root)
+static void RunJob(ReportJob job)
 {
-    var job = new ReportJob(root);
     for (var i = 0; i < runs; i++) job.Run();
 }
 
@@ -106,6 +106,13 @@ static long Heap()
     }
 
     return GC.GetTotalMemory(forceFullCollection: true);
+}
+
+static bool BuildSharesBuffer()
+{
+    using var report = new ReportBuilder();
+    report.AddOrders(10);
+    return ReferenceEquals(report.Build(), report.Build());
 }
 
 // A transient as big as a finished report, but not disposable.
