@@ -53,10 +53,11 @@ explanation:
 
     The tempting "full order" assumes ASP.NET Core buffers the body for
     everyone. It doesn't: the docs say the body can only be read once, from
-    beginning to end. Disposing the reader isn't the problem either: no
-    exception is thrown, and the request still ends in a 400. To keep the
-    body for the endpoint, call `Request.EnableBuffering()` before reading
-    and set `Request.Body.Position = 0` afterwards.
+    beginning to end. Disposing the reader isn't the problem here: without
+    buffering no exception is thrown, and the request still ends in a 400. To
+    keep the body for the endpoint, call `Request.EnableBuffering()` before
+    reading, create the reader with `leaveOpen: true`, and set
+    `Request.Body.Position = 0` afterwards.
 
 sources:
   - kind: proof
@@ -78,5 +79,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-011/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 pass after the buffering fix gained leaveOpen: true, confirmed by a run that returns 201." }
 
-status: draft
+status: verified
