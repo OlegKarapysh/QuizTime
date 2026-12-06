@@ -80,5 +80,7 @@ sources:
 verification:
   method: run
   check: checks/routing-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds, check re-run; a, c, d refuted; both sources state the claims word for word." }
 
-status: draft
+status: verified

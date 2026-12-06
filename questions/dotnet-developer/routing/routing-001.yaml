@@ -61,5 +61,7 @@ sources:
 verification:
   method: run
   check: checks/routing-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds per documented precedence and gate 2; a, c, d refuted; both sources confirmed. Nit: b is the longest option by a small margin." }
 
-status: draft
+status: verified

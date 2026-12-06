@@ -85,5 +85,7 @@ sources:
 verification:
   method: run
   check: checks/routing-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds, check re-run; solver concern on d not compiling refuted (check variant compiles); all three sources confirmed. Nit: takeaway omits the endpoints-mapped condition." }
 
-status: draft
+status: verified
