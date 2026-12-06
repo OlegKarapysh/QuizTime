@@ -9,10 +9,11 @@ targets: { dotnet: "10.0" }
 
 stem: |
   A Shop service on .NET 10 logs through `Microsoft.Extensions.Logging`, and a
-  structured provider ships every log entry to Elasticsearch. In Production
-  the minimum level for this category is Warning. Two complaints: nobody can
-  filter shipment logs by order id in Kibana, and a profile shows this line
-  allocating on every call. What explains both?
+  structured provider ships every log entry to Elasticsearch. In Staging the
+  minimum level is Information; in Production it's Warning for this category.
+  Two complaints: in Staging nobody can filter shipment logs by order id in
+  Kibana, and a Production profile shows this line allocating on every call.
+  What explains both?
 
 code:
   lang: csharp
@@ -29,14 +30,14 @@ code:
 options:
   - { id: a, text: "The compiler turns the `$` string into a template, so `orderId` is a property; the allocation is boxing it on each call." }
   - { id: b, text: "The holes become positional properties `{0}` and `{1}` with no names, and the level filter runs only after formatting." }
-  - { id: c, text: "The string is built before the call, so the template is the finished text with no property, built even below Warning." }
+  - { id: c, text: "The string is built before the call, so the template is the finished text with no named property, built even below Warning." }
   - { id: d, text: "`LogInformation` hands the `$` string to a handler that skips it below Warning; the sink drops the `orderId` property." }
 answer: c
 
 explanation:
   takeaway: >-
     An interpolated string is built before the logger sees it, so it becomes
-    the template itself: no named properties, and the formatting cost is paid
+    the template: no named properties, and the formatting cost is paid
     even when the level is off.
   details: |
     `$"Order {orderId} shipped via {carrier}"` is an ordinary `string`
@@ -48,9 +49,9 @@ explanation:
 
     The level check happens inside the logger, after the call, so with
     Information off the string has already been allocated and is thrown away.
-    The fix is a template with arguments, `"Order {OrderId} shipped via
-    {Carrier}"`, or a `[LoggerMessage]` method, which also skips the work
-    when the level is off.
+    A template with arguments, `"Order {OrderId} shipped via {Carrier}"`,
+    restores the `OrderId` property but still allocates the `args` array and
+    boxes `orderId` on every call. A `[LoggerMessage]` method fixes both, since it checks the level first.
 
     The tempting handler option is a real C# feature, but only for methods
     that declare a handler parameter; `LogInformation` takes a plain string.
@@ -80,5 +81,7 @@ sources:
 verification:
   method: run
   check: checks/logging-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 pass after the fix was split by complaint and the stem named an environment for each." }
 
-status: draft
+status: verified
