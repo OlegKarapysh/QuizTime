@@ -1,0 +1,89 @@
+id: distributed-tracing-005
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: start-activity-null-without-listener
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Billing worker on .NET 10 tests its own `ActivityListener` to see what each
+  sampling decision does. What does this program print? `using
+  System.Diagnostics;` is omitted. Each option lists the three printed lines
+  in order.
+
+code:
+  lang: csharp
+  text: |
+    var source = new ActivitySource("Shop.Billing");
+    var decision = ActivitySamplingResult.None;
+
+    using var listener = new ActivityListener
+    {
+        ShouldListenTo = s => s.Name.StartsWith("Shop."),
+        Sample = (ref ActivityCreationOptions<ActivityContext> _) => decision,
+    };
+    ActivitySource.AddActivityListener(listener);
+
+    Print(source.StartActivity("Charge"));
+    decision = ActivitySamplingResult.PropagationData;
+    Print(source.StartActivity("Charge"));
+    decision = ActivitySamplingResult.AllData;
+    Print(source.StartActivity("Charge"));
+
+    static void Print(Activity? a)
+    {
+        Console.WriteLine(a is null ? "no activity" : $"{a.IsAllDataRequested}/{a.Recorded}");
+        a?.Dispose();
+    }
+
+options:
+  - { id: a, text: "no activity, False/False, True/False" }
+  - { id: b, text: "no activity, no activity, True/False" }
+  - { id: c, text: "no activity, False/False, True/True" }
+  - { id: d, text: "no activity, True/False, True/False" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A listener's sampling decision decides whether `StartActivity` returns an
+    activity at all. `None` from every listener gives null, `PropagationData`
+    a bare activity, and on a root activity only `AllDataAndRecorded` sets
+    `Recorded`.
+  details: |
+    `StartActivity` asks every listener that listens to the source for a
+    sampling decision. With `None` from the only listener, no activity is
+    created and it returns `null` (printed as `no activity`), even though a
+    listener exists.
+
+    `PropagationData` creates the activity so its id and baggage can flow to
+    downstream services, but it doesn't ask for tags, events or links:
+    `IsAllDataRequested` is `False`, and `Recorded` is `False`.
+
+    `AllData` asks for every property, so `IsAllDataRequested` is `True`. It
+    doesn't set the recorded flag: of the sampling decisions only
+    `AllDataAndRecorded` does, and each activity here is a root with no
+    parent to inherit the flag from, so `Recorded` stays `False`.
+
+    The tempting option b (`no activity, no activity, True/False`) treats
+    `PropagationData` like `None`. It still creates an activity; code guarded by `IsAllDataRequested` is what
+    skips the expensive tags.
+
+sources:
+  - kind: proof
+    title: "ActivitySamplingResult Enum: Fields"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitysamplingresult?view=net-10.0
+    look_for: "None: the activity doesn't need to be created. PropagationData: created with name, source, id and baggage only. AllData: all properties, IsAllDataRequested returns true. AllDataAndRecorded: same, and Activity.Recorded is set to true."
+    checked: 2026-12-06
+  - kind: proof
+    title: "Collect a distributed trace: Collect traces using custom logic"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-collection-walkthroughs#collect-traces-using-custom-logic
+    look_for: "StartActivity doesn't create an Activity unless a listener's Sample callback says to; AllDataAndRecorded creates it, sets IsAllDataRequested to true and sets the Recorded flag."
+    checked: 2026-12-06
+
+verification:
+  method: run
+  check: checks/distributed-tracing-005/check.cs
+
+status: draft
