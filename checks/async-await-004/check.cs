@@ -4,9 +4,10 @@
 using System.Diagnostics;
 
 // Check for async-await-004 (marked answer: c).
-// Hosts the question's endpoint unchanged on Kestrel (Production, a loopback port). The rates service is a handler that
-// answers after a 50 ms Task.Delay, so its completion needs a thread-pool thread, like a real I/O completion. A harness
-// endpoint does the same call with await instead of .Result. The check sends the same burst (1000 requests over 200
+// Hosts the question's endpoint unchanged on Kestrel (Production, a loopback port). The rates service is a second
+// Kestrel app in a child process (RATES_CHILD=1, its own thread pool) that answers after a 50 ms Task.Delay, and the
+// typed client keeps AddHttpClient's default primary handler, so connection pooling is real. A harness endpoint does the
+// same call with await instead of .Result. The check sends the same burst (1000 requests over 200
 // connections) first to the async control, then to the question's endpoint, sampling ThreadPool.ThreadCount. Each option
 // predicts something different: (a) a per-server connection cap in HttpClient and (d) a Kestrel request cap would slow
 // the async control too, since it uses the same RatesClient and server; (b) a deadlock on a request context would leave
@@ -14,6 +15,22 @@ using System.Diagnostics;
 // succeeds, and the pool grows far past its minimum while it runs. It passes only if exactly the marked option's
 // prediction holds. Starvation needs far fewer cores than concurrent requests; a runner with 200+ cores wouldn't starve.
 // Exit code 0 = pass.
+
+if (Environment.GetEnvironmentVariable("RATES_CHILD") == "1")
+{
+    var ratesBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+    ratesBuilder.Logging.ClearProviders();
+    var ratesApp = ratesBuilder.Build();
+    ratesApp.MapGet("/rates/{currency}", async (string currency) =>
+    {
+        await Task.Delay(50);
+        return new Rate(1.08m);
+    });
+    await ratesApp.StartAsync();
+    Console.WriteLine(ratesApp.Urls.First());
+    await ratesApp.WaitForShutdownAsync();
+    return 0;
+}
 
 var options = new Dictionary<string, Func<Run, Run, bool>>
 {
@@ -25,11 +42,21 @@ var options = new Dictionary<string, Func<Run, Run, bool>>
 };
 const string marked = "c";
 
+var ratesStart = new ProcessStartInfo(Environment.ProcessPath!)
+{
+    RedirectStandardOutput = true,
+    Environment = { ["RATES_CHILD"] = "1", ["ASPNETCORE_URLS"] = "http://127.0.0.1:0" },
+};
+if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet") ratesStart.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+var ratesProcess = Process.Start(ratesStart)!;
+AppDomain.CurrentDomain.ProcessExit += (_, _) => StopRates();
+var ratesUrl = await ratesProcess.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60))
+    ?? throw new InvalidOperationException("The rates service exited before printing its address");
+
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
 builder.Logging.ClearProviders();
 builder.WebHost.UseUrls("http://127.0.0.1:0");
-builder.Services.AddHttpClient<RatesClient>(c => c.BaseAddress = new Uri("http://rates.example.com/"))
-    .ConfigurePrimaryHttpMessageHandler(() => new RatesService());
+builder.Services.AddHttpClient<RatesClient>(c => c.BaseAddress = new Uri(ratesUrl.TrimEnd('/') + "/"));
 var app = builder.Build();
 
 // --- snippet statements ---
@@ -48,9 +75,13 @@ app.MapGet("/control/prices/{sku}", async (string sku, RatesClient rates) =>
 
 await app.StartAsync();
 var baseAddress = new Uri(app.Urls.First());
+// A first burst opens the connections to the rates service; a burst of new connections can overflow the OS accept
+// backlog, which says nothing about the endpoint, so this run is discarded.
+await Burst("/control/prices/");
 var control = await Burst("/control/prices/");
 var blocking = await Burst("/prices/");
 await app.StopAsync();
+StopRates();
 
 var observed = $"control {control}; blocking {blocking}; {Environment.ProcessorCount} cores";
 var matching = options.Where(o => o.Value(control, blocking)).Select(o => o.Key).ToArray();
@@ -62,6 +93,11 @@ if (matching is not [marked])
 
 Console.WriteLine($"PASS async-await-004: {observed}; only option {marked} matches");
 return 0;
+
+void StopRates()
+{
+    if (!ratesProcess.HasExited) ratesProcess.Kill(entireProcessTree: true);
+}
 
 async Task<Run> Burst(string path)
 {
@@ -113,15 +149,6 @@ async Task<Run> Burst(string path)
 record Run(int Sent, int Succeeded, TimeSpan Elapsed, int MaxThreads)
 {
     public override string ToString() => $"{Succeeded}/{Sent} ok in {Elapsed.TotalMilliseconds:0} ms, pool peaked at {MaxThreads} threads";
-}
-
-class RatesService : HttpMessageHandler
-{
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        await Task.Delay(50, cancellationToken);
-        return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = JsonContent.Create(new Rate(1.08m)) };
-    }
 }
 
 // --- snippet types ---

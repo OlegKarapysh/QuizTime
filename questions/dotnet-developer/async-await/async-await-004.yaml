@@ -13,8 +13,7 @@ stem: |
   `AddHttpClient<RatesClient>` and the rates service's base address, and all
   limits are left at their defaults. In testing it's fine. Under a burst of a
   few hundred concurrent requests, latency climbs to many seconds while CPU
-  stays low, the rates service still answers in 50 ms, and nothing throws.
-  What's the cause?
+  stays low and the rates service still answers in 50 ms. What's the cause?
 
 code:
   lang: csharp
@@ -39,37 +38,37 @@ code:
 options:
   - { id: a, text: "`HttpClient` opens only a few connections per server, so the rate calls queue up" }
   - { id: b, text: "`.Result` deadlocks each request on its synchronization context until a timeout" }
-  - { id: c, text: "Thread-pool starvation: each request blocks a pool thread, and the pool grows slowly" }
+  - { id: c, text: "Thread-pool starvation: requests block pool threads faster than the pool can add them" }
   - { id: d, text: "Kestrel caps concurrent requests by default, so the rest wait in its accept queue" }
 answer: c
 
 explanation:
   takeaway: >-
     Blocking on async work holds a thread-pool thread for the whole wait. Under
-    a burst the pool runs out, adds threads only gradually, and every request
-    waits. Make the endpoint async and await.
+    a burst the pool can't add threads as fast as requests arrive, so
+    everything queues. Await instead.
   details: |
     Each request runs on a pool thread and blocks it in `.Result` for at least
     50 ms. The continuation that finishes `GetRateAsync` also needs a pool
     thread, so once every thread is blocked, completions queue up with the new
-    requests. Past its minimum (one thread per core by default) the pool adds
-    threads only gradually, so latency climbs while the CPU idles. That's
-    thread-pool starvation. Making the lambda `async` and awaiting
-    `GetRateAsync` frees the thread during the wait.
+    requests. Past its minimum (one per core) the pool adds threads faster for
+    blocked tasks since .NET 6, but far slower than hundreds of requests
+    arrive, so latency climbs while the CPU idles: thread-pool starvation.
+    Awaiting `GetRateAsync` in an `async` lambda frees the thread.
 
     The tempting deadlock is a classic of ASP.NET on .NET Framework and of UI
     apps, where the blocked thread owns the context the continuation needs.
-    Here every request does finish, only late, and nothing times out. Neither
-    a client nor a server cap explains it either: Kestrel's connection limits
-    default to unlimited, and an awaiting version of the same endpoint, with
-    the same `RatesClient` and server, handles the same burst quickly.
+    ASP.NET Core has no such context, so every request finishes, only late.
+    No cap explains it either: `HttpClient` and Kestrel default to unlimited
+    connections, and an awaiting version of the endpoint handles the same
+    burst quickly.
 
 sources:
   - kind: proof
     title: "Debug ThreadPool starvation: Detect ThreadPool starvation"
     url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-threadpool-starvation#detect-threadpool-starvation
-    look_for: "Starvation occurs when no free threads handle queued work; the key signals are a slow, steady increase of ThreadPool threads and CPU usage much less than 100%."
-    checked: 2026-12-05
+    look_for: "Starvation occurs when no free threads handle queued work, with low CPU; since .NET 6 the pool adds threads much faster for blocking Task APIs, but starvation still occurs while the count climbs."
+    checked: 2026-12-06
   - kind: proof
     title: "ASP.NET Core Best Practices: Avoid blocking calls"
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#avoid-blocking-calls
@@ -81,6 +80,11 @@ sources:
     look_for: "By default the minimum number of threads is the number of processors; once it's reached, the pool can create more threads or wait until some tasks complete."
     checked: 2026-12-05
   - kind: further
+    title: "HttpClientHandler.MaxConnectionsPerServer Property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.maxconnectionsperserver?view=net-10.0#system-net-http-httpclienthandler-maxconnectionsperserver
+    look_for: "The default value for this property is int.MaxValue."
+    checked: 2026-12-06
+  - kind: further
     title: "Configure options for Kestrel: Maximum client connections"
     url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/options?view=aspnetcore-10.0#maximum-client-connections
     look_for: "Both connection limits default to null (unlimited)."
@@ -89,5 +93,7 @@ sources:
 verification:
   method: run
   check: checks/async-await-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer and reworked check confirmed (real rates service, default handler); .NET 6 thread injection now described as the docs state." }
 
-status: draft
+status: verified
