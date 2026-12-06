@@ -1,0 +1,89 @@
+id: routing-003
+roadmap: dotnet-developer
+node: routing
+concept: routing-select-then-execute
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs in the Production environment. The
+  fragment starts after `var app = builder.Build();`; `adminKey` holds the
+  configured key, `AdminOnlyAttribute` is an empty attribute class and
+  `OrderStore` is a registered singleton. A review finds that
+  `DELETE /orders/7` without an `X-Admin-Key` header returns 204 and deletes
+  the order. Which single change, with the rest of the code left as it is,
+  makes that request return 403?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        var adminOnly = context.GetEndpoint()?.Metadata.GetMetadata<AdminOnlyAttribute>();
+        if (adminOnly is not null && context.Request.Headers["X-Admin-Key"] != adminKey)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        await next(context);
+    });
+
+    app.UseRouting();
+
+    app.MapDelete("/orders/{id:int}", (int id, OrderStore orders) =>
+    {
+        orders.Delete(id);
+        return Results.NoContent();
+    }).WithMetadata(new AdminOnlyAttribute());
+
+options:
+  - { id: a, text: "Wrap the guard in `app.UseWhen(ctx => ctx.GetEndpoint() is not null, ...)`" }
+  - { id: b, text: "Delete the `app.UseRouting();` line and change nothing else" }
+  - { id: c, text: "Move the `app.MapDelete(...)` call above the guard's `app.Use`" }
+  - { id: d, text: "Put `[AdminOnly]` on the lambda instead of calling `WithMetadata`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    When an app doesn't call `UseRouting`, WebApplication adds it at the start
+    of the pipeline, so every middleware in Program.cs already sees the
+    selected endpoint.
+  details: |
+    The guard can only work after an endpoint has been selected. Here the
+    explicit `UseRouting` comes after it, so `GetEndpoint()` is null and the
+    guard calls `next`. Without that line, WebApplication adds `UseRouting`
+    before the middleware from Program.cs and `UseEndpoints` at the end, so
+    the guard sees the endpoint and its metadata and returns 403.
+
+    The tempting `UseWhen` keeps the guard where it is: its predicate runs
+    there too, before routing, so it's false and the branch is skipped.
+    Moving `MapDelete` up changes nothing, because mapping only registers the
+    endpoint; selection still happens at `UseRouting`. A lambda attribute is
+    endpoint metadata just like `WithMetadata`, and the guard still reads it
+    too early.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseRouting is added second, if the user code didn't already call UseRouting and endpoints are configured; user configured middleware and endpoints are added between UseRouting and UseEndpoints"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Routing in ASP.NET Core: ASP.NET Core endpoint definition"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#aspnet-core-endpoint-definition
+    look_for: "The endpoint is always null before UseRouting is called"
+    checked: 2026-12-05
+  - kind: further
+    title: "ASP.NET Core middleware: Branch the middleware pipeline"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#branch-the-middleware-pipeline
+    look_for: "UseWhen branches the request pipeline based on the result of the given predicate and rejoins the main pipeline"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/routing-003/check.cs
+
+status: draft

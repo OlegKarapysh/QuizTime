@@ -1,0 +1,81 @@
+id: configuration-001
+roadmap: dotnet-developer
+node: configuration
+concept: ioptions-binds-once
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 keeps its markup in `appsettings.json` as
+  `"Pricing": { "MarkupPercent": 20 }`. `WebApplication.CreateBuilder` loads
+  that file with `reloadOnChange` on. The fragment starts after
+  `var builder = WebApplication.CreateBuilder(args);`. The first
+  `GET /markup` returns `20 / 20`. While the app keeps running, someone sets
+  `MarkupPercent` to 35 and saves the file. What does the next `GET /markup`
+  return once the configuration has reloaded?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection("Pricing"));
+    builder.Services.AddSingleton<PricingService>();
+
+    var app = builder.Build();
+    app.MapGet("/markup", (PricingService pricing) => pricing.Describe());
+
+    public class PricingOptions
+    {
+        public int MarkupPercent { get; set; }
+    }
+
+    public class PricingService(IOptions<PricingOptions> options, IOptionsMonitor<PricingOptions> monitor)
+    {
+        public string Describe() => $"{options.Value.MarkupPercent} / {monitor.CurrentValue.MarkupPercent}";
+    }
+
+options:
+  - { id: a, text: "20 / 20" }
+  - { id: b, text: "35 / 35" }
+  - { id: c, text: "20 / 35" }
+  - { id: d, text: "35 / 20" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `IOptions<T>` is built once, on the first read of `Value`, and never
+    rebinds. `IOptionsMonitor<T>.CurrentValue` follows configuration reloads, so
+    it's the one to read in a singleton.
+  details: |
+    After the save, the reloaded configuration holds 35. What each options
+    interface does with that differs. `IOptions<T>` is a singleton that binds
+    the section the first time `Value` is read and keeps that instance for the
+    app's lifetime. The first request already read it, so it stays 20.
+    `IOptionsMonitor<T>` watches the configuration's change token, drops its
+    cached instance on reload and rebinds on the next `CurrentValue`, so it
+    returns 35.
+
+    The tempting `35 / 35` assumes `Value` reads through to configuration on
+    every access. It doesn't: only the monitor, or `IOptionsSnapshot<T>` once
+    per request scope, sees reloads. `20 / 20` is wrong the other way: a
+    singleton that holds the monitor still gets fresh values, because it asks
+    the monitor on every call instead of keeping a copy.
+
+sources:
+  - kind: proof
+    title: "Options pattern in ASP.NET Core: Options interfaces"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-10.0#options-interfaces
+    look_for: "IOptions<TOptions> does not support reading of configuration data after the app has started; IOptionsMonitor<TOptions> supports change notifications and reloadable configuration"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Options pattern in ASP.NET Core: Use IOptionsMonitor to read updated data"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-10.0#use-ioptionsmonitor-to-read-updated-data
+    look_for: "IOptionsMonitor is a singleton service that retrieves current option values at any time, which is especially useful in singleton dependencies"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/configuration-001/check.cs
+
+status: draft

@@ -1,0 +1,84 @@
+id: routing-002
+roadmap: dotnet-developer
+node: routing
+concept: routing-select-then-execute
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop admin API on ASP.NET Core 10 runs in the Production environment and
+  protects endpoints marked with `AdminOnlyAttribute`, an empty attribute
+  class, using the inline guard below. The fragment starts after
+  `var app = builder.Build();`. `adminKey` holds the configured key, and
+  `UserStore` is registered as a singleton. A client sends `DELETE /users/7`
+  without an `X-Admin-Key` header. What happens?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        var adminOnly = context.GetEndpoint()?.Metadata.GetMetadata<AdminOnlyAttribute>();
+        if (adminOnly is not null && context.Request.Headers["X-Admin-Key"] != adminKey)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        await next(context);
+    });
+
+    app.UseRouting();
+
+    app.MapDelete("/users/{id:int}", (int id, UserStore users) =>
+    {
+        users.Delete(id);
+        return Results.NoContent();
+    }).WithMetadata(new AdminOnlyAttribute());
+
+options:
+  - { id: a, text: "403 Forbidden; the guard finds `AdminOnlyAttribute` and stops it" }
+  - { id: b, text: "204 No Content; the guard sees no endpoint yet and lets it pass" }
+  - { id: c, text: "404 Not Found; the guard sees no endpoint, so nothing handles it" }
+  - { id: d, text: "500; `GetEndpoint` throws because routing hasn't run yet" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Middleware placed before `UseRouting` runs before any endpoint is selected,
+    so `GetEndpoint()` returns null there and a check based on endpoint
+    metadata lets every request through.
+  details: |
+    The app calls `UseRouting` itself, so WebApplication doesn't add routing at
+    the start of the pipeline: the endpoint is selected where `UseRouting`
+    sits. The guard runs before that, `GetEndpoint()` returns null, `adminOnly`
+    is null and the guard calls `next`. Routing then matches
+    `DELETE /users/7`, the endpoint runs at the end of the pipeline, user 7 is
+    deleted and the client gets 204. Moving the guard below `UseRouting` fixes
+    it; an authorization policy with `RequireAuthorization` is sturdier.
+
+    The tempting 403 assumes `WithMetadata` makes the attribute visible to
+    every middleware. The metadata belongs to the endpoint, and middleware can
+    read it only after routing has selected that endpoint. A null endpoint
+    isn't a failed match either: `GetEndpoint()` doesn't throw, and routing
+    still runs later.
+
+sources:
+  - kind: proof
+    title: "Routing in ASP.NET Core: ASP.NET Core endpoint definition"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#aspnet-core-endpoint-definition
+    look_for: "The endpoint is always null before UseRouting is called. If a match is found, the endpoint is non-null between UseRouting and UseEndpoints"
+    checked: 2026-12-05
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseRouting is added second only if the user code didn't already call UseRouting; middleware that should run before route matching is placed before the call to UseRouting"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/routing-002/check.cs
+
+status: draft
