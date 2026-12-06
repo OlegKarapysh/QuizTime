@@ -1,0 +1,86 @@
+id: csharp-011
+roadmap: dotnet-developer
+node: csharp
+concept: mutated-hash-key-lost
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop catalog keeps SKUs in a `HashSet<Sku>`, and an import renames one after
+  it was added. What does this complete program print? Each option lists the
+  three printed lines in order.
+
+code:
+  lang: csharp
+  text: |
+    var sku = new Sku { Code = "A-1" };
+    var catalog = new HashSet<Sku> { sku };
+
+    sku.Code = "A-2";
+
+    Console.WriteLine(catalog.Contains(sku));
+    Console.WriteLine(catalog.Contains(new Sku { Code = "A-2" }));
+    Console.WriteLine(catalog.Any(x => x == sku));
+
+    record Sku
+    {
+        public required string Code { get; set; }
+    }
+
+options:
+  - { id: a, text: "False False True" }
+  - { id: b, text: "True True True" }
+  - { id: c, text: "True False True" }
+  - { id: d, text: "False False False" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A hash set files an item under the hash it had when added. Change a field
+    the hash uses, and lookups search under the new hash and miss it.
+  details: |
+    The record's synthesized `GetHashCode` combines its fields, so it depends
+    on `Code`. `Add` stored `sku` together with the hash of the "A-1" state.
+
+    `Contains(sku)` computes the hash of the "A-2" state, looks where that
+    hash points, and only calls `Equals` on entries whose stored hash matches.
+    The entry still carries the old hash, so the lookup misses: `False`. The
+    new `Sku` with "A-2" equals `sku` by value and has the same new hash, and
+    misses for the same reason: `False`.
+
+    `Any` ignores hashing. It walks every element and compares with the
+    record's `==`, so it finds the object: `True`.
+
+    The tempting `True False True` assumes `Contains` first checks for the
+    very same object. It doesn't: the hash decides where to look before any
+    comparison runs, and the same object under a new hash is never compared.
+
+sources:
+  - kind: proof
+    title: "Object.GetHashCode: Notes to Inheritors"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.object.gethashcode?view=net-10.0#notes-to-inheritors
+    look_for: "For mutable reference types, override GetHashCode only if the hash can't change while the object is in a hash-based collection; otherwise, you might think that the mutable object is lost in the hash table."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §15.17.4.3: Equality members"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes#151743-equality-members
+    look_for: "The provided GetHashCode combines EqualityComparer<TN>.Default.GetHashCode(fieldN) for each instance field, so it changes when a field changes."
+    checked: 2026-12-05
+  - kind: further
+    title: "Records: Immutability"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record#immutability
+    look_for: "Immutability might be useful when you depend on a hash code remaining the same in a hash table."
+    checked: 2026-12-05
+  - kind: further
+    title: "dotnet/runtime release/10.0: HashSet<T>.FindItemIndex"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Private.CoreLib/src/System/Collections/Generic/HashSet.cs#L219
+    look_for: "A lookup hashes the item, picks the bucket from that hash, and only calls Equals on entries where entry.HashCode == hashCode."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-011/check.cs
+
+status: draft

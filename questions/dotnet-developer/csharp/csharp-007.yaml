@@ -1,0 +1,94 @@
+id: csharp-007
+roadmap: dotnet-developer
+node: csharp
+concept: override-vs-hiding-and-overloads
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop checkout handles a coupon through a variable of its base type. What
+  does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    Discount discount = new CouponDiscount();
+
+    Console.WriteLine($"{discount.Kind()} | {discount.Label()} | {Receipt.Line(discount)}");
+
+    class Discount
+    {
+        public virtual string Kind() => "base";
+
+        public string Label() => "discount";
+    }
+
+    class CouponDiscount : Discount
+    {
+        public override string Kind() => "coupon";
+
+        public new string Label() => "voucher";
+    }
+
+    static class Receipt
+    {
+        public static string Line(Discount discount) => "plain line";
+
+        public static string Line(CouponDiscount discount) => "coupon line";
+    }
+
+options:
+  - { id: a, text: "coupon | voucher | coupon line" }
+  - { id: b, text: "coupon | discount | plain line" }
+  - { id: c, text: "coupon | voucher | plain line" }
+  - { id: d, text: "base | discount | plain line" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Only an `override` dispatches on the object's run-time type. A method hidden
+    with `new` and the choice between overloads are both bound at compile time
+    from the static type.
+  details: |
+    `discount` is declared as `Discount` but holds a `CouponDiscount`.
+
+    `Kind()` is virtual and `CouponDiscount` overrides it, so the call is
+    dispatched at run time to the override: `coupon`.
+
+    `Label()` isn't virtual. `CouponDiscount.Label` uses `new` to hide it, which
+    declares an unrelated method that's only found through a `CouponDiscount`
+    variable. The compiler binds the call from the static type `Discount`:
+    `discount`.
+
+    `Receipt.Line(discount)` picks an overload by overload resolution, which
+    happens at compile time using the argument's static type, `Discount`. The
+    run-time type is never consulted: `plain line`.
+
+    The tempting `coupon | voucher | plain line` treats `new` as another way to
+    override. It isn't: a hiding method is a separate method, and a call through
+    the base type never reaches it.
+
+sources:
+  - kind: proof
+    title: "C# specification §15.6.4: Virtual methods"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes#1564-virtual-methods
+    look_for: "In a virtual method invocation, the run-time type of the instance determines the implementation to invoke; in a non-virtual invocation, the compile-time type of the instance is the determining factor."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §12.3.1: Static and dynamic binding"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#1231-general
+    look_for: "Method invocation is among the operations subject to binding; without dynamic expressions C# uses static binding, so the compile-time types of subexpressions are used in the selection."
+    checked: 2026-12-05
+  - kind: further
+    title: "Knowing when to use override and new keywords"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/knowing-when-to-use-override-and-new-keywords#virtual-and-override-keywords
+    look_for: "A BaseClass variable holding a DerivedClass calls the derived Method1 (override) but the base Method2 (new): output Derived - Method1, Base - Method2."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-007/check.cs
+
+status: draft

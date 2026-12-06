@@ -1,0 +1,75 @@
+id: csharp-010
+roadmap: dotnet-developer
+node: csharp
+concept: operator-binding-static
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders helper compares SKU codes through a small generic method. What does
+  this complete program print? Each option lists the three printed lines in
+  order.
+
+code:
+  lang: csharp
+  text: |
+    int number = 7;
+    string listed = "SKU-7";
+    string scanned = "SKU-" + number;
+    string promo = "SKU-7";
+
+    Console.WriteLine(listed == scanned);
+    Console.WriteLine(Same(listed, scanned));
+    Console.WriteLine(Same(listed, promo));
+
+    static bool Same<T>(T a, T b) where T : class => a == b;
+
+options:
+  - { id: a, text: "True True True" }
+  - { id: b, text: "True False False" }
+  - { id: c, text: "It doesn't compile" }
+  - { id: d, text: "True False True" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Inside a generic method, `==` on a `class`-constrained `T` is bound once, at
+    compile time, to reference equality. `string`'s overload never runs there.
+  details: |
+    `listed == scanned` has two `string` operands, so the compiler picks
+    `string`'s `==`, which compares characters: `True`.
+
+    Inside `Same<T>`, the compiler only knows that `T` is some reference type.
+    It binds `a == b` to the predefined reference comparison, once, for every
+    `T`. Calling `Same` with strings doesn't re-bind it to `string`'s
+    operator. `scanned` is concatenated at run time into a new object, so
+    `Same(listed, scanned)` is `False`.
+
+    `listed` and `promo` come from two equal string literals in the same
+    assembly, and the compiler makes those refer to one instance, so
+    `Same(listed, promo)` is `True`.
+
+    The tempting `True True True` assumes `T` becomes `string` at run time and
+    `==` follows it. Operators are chosen from compile-time types, and for a
+    type parameter that means reference equality. The `class` constraint is
+    what makes `==` compile at all.
+
+sources:
+  - kind: proof
+    title: "Constraints on type parameters: Why use constraints"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/generics/constraints-on-type-parameters#why-use-constraints
+    look_for: "With where T : class, == and != on the type parameter test for reference identity only, even if the type argument overloads them; the example with String prints false."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §6.4.5.6: String literals"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/lexical-structure#6456-string-literals
+    look_for: "When two or more string literals that are equivalent according to the string equality operator appear in the same assembly, these string literals refer to the same string instance."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-010/check.cs
+
+status: draft
