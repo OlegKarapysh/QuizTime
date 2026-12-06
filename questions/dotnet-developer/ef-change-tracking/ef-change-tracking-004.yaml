@@ -83,5 +83,7 @@ sources:
 verification:
   method: run
   check: checks/ef-change-tracking-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds; a, c, d refuted incl. config and proxy readings; both sources confirmed. Nits: paraphrased look_for; db and patch declarations omitted." }
 
-status: draft
+status: verified

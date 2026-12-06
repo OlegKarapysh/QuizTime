@@ -73,9 +73,16 @@ sources:
     url: https://learn.microsoft.com/en-us/ef/core/change-tracking/change-detection#snapshot-change-tracking
     look_for: "EF Core snapshots an entity's property values when it is first tracked and compares them with the current values to determine which property values have changed."
     checked: 2026-12-05
+  - kind: proof
+    title: "Change Tracking in EF Core: Entity states"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/#entity-states
+    look_for: "EF Core tracks changes at the property level. For example, if only a single property value is modified, then a database update will change only that value."
+    checked: 2026-12-06
 
 verification:
   method: run
   check: checks/ef-change-tracking-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after adding a source for column-level updates: answer a holds, b-d refuted, all three sources confirmed." }
 
-status: draft
+status: verified
