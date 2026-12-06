@@ -1,5 +1,6 @@
 #:sdk Microsoft.NET.Sdk.Web
 #:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.4
+#:property PublishAot=false
 
 // Check for service-lifetimes-002 (marked answer: a).
 // Builds the question's registrations unchanged twice: as a Development WebApplication, recording whether
@@ -60,15 +61,15 @@ catch (AggregateException e)
 
 // Production: what happens when two requests miss the cache at once?
 var app = builder.Build();
-PriceCache first, second;
-using (var scope = app.Services.CreateScope()) first = scope.ServiceProvider.GetRequiredService<PriceCache>();
-using (var scope = app.Services.CreateScope()) second = scope.ServiceProvider.GetRequiredService<PriceCache>();
-
+PriceCache? first = null, second = null;
 string? resolveError = null, secondError = null;
 var secondWaited = false;
 decimal? firstPrice = null, secondPrice = null;
 try
 {
+    using (var scope = app.Services.CreateScope()) first = scope.ServiceProvider.GetRequiredService<PriceCache>();
+    using (var scope = app.Services.CreateScope()) second = scope.ServiceProvider.GetRequiredService<PriceCache>();
+
     var firstCall = first.GetAsync(1);
     await gate.FirstQueryStarted.WaitAsync(TimeSpan.FromSeconds(30));
     var secondCall = second.GetAsync(2);

@@ -47,7 +47,7 @@ code:
     }
 
 options:
-  - { id: a, text: "Only Development validates scopes. In Production `PriceCache` keeps one `ShopDb` for good, and two cache misses at once throw." }
+  - { id: a, text: "Only Development validates scopes. In Production `PriceCache` keeps one `ShopDb` for good, and a cache miss that overlaps another one throws." }
   - { id: b, text: "Production injects a fresh `ShopDb` from each request's scope into `PriceCache`, so it works; Development is just stricter." }
   - { id: c, text: "Production checks lifetimes too, but lazily: the first request that resolves `PriceCache` fails with the same error." }
   - { id: d, text: "In Production one `ShopDb` lives forever; EF Core queues overlapping queries on it, so traffic is slower but correct." }
@@ -68,28 +68,48 @@ explanation:
 
     A `DbContext` allows one operation at a time. When two requests miss the
     cache together, the second query starts while the first is still running,
-    and EF Core throws `InvalidOperationException`: "A second operation was
-    started on this context instance before a previous operation completed."
+    and EF Core usually detects this and throws `InvalidOperationException`:
+    "A second operation was started on this context instance before a previous
+    operation completed."
 
     The tempting "fresh `ShopDb` per request" is wrong: a singleton's
     constructor runs once, so it never sees a request's scope.
 
-    Fix: inject `IDbContextFactory<ShopDb>` or `IServiceScopeFactory`.
+    Fix: register with `AddDbContextFactory<ShopDb>` and inject
+    `IDbContextFactory<ShopDb>`, or inject `IServiceScopeFactory` and create a
+    scope per lookup.
 
 sources:
   - kind: proof
-    title: "Dependency injection in ASP.NET Core: Scope validation"
-    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection?view=aspnetcore-10.0#scope-validation
-    look_for: "When the app runs in the Development environment, the default service provider performs checks that scoped services aren't resolved from the root provider and aren't injected into singletons."
-    checked: 2026-12-05
+    title: ".NET Generic Host: Host builder settings"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/generic-host#host-builder-settings
+    look_for: "Enables scope validation and dependency validation when the environment is `Development`."
+    checked: 2026-12-06
+  - kind: proof
+    title: "Dependency injection in .NET: Scope validation"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/overview#scope-validation
+    look_for: "When an app runs in the development environment and calls CreateApplicationBuilder to build the host, the default service provider performs checks to verify that scoped services aren't injected into singletons."
+    checked: 2026-12-06
   - kind: proof
     title: "DbContext lifetime, configuration, and initialization: Avoiding DbContext threading issues"
     url: https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#avoiding-dbcontext-threading-issues
-    look_for: "EF Core doesn't support multiple parallel operations on the same DbContext instance, and tries to detect it with an InvalidOperationException."
-    checked: 2026-12-05
+    look_for: "Entity Framework Core does not support multiple parallel operations being run on the same DbContext instance. ... When EF Core detects an attempt to use a DbContext instance concurrently, you'll see an InvalidOperationException"
+    checked: 2026-12-06
+  - kind: further
+    title: "dotnet/aspnetcore 10.0: WebApplicationBuilder creates a HostApplicationBuilder with defaults"
+    url: https://github.com/dotnet/aspnetcore/blob/release/10.0/src/DefaultBuilder/src/WebApplicationBuilder.cs#L40-L47
+    look_for: "_hostApplicationBuilder = new HostApplicationBuilder(new HostApplicationBuilderSettings"
+    checked: 2026-12-06
+  - kind: further
+    title: "dotnet/runtime 10.0: the host's default service provider options"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Hosting/src/HostingHostBuilderExtensions.cs#L334-L342
+    look_for: "ValidateScopes = isDevelopment, ValidateOnBuild = isDevelopment"
+    checked: 2026-12-06
 
 verification:
   method: run
   check: checks/service-lifetimes-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 pass: factory fix, verbatim EF look_for, and source for WebApplication enabling scope validation in Development." }
 
-status: draft
+status: verified
