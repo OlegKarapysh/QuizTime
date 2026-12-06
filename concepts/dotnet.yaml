@@ -3,7 +3,8 @@
 # different angles. Aim for 10-20 concepts per area.
 #
 # Seeded with the bootstrap targets from docs/PLAN.md (Oct 16-28 misses), plus
-# the concepts of the Middlewares pilot and the PostgreSQL example question.
+# the concepts of the Middlewares pilot, the PostgreSQL example question and the
+# questions rebuilt from the past daily quizzes.
 
 # C# language features
 
@@ -14,6 +15,46 @@
 
 - id: record-with-shallow-copy
   idea: "A with expression copies member values, so a reference-type member is shared between the copy and the original"
+  area: C# language features
+  nodes: [csharp]
+
+- id: nullable-annotations-compile-time-only
+  idea: "Nullable reference type annotations exist only for the compiler: string? and string are the same runtime type, and nothing is checked at run time"
+  area: C# language features
+  nodes: [csharp]
+
+- id: readonly-field-defensive-copy
+  idea: "Calling a non-readonly member on a readonly struct field runs it on a hidden copy, so the field never changes"
+  area: C# language features
+  nodes: [csharp, memory-management]
+
+- id: struct-copy-on-access
+  idea: "A struct read through a property, indexer or method return is a copy; only variables such as locals, fields and array elements are changed in place"
+  area: C# language features
+  nodes: [csharp, memory-management]
+
+- id: closure-captures-variable
+  idea: "A lambda captures the variable, not its value: a for loop shares one variable across iterations, while foreach declares a new one each time"
+  area: C# language features
+  nodes: [csharp]
+
+- id: override-vs-hiding-and-overloads
+  idea: "Only an override dispatches on the run-time type; a member hidden with new and overload resolution both bind from the static type"
+  area: C# language features
+  nodes: [csharp]
+
+- id: mutated-hash-key-lost
+  idea: "Changing an element's hash after adding it to a HashSet or Dictionary strands it: lookups search where the new hash points"
+  area: C# language features
+  nodes: [csharp]
+
+- id: deferred-execution-reenumerates
+  idea: "An iterator method or LINQ query runs nothing when called and reruns from the start on every enumeration"
+  area: C# language features
+  nodes: [linq, csharp]
+
+- id: null-conditional-assignment-skips-rhs
+  idea: "In a C# 14 null-conditional assignment, a?.B = expr, the right side runs only when the receiver isn't null"
   area: C# language features
   nodes: [csharp]
 
@@ -49,6 +90,41 @@
   area: ASP.NET Core / APIs
   nodes: [middlewares]
 
+- id: ioptions-binds-once
+  idea: "IOptions<T> is bound once for the app's lifetime; only IOptionsMonitor<T>, or IOptionsSnapshot<T> per scope, sees configuration reloads"
+  area: ASP.NET Core / APIs
+  nodes: [configuration]
+
+- id: request-body-read-once
+  idea: "The request body is a forward-only stream: code that reads it before the endpoint must enable buffering and rewind it, or binding sees no body"
+  area: ASP.NET Core / APIs
+  nodes: [middlewares, model-binding-validation]
+
+- id: route-precedence-literal-wins
+  idea: "Endpoint routing ranks matching templates by precedence, not registration order, so a literal segment beats a route parameter"
+  area: ASP.NET Core / APIs
+  nodes: [routing]
+
+- id: httpcontext-invalid-after-response
+  idea: "HttpContext is valid only during its request; once the response completes it is reset and reused, so background work must copy what it needs first"
+  area: ASP.NET Core / APIs
+  nodes: [background-services, middlewares]
+
+- id: forwarded-headers-remote-ip
+  idea: "Behind a proxy, RemoteIpAddress and Scheme describe the proxy until UseForwardedHeaders rewrites them from trusted X-Forwarded-* headers"
+  area: ASP.NET Core / APIs
+  nodes: [middlewares]
+
+- id: nonnullable-implicitly-required
+  idea: "With nullable reference types enabled, MVC validation treats non-nullable reference-type properties as required"
+  area: ASP.NET Core / APIs
+  nodes: [model-binding-validation, controllers]
+
+- id: minimal-api-binding-failure-400
+  idea: "In minimal APIs a value that is present but fails to parse is a binding failure: 400 before the handler runs, even for a nullable parameter"
+  area: ASP.NET Core / APIs
+  nodes: [minimal-apis, model-binding-validation]
+
 # EF Core & PostgreSQL
 
 - id: ef-update-detached-marks-all-modified
@@ -66,12 +142,122 @@
   area: EF Core & PostgreSQL
   nodes: [postgresql, sql-basics]
 
+- id: dbcontext-not-thread-safe
+  idea: "A DbContext runs one operation at a time; starting a second before the first completes throws instead of running both"
+  area: EF Core & PostgreSQL
+  nodes: [ef-core]
+
+- id: concurrency-token-update-filter
+  idea: "A concurrency token puts its original value in the UPDATE's WHERE clause, so a stale save matches no row and throws DbUpdateConcurrencyException"
+  area: EF Core & PostgreSQL
+  nodes: [ef-change-tracking, transactions]
+
+- id: execute-update-bypasses-tracker
+  idea: "ExecuteUpdate and ExecuteDelete run in the database at once and never touch tracked entities or SaveChanges"
+  area: EF Core & PostgreSQL
+  nodes: [ef-change-tracking, ef-querying]
+
+- id: attach-snapshot-is-original-values
+  idea: "Attach records the entity's current values as its originals, so only later changes are saved, and setting a value it already had is no change"
+  area: EF Core & PostgreSQL
+  nodes: [ef-change-tracking]
+
+- id: tracking-query-returns-tracked-instance
+  idea: "A tracking query returns the instance already tracked for a key and does not overwrite it with the values it just read"
+  area: EF Core & PostgreSQL
+  nodes: [ef-change-tracking]
+
+- id: dbcontext-pooling-keeps-own-state
+  idea: "A pooled DbContext is reset only for the state EF owns; fields and properties you add keep the previous user's values"
+  area: EF Core & PostgreSQL
+  nodes: [ef-core]
+
+- id: retrying-strategy-user-transaction
+  idea: "A retrying execution strategy refuses a transaction you begin yourself; the whole unit must run inside the strategy's ExecuteAsync"
+  area: EF Core & PostgreSQL
+  nodes: [transactions, ef-core]
+
+- id: postgres-text-case-sensitive
+  idea: "PostgreSQL compares text case-sensitively, and an index on a column doesn't serve lower(column); use citext or an expression index"
+  area: EF Core & PostgreSQL
+  nodes: [postgresql]
+
+- id: order-by-ties-unstable-paging
+  idea: "ORDER BY on a non-unique key leaves ties in no fixed order, so OFFSET pages can overlap and skip rows until a unique tiebreaker is added"
+  area: EF Core & PostgreSQL
+  nodes: [sql-basics, postgresql]
+
+- id: ienumerable-ends-server-translation
+  idea: "Once a query is typed IEnumerable<T>, later LINQ operators run in memory over every fetched row instead of being translated to SQL"
+  area: EF Core & PostgreSQL
+  nodes: [ef-querying, linq]
+
+- id: include-collections-cartesian-explosion
+  idea: "Including two sibling collections in a single query joins them, so rows multiply per parent; split queries load each collection separately"
+  area: EF Core & PostgreSQL
+  nodes: [ef-loading]
+
 # Async, DI & architecture
 
 - id: whenall-await-rethrows-one
   idea: "Awaiting Task.WhenAll rethrows only one of the exceptions; the rest are reachable only through the returned task's Exception"
   area: Async, DI & architecture
   nodes: [async-await]
+
+- id: valuetask-consume-once
+  idea: "A ValueTask may be awaited only once, because its pooled source can be reused for another operation after the first await"
+  area: Async, DI & architecture
+  nodes: [async-await]
+
+- id: async-void-exception-crashes
+  idea: "An exception from an async void method has no task to land in: it is rethrown on the context or thread pool, where nothing can catch it"
+  area: Async, DI & architecture
+  nodes: [async-await]
+
+- id: sync-over-async-starvation
+  idea: "Blocking on async work holds a thread-pool thread, and the pool grows slowly, so a burst of blocked requests starves the pool"
+  area: Async, DI & architecture
+  nodes: [async-await]
+
+- id: cached-task-keeps-exception
+  idea: "A faulted task keeps its exception, so caching the task replays the same failure to every later awaiter"
+  area: Async, DI & architecture
+  nodes: [async-await, caching]
+
+- id: semaphore-release-only-if-acquired
+  idea: "Release a SemaphoreSlim only after the wait succeeded; releasing in a finally that also covers a failed wait raises the count"
+  area: Async, DI & architecture
+  nodes: [async-await]
+
+- id: linked-cts-must-be-disposed
+  idea: "A linked CancellationTokenSource registers on its parent tokens, and a long-lived parent keeps it alive until it is disposed"
+  area: Async, DI & architecture
+  nodes: [async-await]
+
+- id: background-service-exception-stops-host
+  idea: "An unhandled exception from a BackgroundService's ExecuteAsync stops the whole host by default"
+  area: Async, DI & architecture
+  nodes: [background-services]
+
+- id: root-provider-tracks-disposables
+  idea: "The container keeps every disposable transient or scoped service it creates until its scope is disposed, so resolving them from the root provider leaks"
+  area: Async, DI & architecture
+  nodes: [service-lifetimes, dependency-injection]
+
+- id: captive-dependency-scope-validation
+  idea: "A singleton that takes a scoped service keeps one instance forever; only scope validation, on by default in Development, catches it at startup"
+  area: Async, DI & architecture
+  nodes: [service-lifetimes]
+
+- id: typed-client-captured-by-singleton
+  idea: "A typed HttpClient captured by a singleton keeps its handler forever, so the factory's handler rotation never reaches it"
+  area: Async, DI & architecture
+  nodes: [http-client, service-lifetimes]
+
+- id: dual-write-needs-outbox
+  idea: "A database transaction doesn't cover a message broker, so saving and publishing together needs an outbox to stay consistent"
+  area: Async, DI & architecture
+  nodes: [messaging, transactions]
 
 # Security
 
@@ -82,6 +268,26 @@
 
 - id: open-redirect-backslash
   idea: "Browsers treat a backslash like a slash, so /\\host is an absolute redirect target; a leading-slash check does not make a URL local"
+  area: Security
+  nodes: [web-vulnerabilities]
+
+- id: authorize-attributes-all-must-pass
+  idea: "Every authorization requirement that applies to an endpoint must pass: an action's [Authorize] adds to its controller's instead of replacing it"
+  area: Security
+  nodes: [authorization, controllers]
+
+- id: jwt-audience-validation
+  idea: "A token signed by a trusted issuer is still meant only for its audience; an API that doesn't validate aud accepts tokens issued for other apps"
+  area: Security
+  nodes: [authentication]
+
+- id: redirect-host-allowlist-exact-match
+  idea: "A redirect host allowlist must match whole host names or dot-separated suffixes; a bare EndsWith accepts look-alike domains anyone can register"
+  area: Security
+  nodes: [web-vulnerabilities]
+
+- id: cors-reflected-origin-with-credentials
+  idea: "A CORS policy that allows any origin together with credentials lets every site read the user's authenticated responses"
   area: Security
   nodes: [web-vulnerabilities]
 
@@ -96,3 +302,13 @@
   idea: "Activity.Current is stored in an AsyncLocal, so it flows with the async execution context, not with a thread"
   area: Observability
   nodes: [distributed-tracing]
+
+- id: log-message-template-not-interpolated
+  idea: "An interpolated log message has no named properties and is formatted even when the level is off; pass values as message template arguments"
+  area: Observability
+  nodes: [logging]
+
+- id: logging-scopes-async-local
+  idea: "Logging scopes flow in an AsyncLocal with the async execution context, and each logger provider includes them only if it opts in"
+  area: Observability
+  nodes: [logging]
