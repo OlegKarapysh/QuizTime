@@ -47,9 +47,9 @@ answer: b
 
 explanation:
   takeaway: >-
-    `await` on a faulted `WhenAll` task rethrows just one of its exceptions,
-    never an `AggregateException`. All of them stay in the task's `Exception`,
-    so read it to log every failure.
+    `await` on a faulted `WhenAll` task rethrows one inner exception, not the
+    wrapping `AggregateException`. All of them stay in the task's `Exception`;
+    read it to log every failure.
   details: |
     `Task.WhenAll` waits for both tasks, and its task faults with both
     exceptions: `all.Exception` is an `AggregateException` whose
@@ -74,7 +74,7 @@ sources:
   - kind: proof
     title: "Exception handling (Task Parallel Library): Observing exceptions by using the Task.Exception property"
     url: https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/exception-handling-task-parallel-library#observing-exceptions-by-using-the-taskexception-property
-    look_for: "Important note: the AggregateException cannot be explicitly caught when using await task or task.GetAwaiter().GetResult()."
+    look_for: "The AggregateException cannot be explicitly caught when using the following expressions: await task, task.GetAwaiter().GetResult()"
     checked: 2026-12-05
   - kind: further
     title: "Task.WhenAll(ReadOnlySpan<Task>): Remarks"
@@ -85,5 +85,7 @@ sources:
 verification:
   method: run
   check: checks/async-await-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 after two fixes (never-AggregateException overstatement, then takeaway over 30 words): answer b holds, a, c, d refuted, all three sources confirmed." }
 
-status: draft
+status: verified
