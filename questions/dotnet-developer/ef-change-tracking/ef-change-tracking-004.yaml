@@ -1,0 +1,87 @@
+id: ef-change-tracking-004
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: attach-snapshot-is-original-values
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  To avoid overwriting columns a request doesn't send, a Shop API's
+  `PATCH /customers/42` handler attaches a stub instead of loading the
+  customer. The body (`patch`) holds a new name and email and `"notes": null`,
+  because the client wants the notes cleared. `db` is the request's
+  `ShopContext` (EF Core 10, Npgsql 10, PostgreSQL 16). In the database,
+  customer 42 has a credit limit of 5000 and the notes "VIP, call first". What
+  does `SaveChangesAsync` do? (Usings and `ShopContext` are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    var customer = new Customer { Id = 42 };
+    db.Customers.Attach(customer);
+
+    customer.Name = patch.Name;
+    customer.Email = patch.Email;
+    customer.Notes = patch.Notes;
+
+    await db.SaveChangesAsync();
+
+    record CustomerPatch(string Name, string Email, string? Notes);
+
+    class Customer
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Email { get; set; } = "";
+        public decimal CreditLimit { get; set; }
+        public string? Notes { get; set; }
+    }
+
+options:
+  - { id: a, text: "One UPDATE of `Name`, `Email` and `Notes`: the notes are cleared, the credit limit stays." }
+  - { id: b, text: "One UPDATE of `Name` and `Email` only: `Notes` was null when attached, so the notes stay." }
+  - { id: c, text: "One UPDATE of every column, as with `Update`: the notes are cleared, the credit limit is 0." }
+  - { id: d, text: "No UPDATE: `Attach` marks the customer `Unchanged`, so later assignments go undetected." }
+answer: b
+
+explanation:
+  takeaway: >-
+    Attach takes the entity's current values as its originals. Only later
+    changes are saved; assigning a value the property already had isn't a
+    change, whatever the database holds.
+  details: |
+    `Attach` tracks the stub as `Unchanged` and snapshots its values: `Name`
+    and `Email` are empty strings, `CreditLimit` is 0 and `Notes` is null. EF
+    Core takes these as the original values; it never reads the row.
+
+    At `SaveChangesAsync`, change detection compares current values with that
+    snapshot. `Name` and `Email` differ, so they're modified. `Notes` was null
+    and is still null, so it isn't. The statement is `UPDATE "Customers" SET
+    "Email" = @p0, "Name" = @p1 WHERE "Id" = @p2`, and the notes stay "VIP,
+    call first".
+
+    The tempting answer clears the notes, as the client asked. But a stub's
+    snapshot holds C# defaults, not the row's values, so setting a property to
+    its default is invisible. Mark it explicitly with
+    `db.Entry(customer).Property(c => c.Notes).IsModified = true`, or load the
+    customer first.
+
+sources:
+  - kind: proof
+    title: "Change Detection and Notifications: Snapshot change tracking"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/change-detection#snapshot-change-tracking
+    look_for: "EF Core creates a snapshot of every entity's property values when it is first tracked, and compares the snapshot with current values (when SaveChanges is called) to determine which property values have changed."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Identity Resolution in EF Core: Use original values"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/identity-resolution#use-original-values
+    look_for: "Attaching tracks the entity in the Unchanged state with no property values marked as modified; properties that have the same current and original values will not be marked as modified."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-004/check.cs
+
+status: draft

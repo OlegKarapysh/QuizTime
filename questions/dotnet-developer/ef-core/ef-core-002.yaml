@@ -1,0 +1,101 @@
+id: ef-core-002
+roadmap: dotnet-developer
+node: ef-core
+concept: dbcontext-pooling-keeps-own-state
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A multi-tenant Shop API (ASP.NET Core 10, EF Core 10, Npgsql 10, PostgreSQL
+  16) keeps every tenant's orders in one table. Signed-in users carry a
+  `tenant_id` claim. Anonymous callers of `/orders/count` were expected to get
+  0, since `Guid.Empty` matches no order. Instead, anonymous calls return 0 on
+  some calls and another tenant's order count on others. Why? (The fragment
+  follows `var builder = WebApplication.CreateBuilder(args);`; usings and
+  authentication setup are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddDbContextPool<ShopContext>(o => o.UseNpgsql(connectionString));
+    var app = builder.Build();
+
+    app.Use(async (context, next) =>
+    {
+        if (context.User.FindFirst("tenant_id") is { } claim)
+        {
+            var db = context.RequestServices.GetRequiredService<ShopContext>();
+            db.TenantId = Guid.Parse(claim.Value);
+        }
+        await next(context);
+    });
+
+    app.MapGet("/orders/count", (ShopContext db) => db.Orders.CountAsync());
+
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public Guid TenantId { get; set; }
+        public DbSet<Order> Orders => Set<Order>();
+
+        protected override void OnModelCreating(ModelBuilder model) =>
+            model.Entity<Order>().HasQueryFilter(o => o.TenantId == TenantId);
+    }
+
+    class Order
+    {
+        public int Id { get; set; }
+        public Guid TenantId { get; set; }
+    }
+
+options:
+  - { id: a, text: "Pooled contexts are reused: EF resets its own state, like the change tracker, but not `TenantId`." }
+  - { id: b, text: "EF compiles the query filter once, so it keeps the `TenantId` of the first request that ran it." }
+  - { id: c, text: "The pool hands one context to concurrent requests, so a signed-in request sets `TenantId` for both." }
+  - { id: d, text: "Npgsql reuses pooled connections, and the filter's parameter from the last request is still bound." }
+answer: a
+
+explanation:
+  takeaway: >-
+    A pooled DbContext is reset only for the state EF Core owns. Properties you
+    add, like a tenant id, keep whatever the previous request set.
+  details: |
+    `AddDbContextPool` reuses context instances across requests. When a
+    request ends, EF Core resets the instance's own state (change tracker,
+    database facade and so on) and puts it back in the pool. It doesn't know
+    about `TenantId`, so the property keeps the last value set on it.
+
+    A signed-in request sets `TenantId`. The next anonymous request may rent
+    that same instance: the middleware skips the claim branch, and the query
+    filter uses the previous tenant's id. When the pool hands out a brand-new
+    instance instead, `TenantId` is `Guid.Empty` and the count is 0.
+
+    The filter isn't frozen: it reads `TenantId` from the current context
+    instance on every query. Nor is an instance shared by requests running at
+    the same time; each request leases its own. Set the tenant on every
+    request, including anonymous ones, or follow the docs' scoped-factory
+    pattern.
+
+sources:
+  - kind: proof
+    title: "Advanced Performance Topics: Managing state in pooled contexts"
+    url: https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics#managing-state-in-pooled-contexts
+    look_for: "Context pooling reuses the same context instance across multiple requests (or DI scopes), so special care must be taken when the context involves state that may change between requests, such as a tenant ID."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Advanced Performance Topics: DbContext pooling"
+    url: https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics#dbcontext-pooling
+    look_for: "When you dispose your context, EF Core resets its state and stores it in an internal pool; when a new instance is next requested, that pooled instance is returned instead of setting up a new one."
+    checked: 2026-12-05
+  - kind: further
+    title: "Global Query Filters: Using context data - multi-tenancy"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/filters#using-context-data---multi-tenancy
+    look_for: "The tenant ID must be available on the context instance, so that the global query filter can refer to it and use it when querying."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-core-002/check.cs
+
+status: draft

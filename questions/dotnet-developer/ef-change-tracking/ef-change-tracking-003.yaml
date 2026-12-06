@@ -1,0 +1,78 @@
+id: ef-change-tracking-003
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: ef-update-detached-marks-all-modified
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API handles `PUT /customers/42`, whose body holds only a new name and
+  email (`dto`). `db` is the request's `ShopContext` (EF Core 10, Npgsql 10,
+  PostgreSQL 16) and hasn't loaded customer 42. In the database, customer 42
+  has a credit limit of 5000 and the notes "VIP, call first". What does
+  `SaveChangesAsync` do? (Usings and `ShopContext` are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    var customer = new Customer { Id = 42, Name = dto.Name, Email = dto.Email };
+    db.Customers.Update(customer);
+    await db.SaveChangesAsync();
+
+    record CustomerDto(string Name, string Email);
+
+    class Customer
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Email { get; set; } = "";
+        public decimal CreditLimit { get; set; }
+        public string? Notes { get; set; }
+    }
+
+options:
+  - { id: a, text: "One UPDATE that sets every non-key column, so the credit limit becomes 0 and the notes NULL." }
+  - { id: b, text: "One UPDATE of `Name` and `Email` only, as properties left at their defaults aren't sent." }
+  - { id: c, text: "It throws: `Update` needs an entity this context loaded, so a new object must be attached first." }
+  - { id: d, text: "It sends an INSERT, as the context isn't tracking customer 42, and the duplicate key fails." }
+answer: a
+
+explanation:
+  takeaway: >-
+    Update on an entity the context didn't load marks every property Modified,
+    so SaveChanges writes all columns, including ones the request never set.
+  details: |
+    `Update` starts tracking the new `Customer` in the `Modified` state with
+    every property marked modified. EF Core has no snapshot of the row to
+    compare with, so it can't tell which values the client meant to change.
+    `SaveChangesAsync` sends one statement:
+    `UPDATE "Customers" SET "CreditLimit" = @p0, "Email" = @p1, "Name" = @p2,
+    "Notes" = @p3 WHERE "Id" = @p4`. The credit limit becomes 0 and the notes
+    NULL, the C# defaults of the object built from the DTO.
+
+    The tempting "only `Name` and `Email`" assumes EF skips default values. It
+    doesn't: a default is a value like any other. `Update` doesn't need a
+    loaded entity either, and with the key set it updates rather than inserts.
+
+    To change only some columns, load the customer and set the two properties,
+    or attach a stub and set them after attaching.
+
+sources:
+  - kind: proof
+    title: "Identity Resolution in EF Core: Call Update"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/identity-resolution#call-update
+    look_for: "With context.Update on an entity created from a request, the entity is not queried from the database and all property values will be updated in the database, regardless of whether they have actually changed."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Explicitly Tracking Entities: Updating existing entities, explicit key values"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/explicit-tracking#explicit-key-values-2
+    look_for: "Update behaves like Attach except that entities are put into the Modified state; the example UPDATE sets every non-key column."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-003/check.cs
+
+status: draft
