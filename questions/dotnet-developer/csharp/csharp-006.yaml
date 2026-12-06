@@ -51,9 +51,10 @@ explanation:
     `String.Equals(object)`, which compares the two values ordinally: `True`.
 
     The tempting `True, False, False` assumes that once a string sits in an
-    `object` variable, `Equals` drops to reference comparison as well. Only
-    operators are bound from the static type; virtual methods dispatch on the
-    object's run-time type.
+    `object` variable, `Equals` drops to reference comparison as well. Both
+    calls are bound from the static types, but `==` on `object` is a
+    non-virtual operator, while `Equals` is virtual, so the call bound to
+    `object.Equals` runs `string`'s override.
 
 sources:
   - kind: proof
@@ -75,5 +76,7 @@ sources:
 verification:
   method: run
   check: checks/csharp-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after correcting the static-binding sentence: answer a holds, b-d refuted, all three sources confirmed. Nit: operator called a call." }
 
-status: draft
+status: verified
