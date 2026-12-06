@@ -80,5 +80,7 @@ sources:
 verification:
   method: run
   check: checks/async-await-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and all three sources confirmed; no findings, only nits on an implied outage-time request." }
 
-status: draft
+status: verified
