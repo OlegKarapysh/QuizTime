@@ -54,8 +54,8 @@ explanation:
 
     Query 4 is the tempting one. `filter` is a plain string by the time
     `FromSql` sees it, but `FromSql` makes the whole hole one text parameter,
-    so PostgreSQL receives `WHERE @p0` and rejects every call with "argument of
-    WHERE must be type boolean". It's broken, not injectable: SQL fragments such
+    so EF Core sends `WHERE @p0` with the text as a parameter, and PostgreSQL
+    rejects every call with "argument of WHERE must be type boolean". It's broken, not injectable: SQL fragments such
     as conditions or column names can't be parameters, which is why dynamic SQL
     needs `FromSqlRaw` and careful validation.
 
@@ -79,5 +79,7 @@ sources:
 verification:
   method: run
   check: checks/web-vulnerabilities-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after fixing what PostgreSQL receives for query 4: answer a holds, b-d refuted, all three sources confirmed. Nits: paraphrased look_for, one long line." }
 
-status: draft
+status: verified

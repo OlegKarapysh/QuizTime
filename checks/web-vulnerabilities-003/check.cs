@@ -13,10 +13,10 @@ using AngleSharp.Dom;
 
 var options = new Dictionary<string, string>
 {
-    ["a"] = "https://example.com@attacker.net/welcome",
-    ["b"] = "https://example.com.attacker.net/welcome",
-    ["c"] = "https://evilexample.com/account/home",
-    ["d"] = "https://attacker.net/welcome#example.com",
+    ["a"] = "https://example.com@login-help.net/welcome",
+    ["b"] = "https://example.com.cdn-edge.net/welcome",
+    ["c"] = "https://shopexample.com/account/welcome",
+    ["d"] = "https://partners.net/welcome#example.com",
 };
 const string marked = "c";
 

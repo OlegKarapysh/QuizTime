@@ -57,9 +57,11 @@ explanation:
 
     The tempting "Only 2" knows the `//` trick but reads `/\` as a path. Value
     4 really is a path: the parser doesn't decode `%2F` when it splits off the
-    host, so it stays on `shop.example.com`. Even .NET's `Uri` resolves
-    value 3 as a local path, which is why string checks fail here. Use
-    `Results.LocalRedirect` or `Url.IsLocalUrl`, which reject both 2 and 3.
+    host, so it stays on `shop.example.com`. Even .NET's `Uri` resolves value
+    3 to `https://shop.example.com//evil.example/login`, keeping the host, so
+    a check that resolves with `Uri` and then redirects to the original string
+    or its path is bypassed too. Use `Results.LocalRedirect` or
+    `RedirectHttpResult.IsLocalUrl`, which reject both 2 and 3.
 
 sources:
   - kind: proof
@@ -86,5 +88,7 @@ sources:
 verification:
   method: run
   check: checks/web-vulnerabilities-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after fixing the Uri sentence: answer b holds, Uri and IsLocalUrl claims re-tested, all four sources confirmed. Nits: MS example is a different backslash form." }
 
-status: draft
+status: verified
