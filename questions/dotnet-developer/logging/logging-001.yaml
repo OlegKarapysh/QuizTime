@@ -1,0 +1,87 @@
+id: logging-001
+roadmap: dotnet-developer
+node: logging
+concept: log-message-template-not-interpolated
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service on .NET 10 logs through `Microsoft.Extensions.Logging`, and a
+  structured provider ships every log entry to Elasticsearch. In Staging the
+  minimum level is Information; in Production it's Warning for this category.
+  Two complaints: in Staging nobody can filter shipment logs by order id in
+  Kibana, and a Production profile shows this line allocating on every call.
+  What explains both?
+
+code:
+  lang: csharp
+  text: |
+    public sealed class ShippingService(ILogger<ShippingService> logger)
+    {
+        public void MarkShipped(int orderId, string carrier)
+        {
+            // ... save the shipment ...
+            logger.LogInformation($"Order {orderId} shipped via {carrier}");
+        }
+    }
+
+options:
+  - { id: a, text: "The compiler turns the `$` string into a template, so `orderId` is a property; the allocation is boxing it on each call." }
+  - { id: b, text: "The holes become positional properties `{0}` and `{1}` with no names, and the level filter runs only after formatting." }
+  - { id: c, text: "The string is built before the call, so the template is the finished text with no named property, built even below Warning." }
+  - { id: d, text: "`LogInformation` hands the `$` string to a handler that skips it below Warning; the sink drops the `orderId` property." }
+answer: c
+
+explanation:
+  takeaway: >-
+    An interpolated string is built before the logger sees it, so it becomes
+    the template: no named properties, and the formatting cost is paid
+    even when the level is off.
+  details: |
+    `$"Order {orderId} shipped via {carrier}"` is an ordinary `string`
+    argument. C# evaluates it before `LogInformation` runs, and the logging
+    extensions have no interpolated string handler, so nothing is deferred.
+    The logger receives text like `Order 17 shipped via Parcelo` as the
+    message template. It has no placeholders, so providers get no `OrderId`
+    field to index, and every order produces a different template.
+
+    The level check happens inside the logger, after the call, so with
+    Information off the string has already been allocated and is thrown away.
+    A template with arguments, `"Order {OrderId} shipped via {Carrier}"`,
+    restores the `OrderId` property but still allocates the `args` array and
+    boxes `orderId` on every call. A `[LoggerMessage]` method fixes both, since it checks the level first.
+
+    The tempting handler option is a real C# feature, but only for methods
+    that declare a handler parameter; `LogInformation` takes a plain string.
+
+sources:
+  - kind: proof
+    title: "Logging in C#: Log message template"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/logging/overview#log-message-template
+    look_for: "The arguments themselves are passed to the logging system, not just the formatted message template. This enables logging providers to store the parameter values as fields."
+    checked: 2026-12-05
+  - kind: proof
+    title: "CA2254: Template should be a static expression"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2254#rule-description
+    look_for: "String interpolation also loses the association between placeholder names and their values."
+    checked: 2026-12-05
+  - kind: proof
+    title: "CA1873: Avoid potentially expensive logging"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1873#rule-description
+    look_for: "When logging methods are called, their arguments are evaluated regardless of whether the logging level is enabled."
+    checked: 2026-12-05
+  - kind: proof
+    title: "LoggerExtensions.LogInformation(ILogger, String, Object[])"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.loggerextensions.loginformation?view=net-10.0-pp#microsoft-extensions-logging-loggerextensions-loginformation(microsoft-extensions-logging-ilogger-system-string-system-object())
+    look_for: "The overload takes string? message and params object?[] args; message is the 'Format string of the log message in message template format'."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/logging-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 pass after the fix was split by complaint and the stem named an environment for each." }
+
+status: verified

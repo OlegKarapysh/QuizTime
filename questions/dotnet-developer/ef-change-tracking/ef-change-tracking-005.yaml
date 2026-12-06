@@ -1,0 +1,79 @@
+id: ef-change-tracking-005
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: tracking-query-returns-tracked-instance
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A nightly Shop sync job uses one `ShopContext` named `db` (EF Core 10,
+  Npgsql 10, PostgreSQL 16) for its whole run, with default query tracking.
+  While the job waits, the warehouse service commits an update that sets order
+  42's status from `New` to `Shipped`. What does the last line print, and does
+  the second query reach PostgreSQL? (Usings, `ShopContext` and `warehouse` are
+  omitted.)
+
+code:
+  lang: csharp
+  text: |
+    var order = await db.Orders.SingleAsync(o => o.Id == 42);
+    Console.WriteLine(order.Status); // New
+
+    // The warehouse service commits status = 'Shipped' for order 42 meanwhile.
+    await warehouse.WaitForShipmentAsync(42);
+
+    var fresh = await db.Orders.SingleAsync(o => o.Id == 42);
+    Console.WriteLine($"{fresh.Status} {ReferenceEquals(order, fresh)}");
+
+options:
+  - { id: a, text: "`Shipped True`: the second query runs, and EF copies the values it read into the tracked order." }
+  - { id: b, text: "`New True`, and no SQL is sent: EF answers a lookup by key straight from the change tracker." }
+  - { id: c, text: "`New True`: the second SELECT runs and reads `Shipped`, but EF hands back the tracked order." }
+  - { id: d, text: "`Shipped False`: every query builds new objects; tracking matters only when saving changes." }
+answer: c
+
+explanation:
+  takeaway: >-
+    A tracking query always runs its SQL, but returns the instance the context
+    already tracks for that key, unchanged, so a long-lived context serves
+    stale data.
+  details: |
+    `SingleAsync` is a query, not a cache lookup: the second call sends the
+    same `SELECT` again, and PostgreSQL returns the row with status `Shipped`.
+    But the context already tracks order 42, and it tracks one instance per
+    key. EF Core hands back that instance and doesn't overwrite its current or
+    original values with what the database returned. So `fresh` is `order`,
+    still `New`, and the line prints `New True`.
+
+    The tempting "no SQL is sent" mixes this up with `Find`/`FindAsync`, which
+    do check the change tracker first and skip the query when the entity is
+    tracked. A LINQ query always goes to the database.
+
+    To see current data, query with `AsNoTracking()`, call
+    `db.Entry(order).ReloadAsync()`, or use a short-lived context per unit of
+    work.
+
+sources:
+  - kind: proof
+    title: "Tracking vs. No-Tracking Queries: Tracking queries"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/tracking#tracking-queries
+    look_for: "If EF Core finds an existing entity in the context, the same instance is returned, and EF Core doesn't overwrite current and original values of the entity's properties in the entry with the database values."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Identity Resolution in EF Core: Identity resolution and queries"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/identity-resolution#identity-resolution-and-queries
+    look_for: "EF Core always executes a LINQ query on a DbSet against the database; for a tracking query, already tracked entities are returned instead of instances created from the database data, so changes in the database aren't reflected."
+    checked: 2026-12-05
+  - kind: further
+    title: "DbSet<TEntity>.FindAsync Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.dbset-1.findasync?view=efcore-10.0
+    look_for: "If an entity with the given primary key values is being tracked by the context, then it is returned immediately without making a request to the database."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-005/check.cs
+
+status: draft

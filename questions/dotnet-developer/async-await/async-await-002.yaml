@@ -1,0 +1,91 @@
+id: async-await-002
+roadmap: dotnet-developer
+node: async-await
+concept: whenall-await-rethrows-one
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop checkout loads exchange rates and stock levels in parallel. In this
+  run, `FailA` throws `TimeoutException` after 10 ms and `FailB` throws
+  `InvalidOperationException` after 100 ms. What does the `catch` block print?
+
+code:
+  lang: csharp
+  text: |
+    Task all = Task.WhenAll(FailA(), FailB());
+    try
+    {
+        await all;
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine(ex.GetType().Name);
+        Console.WriteLine(all.Exception!.InnerExceptions.Count);
+    }
+
+    async Task FailA()
+    {
+        await Task.Delay(10);
+        throw new TimeoutException("Rates timed out");
+    }
+
+    async Task FailB()
+    {
+        await Task.Delay(100);
+        throw new InvalidOperationException("Stock is negative");
+    }
+
+options:
+  - { id: a, text: "It prints `AggregateException` and then `2`" }
+  - { id: b, text: "It prints `TimeoutException` and then `2`" }
+  - { id: c, text: "It prints `TimeoutException` and then `1`" }
+  - { id: d, text: "It prints `InvalidOperationException` and then `2`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `await` on a faulted `WhenAll` task rethrows one inner exception, not the
+    wrapping `AggregateException`. All of them stay in the task's `Exception`;
+    read it to log every failure.
+  details: |
+    `Task.WhenAll` waits for both tasks, and its task faults with both
+    exceptions: `all.Exception` is an `AggregateException` whose
+    `InnerExceptions` holds two items. The `await`, though, doesn't throw that
+    wrapper. It unwraps it and rethrows a single inner exception, so the
+    `catch` sees `TimeoutException` from `FailA`, which is both first in the
+    argument list and the first to fail.
+
+    The tempting `AggregateException` is what `Wait()` and `.Result` throw, not
+    `await`; the docs say you can't catch the `AggregateException` with
+    `await task`. Nothing is dropped either, so the count is 2, not 1. The
+    other failure is only visible through `all.Exception`. Which inner exception
+    `await` picks when the tasks fail in a different order isn't documented, so
+    don't depend on it: log `all.Exception.InnerExceptions` instead.
+
+sources:
+  - kind: proof
+    title: "Consuming the Task-based Asynchronous Pattern: Task.WhenAll"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/asynchronous-programming-patterns/consuming-the-task-based-asynchronous-pattern#taskwhenall
+    look_for: "All the exceptions are consolidated in an AggregateException stored in the task WhenAll returns, but only one of those exceptions is propagated by the await keyword."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Exception handling (Task Parallel Library): Observing exceptions by using the Task.Exception property"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/exception-handling-task-parallel-library#observing-exceptions-by-using-the-taskexception-property
+    look_for: "The AggregateException cannot be explicitly caught when using the following expressions: await task, task.GetAwaiter().GetResult()"
+    checked: 2026-12-05
+  - kind: further
+    title: "Task.WhenAll(ReadOnlySpan<Task>): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.whenall?view=net-10.0#system-threading-tasks-task-whenall(system-readonlyspan((system-threading-tasks-task)))
+    look_for: "If any supplied task faults, the returned task faults too, and its exceptions contain the aggregation of the unwrapped exceptions from each supplied task."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/async-await-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 after two fixes (never-AggregateException overstatement, then takeaway over 30 words): answer b holds, a, c, d refuted, all three sources confirmed." }
+
+status: verified

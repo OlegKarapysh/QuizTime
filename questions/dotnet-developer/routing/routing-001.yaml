@@ -1,0 +1,67 @@
+id: routing-001
+roadmap: dotnet-developer
+node: routing
+concept: route-precedence-literal-wins
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 maps three endpoints in the order below. The
+  fragment starts after `var app = builder.Build();`, and the app runs in the
+  Production environment. A client sends `GET /orders/latest`. What does it get
+  back?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/orders/{id}", (string id) => $"order {id}");
+    app.MapGet("/orders/latest", () => "latest order");
+    app.MapGet("/orders/{**path}", (string path) => $"fallback {path}");
+
+options:
+  - { id: a, text: "`order latest`: the first matching registration handles it" }
+  - { id: b, text: "`latest order`: a literal segment outranks parameters and catch-alls" }
+  - { id: c, text: "`fallback latest`: the last matching registration overrides the others" }
+  - { id: d, text: "A 500 with `AmbiguousMatchException`, since three templates match" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Endpoint routing picks the most specific matching template, not the first
+    or last one registered: a literal segment beats a route parameter, which
+    beats a catch-all.
+  details: |
+    All three templates match `/orders/latest`. Endpoint routing considers
+    every endpoint at once, so the order of the `MapGet` calls plays no part.
+    The matches are ranked by template precedence: a literal segment such as
+    `latest` is more specific than a parameter such as `{id}`, and a catch-all
+    such as `{**path}` is the least specific. The `/orders/latest` endpoint
+    wins. `GET /orders/42` still reaches `{id}`, and `GET /orders/a/b` the
+    catch-all.
+
+    The tempting `order latest` assumes routes are tried in registration
+    order, as in some other web frameworks. An ambiguous match exception is
+    thrown only when several matches tie for the best priority, which a
+    literal segment and a parameter segment never do.
+
+sources:
+  - kind: proof
+    title: "Routing in ASP.NET Core: Route template precedence and endpoint selection order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#route-template-precedence-and-endpoint-selection-order
+    look_for: "A segment with literal text is considered more specific than a parameter segment; catch-all parameters are the least specific"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Routing in ASP.NET Core: URL matching"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#url-matching
+    look_for: "Endpoints are prioritized by RouteEndpoint.Order and route template precedence; an ambiguous match exception is thrown only if other matches have the same priority as the best match"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/routing-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds per documented precedence and gate 2; a, c, d refuted; both sources confirmed. Nit: b is the longest option by a small margin." }
+
+status: verified

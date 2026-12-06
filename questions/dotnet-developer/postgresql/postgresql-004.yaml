@@ -1,0 +1,95 @@
+id: postgresql-004
+roadmap: dotnet-developer
+node: postgresql
+concept: npgsql-timestamptz-utc-only
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop import reads delivery slots from a supplier's CSV file. The servers'
+  clock is set to UTC+2. `db` is a `ShopContext` registered with
+  `UseNpgsql(connectionString)` on EF Core 10 and the Npgsql provider 10, with
+  default type mappings, and the `Orders` table was created from this model.
+  What happens when this fragment runs?
+
+code:
+  lang: csharp
+  text: |
+    var fields = "1042;2026-03-01 09:00".Split(';');
+    var order = new Order
+    {
+        Number = int.Parse(fields[0]),
+        ImportedAt = DateTime.UtcNow,
+        DeliverAt = DateTime.Parse(fields[1]),
+    };
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+
+    class Order
+    {
+        public int Id { get; set; }
+        public int Number { get; set; }
+        public DateTime ImportedAt { get; set; }
+        public DateTime DeliverAt { get; set; }
+    }
+
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public DbSet<Order> Orders => Set<Order>();
+    }
+
+options:
+  - { id: a, text: "It stores 09:00 UTC: a value with no zone is taken to be UTC." }
+  - { id: b, text: "`SaveChangesAsync` throws: `DeliverAt` has `Kind=Unspecified`." }
+  - { id: c, text: "It stores 07:00 UTC: Npgsql converts the value from the server's UTC+2." }
+  - { id: d, text: "It stores 09:00 in the zone of the session's `TimeZone` setting." }
+answer: b
+
+explanation:
+  takeaway: >-
+    `DateTime.Parse` of a string without an offset returns `Kind=Unspecified`.
+    Npgsql writes `timestamptz` only from `Kind=Utc` values, so the save throws
+    instead of guessing a zone.
+  details: |
+    The provider maps both `DateTime` properties to `timestamp with time zone`.
+    `ImportedAt` is fine: `DateTime.UtcNow` has `Kind=Utc`. The CSV value has no
+    offset, so `DateTime.Parse` returns it with `Kind=Unspecified`: 09:00 in an
+    unknown zone.
+
+    Npgsql won't guess which zone that is. Binding the parameter throws an
+    `ArgumentException` ("Cannot write DateTime with Kind=Unspecified to
+    PostgreSQL type 'timestamp with time zone', only UTC is supported"), EF Core
+    wraps it in a `DbUpdateException`, and no row is inserted.
+
+    The tempting option c is what `ToUniversalTime()` would do, since it treats
+    an `Unspecified` value as local time. Npgsql doesn't call it, and doesn't
+    relabel the value as UTC (a) or let the server read it in its `TimeZone`
+    (d). Decide the supplier's zone yourself, for example with
+    `TimeZoneInfo.ConvertTimeToUtc(value, supplierZone)`.
+
+sources:
+  - kind: proof
+    title: "Npgsql docs: Date and Time Handling, Timestamps and timezones"
+    url: https://www.npgsql.org/doc/types/datetime.html#timestamps-and-timezones
+    look_for: "Npgsql maps UTC DateTime to timestamp with time zone; trying to send a non-UTC DateTime as timestamptz will throw an exception"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Npgsql EF Core provider 6.0 release notes: Detailed notes"
+    url: https://www.npgsql.org/efcore/release-notes/6.0.html#detailed-notes
+    look_for: "DateTime properties now map to timestamptz by default; it is no longer possible to write DateTime with Kinds Local or Unspecified to timestamptz properties"
+    checked: 2026-12-05
+  - kind: proof
+    title: "DateTime.Parse: The return value and DateTime.Kind"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.datetime.parse?view=net-10.0#the-return-value-and-datetimekind
+    look_for: "Generally, Parse returns a DateTime whose Kind is DateTimeKind.Unspecified; it converts to Local only when the string contains time zone information"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/postgresql-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer b holds; a, c, d refuted incl. legacy switch and session TimeZone readings; all three sources confirmed. Nits: takeaway omits DateTimeOffset; binding wording loose." }
+
+status: verified

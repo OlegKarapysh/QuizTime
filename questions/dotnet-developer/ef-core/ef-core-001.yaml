@@ -1,0 +1,77 @@
+id: ef-core-001
+roadmap: dotnet-developer
+node: ef-core
+concept: dbcontext-not-thread-safe
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API builds a customer summary. `ShopContext` is an EF Core 10 context
+  on Npgsql 10 and PostgreSQL 16, registered with `AddDbContext`, so each
+  request gets one instance. Customer 7 exists and has two orders. What happens
+  when a request calls `LoadAsync(7)`? (Usings and `ShopContext` are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    class CustomerSummary(ShopContext db)
+    {
+        public async Task<string> LoadAsync(int customerId)
+        {
+            // Start both queries first so they overlap.
+            var customerTask = db.Customers.SingleAsync(c => c.Id == customerId);
+            var ordersTask = db.Orders.Where(o => o.CustomerId == customerId).ToListAsync();
+
+            await Task.WhenAll(customerTask, ordersTask);
+
+            return $"{customerTask.Result.Name}: {ordersTask.Result.Count} orders";
+        }
+    }
+
+options:
+  - { id: a, text: "It returns the summary: EF runs both queries at once, each on its own pooled connection." }
+  - { id: b, text: "It returns the summary: EF queues the orders query until the customer query completes." }
+  - { id: c, text: "It throws `InvalidOperationException`: a second operation started on the context too soon." }
+  - { id: d, text: "It throws `NpgsqlOperationInProgressException`: the context's one connection is still busy." }
+answer: c
+
+explanation:
+  takeaway: >-
+    A DbContext runs one database operation at a time. Starting a second one
+    before the first completes makes EF Core throw InvalidOperationException
+    instead of queuing or parallelizing it.
+  details: |
+    `SingleAsync` starts the customer query and returns a task that is still
+    running. `ToListAsync` then starts a second query on the same context. EF
+    Core's concurrency detector sees an operation already in progress and fails
+    the second one with `InvalidOperationException`: "A second operation was
+    started on this context instance before a previous operation completed."
+    `Task.WhenAll` rethrows it.
+
+    The tempting answer is that EF runs or queues the queries for you. It does
+    neither: a context owns one connection and one change tracker and doesn't
+    support parallel use. Npgsql's own "operation in progress" error is never
+    reached, because EF stops the second query before it touches the connection.
+
+    Await each query in turn, or use a separate context per parallel query, for
+    example from `IDbContextFactory<ShopContext>`.
+
+sources:
+  - kind: proof
+    title: "DbContext Lifetime, Configuration, and Initialization: Avoiding DbContext threading issues"
+    url: https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#avoiding-dbcontext-threading-issues
+    look_for: "EF Core does not support multiple parallel operations on the same DbContext instance, including parallel async queries; when it detects concurrent use you see an InvalidOperationException saying a second operation started before a previous one completed."
+    checked: 2026-12-05
+  - kind: further
+    title: "DbContext Lifetime, Configuration, and Initialization: Use a DbContext factory"
+    url: https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#use-a-dbcontext-factory
+    look_for: "AddDbContextFactory registers a factory for creating DbContext instances, for example for multiple units-of-work within a single HTTP request."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-core-001/check.cs
+
+status: draft

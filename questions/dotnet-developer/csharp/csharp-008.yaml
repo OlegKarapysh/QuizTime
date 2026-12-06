@@ -1,0 +1,86 @@
+id: csharp-008
+roadmap: dotnet-developer
+node: csharp
+concept: struct-copy-on-access
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop warehouse tracks stock with a mutable struct, kept once in an array and
+  once in a `List<T>`. What does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var shelves = new[] { new Stock() };
+    var bins = new List<Stock> { new Stock() };
+
+    shelves[0].Add(1);
+    bins[0].Add(1);
+
+    Console.WriteLine($"shelf={shelves[0].Count}, bin={bins[0].Count}");
+
+    struct Stock
+    {
+        public int Count;
+
+        public void Add(int quantity) => Count += quantity;
+    }
+
+options:
+  - { id: a, text: "shelf=1, bin=1" }
+  - { id: b, text: "shelf=0, bin=0" }
+  - { id: c, text: "shelf=1, bin=0" }
+  - { id: d, text: "It doesn't compile" }
+answer: c
+
+explanation:
+  takeaway: >-
+    An array element is a variable, so a struct method changes it in place. A
+    `List<T>` indexer returns a copy, and the method changes only that copy.
+  details: |
+    `shelves[0]` is an array access, which the compiler classifies as a
+    variable: `Add` runs with `this` pointing at the element inside the array,
+    so the shelf count becomes 1.
+
+    `bins[0]` calls the list's indexer, a `get` method that returns the struct
+    by value. Calling `Add` on that value makes the compiler store it in a
+    hidden temporary and run `Add` on the temporary. The element inside the
+    list is never touched, so the bin count stays 0.
+
+    The tempting "doesn't compile" mixes this up with error CS1612. Assigning
+    a field through the indexer, `bins[0].Count = 1`, is rejected because the
+    change would be lost. Calling a method on the copy is allowed, so the
+    change is lost silently.
+
+sources:
+  - kind: proof
+    title: "Compiler Error CS1612"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs1612
+    look_for: "When you retrieve a value type from a property or indexer, you are getting a copy of the object, not a reference to the object itself."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §12.8.12.2: Array access"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#128122-array-access
+    look_for: "The result of evaluating the array access is a variable reference of the element type of the array."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §12.6.6.1: Function member invocation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12661-general
+    look_for: "If E is not classified as a variable, a temporary local variable of E's type is created and the value of E is assigned to it; only when E can be written can the caller observe the changes M makes to this."
+    checked: 2026-12-05
+  - kind: further
+    title: "C# specification §12.8.12.5: Indexer access"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#128125-indexer-access
+    look_for: "Without a ref get accessor, the result of an indexer access is a value with the indexer's type."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-008/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and all four spec sources confirmed; no findings." }
+
+status: verified

@@ -1,0 +1,89 @@
+id: ef-querying-001
+roadmap: dotnet-developer
+node: ef-querying
+concept: ienumerable-ends-server-translation
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0" }
+
+stem: |
+  A Shop dashboard shows the 20 newest open orders, and there are 2 million
+  open orders. `db` is a `ShopContext` on EF Core 10 with the Npgsql provider.
+  Which SQL does this fragment send to PostgreSQL?
+
+code:
+  lang: csharp
+  text: |
+    var latest = OpenOrders(db)
+        .OrderByDescending(o => o.CreatedAt)
+        .Take(20)
+        .ToList();
+
+    static IEnumerable<Order> OpenOrders(ShopContext db) =>
+        db.Orders.Where(o => o.Status == "Open");
+
+    class Order
+    {
+        public int Id { get; set; }
+        public string Status { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+    }
+
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public DbSet<Order> Orders => Set<Order>();
+    }
+
+options:
+  - { id: a, text: "A `SELECT` with just the `Status` filter; sorting and `Take` run in memory." }
+  - { id: b, text: "A `SELECT` with the `Status` filter, `ORDER BY CreatedAt DESC` and `LIMIT 20`." }
+  - { id: c, text: "A `SELECT` of every order, with no `WHERE`; the filter runs in memory too." }
+  - { id: d, text: "A `SELECT` with the filter and `ORDER BY`; only `Take(20)` runs in memory." }
+answer: a
+
+explanation:
+  takeaway: >-
+    LINQ operators bind to the static type. On an `IEnumerable<T>`, the later
+    operators are LINQ to Objects, so EF Core sends only the `Where` and loads
+    every matching row.
+  details: |
+    `OpenOrders` returns `IEnumerable<Order>`. At run time the object is still
+    an EF Core query, but the compiler picks extension methods from the static
+    type, so `OrderByDescending` and `Take` bind to `Enumerable`, not
+    `Queryable`. They take delegates rather than expression trees, and EF Core
+    never sees them.
+
+    `ToList()` enumerates the query as it stood when `OpenOrders` returned:
+    `SELECT ... FROM "Orders" AS o WHERE o."Status" = 'Open'`. All 2 million
+    open orders come back, are materialized and tracked, and then get sorted in
+    memory to keep 20.
+
+    The tempting option b assumes EF Core inspects the object at run time and
+    keeps composing. It can't: once a sequence is typed `IEnumerable<T>`, as
+    with `AsEnumerable()`, everything after it is client evaluation. Return
+    `IQueryable<Order>` from `OpenOrders`, and the `ORDER BY` and `LIMIT` go to
+    PostgreSQL.
+
+sources:
+  - kind: proof
+    title: "EF Core: Client vs. Server Evaluation, Explicit client evaluation"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/client-eval#explicit-client-evaluation
+    look_for: "You can explicitly opt into client evaluation by calling methods like AsEnumerable or ToList"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Enumerable.AsEnumerable: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.asenumerable?view=net-10.0
+    look_for: "Remarks: AsEnumerable only changes the compile-time type to IEnumerable<T>, which hides a type's own query methods (such as a Where that converts expression trees to SQL) and makes the standard query operators available instead"
+    checked: 2026-12-05
+  - kind: further
+    title: "Standard query operators overview"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/linq/standard-query-operators/
+    look_for: "Introduction: the Enumerable and Queryable sets of operators; for IQueryable<T> the query becomes an expression tree that Entity Framework translates to SQL"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-querying-001/check.cs
+
+status: draft

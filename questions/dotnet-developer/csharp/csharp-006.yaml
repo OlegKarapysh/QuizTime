@@ -1,0 +1,82 @@
+id: csharp-006
+roadmap: dotnet-developer
+node: csharp
+concept: operator-binding-static
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders service compares a stored order key with one built at run time.
+  What does this complete program print? Each option lists the three printed
+  lines in order.
+
+code:
+  lang: csharp
+  text: |
+    var id = 42;
+    string stored = "order-42";
+    string built = $"order-{id}";
+
+    object left = stored;
+    object right = built;
+
+    Console.WriteLine(stored == built);
+    Console.WriteLine(left == right);
+    Console.WriteLine(left.Equals(right));
+
+options:
+  - { id: a, text: "True, False, True" }
+  - { id: b, text: "True, False, False" }
+  - { id: c, text: "True, True, True" }
+  - { id: d, text: "False, False, True" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `==` is chosen at compile time from the operands' static types: on `object`
+    it compares references. `Equals` is virtual, so it still runs the string
+    comparison.
+  details: |
+    `stored == built` has two `string` operands, so the compiler picks
+    `string`'s `==`, which compares characters: `True`.
+
+    `left == right` has two `object` operands. `string`'s operator isn't
+    applicable when an operand's compile-time type is `object`, so the
+    predefined reference equality applies. The literal and the string built by
+    interpolation at run time are two different instances: `False`.
+
+    `left.Equals(right)` is a virtual call. At run time it reaches
+    `String.Equals(object)`, which compares the two values ordinally: `True`.
+
+    The tempting `True, False, False` assumes that once a string sits in an
+    `object` variable, `Equals` drops to reference comparison as well. Both
+    calls are bound from the static types, but `==` on `object` is a
+    non-virtual operator, while `Equals` is virtual, so the call bound to
+    `object.Equals` runs `string`'s override.
+
+sources:
+  - kind: proof
+    title: "C# specification §12.15.7: Reference type equality operators"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12157-reference-type-equality-operators
+    look_for: "The example prints True for s == t but False when either operand is cast to object, because string's operator == isn't applicable when an operand has a binding-time type of object."
+    checked: 2026-12-05
+  - kind: proof
+    title: "String.Equals(Object)"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.string.equals?view=net-10.0#system-string-equals(system-object)
+    look_for: "public override bool Equals(object? obj): determines whether this instance and a specified object, which must also be a String, have the same value, using an ordinal comparison."
+    checked: 2026-12-05
+  - kind: further
+    title: "C# specification §12.3.1: Static and dynamic binding"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#1231-general
+    look_for: "Without dynamic expressions C# uses static binding: the compile-time types of subexpressions select overloaded operators such as == and !=."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after correcting the static-binding sentence: answer a holds, b-d refuted, all three sources confirmed. Nit: operator called a call." }
+
+status: verified

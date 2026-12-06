@@ -1,0 +1,79 @@
+id: csharp-005
+roadmap: dotnet-developer
+node: csharp
+concept: closure-captures-variable
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders worker queues jobs as lambdas and runs them later. What does this
+  complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var jobs = new List<Action>();
+
+    for (var i = 0; i < 3; i++)
+    {
+        jobs.Add(() => Console.Write($"{i} "));
+    }
+
+    foreach (var id in new[] { 0, 1, 2 })
+    {
+        jobs.Add(() => Console.Write($"{id} "));
+    }
+
+    foreach (var job in jobs)
+    {
+        job();
+    }
+
+options:
+  - { id: a, text: "0 1 2 0 1 2" }
+  - { id: b, text: "3 3 3 0 1 2" }
+  - { id: c, text: "3 3 3 2 2 2" }
+  - { id: d, text: "2 2 2 0 1 2" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A lambda captures the variable, not its value. A `for` loop has one
+    variable for all iterations; `foreach` declares a new one per iteration.
+  details: |
+    The lambdas run after both loops finish, so each prints whatever its
+    captured variable holds at that moment.
+
+    A variable declared in a `for` initializer is treated as declared outside
+    the loop: there is one `i`, and all three lambdas share it. The loop exits
+    when `i < 3` fails, so `i` is `3` and the first three jobs print `3 3 3`.
+
+    `foreach` declares its iteration variable inside the loop body, so each
+    iteration gets a fresh `id`. Each lambda keeps its own: `0 1 2`.
+
+    The tempting `3 3 3 2 2 2` applies the `for` rule to `foreach` too. Early
+    C# versions did declare the `foreach` variable outside the loop; current C#
+    gives each iteration its own.
+    `2 2 2` for the `for` loop forgets the final `i++` that ends the loop.
+
+sources:
+  - kind: proof
+    title: "C# specification §12.22.6.3: Instantiation of local variables"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#122263-instantiation-of-local-variables
+    look_for: "If a for-loop declares an iteration variable, that variable is considered declared outside the loop; the example captures i in three delegates and prints 3, 3, 3."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §13.9.5.2: Synchronous foreach"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/statements#13952-synchronous-foreach
+    look_for: "The placement of v inside the while loop matters for capture: each iteration has its own variable v, so a lambda from the first iteration keeps the first value (earlier C# versions declared v outside the loop)."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and both spec sources confirmed; no findings." }
+
+status: verified

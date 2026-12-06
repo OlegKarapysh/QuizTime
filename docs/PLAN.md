@@ -32,7 +32,7 @@ All of these were settled with Oleh; treat them as requirements, not suggestions
 | Difficulty target | 70–80% first-try accuracy per area. Above 85% for a week → harder; below 60% → easier. |
 | Where the rules live | The question-writing skill and subagents live in the repo. A small daily-picking skill lives on Oleh's claude.ai account. |
 | Roadmap scope | Start with the 41 mirrored nodes. |
-| Past 53 questions | Stay as history on the quiz page; not imported or audited. |
+| Past quiz questions | The 66 questions served Oct 16 – Nov 17 are rebuilt into the bank (new ids, .NET 10 targets, full code and options) and pass all five gates like any other. Only question content is carried over, never answers or results. Rebuilt questions are not marked as seen, so they may come back in the daily quiz. |
 
 ## Architecture and who builds what
 
@@ -148,6 +148,7 @@ A question tests understanding of one concept through a realistic scenario or co
 Every question has at least one proof source that directly states what the answer claims.
 
 - **Proof sources:** Microsoft Learn pages pinned to the .NET 10 and ASP.NET Core 10 views, the .NET API reference, the C# language reference and specification, EF Core and Npgsql docs, PostgreSQL 16 docs, OWASP cheat sheets and RFCs.
+- **Source as proof:** when none of the docs above states a behavior, `dotnet/runtime` or `dotnet/aspnetcore` source counts as proof if it is pinned to a .NET 10 release branch or tag, linked to the exact lines that implement the behavior, and the question's run check reproduces it.
 - **Further reading:** .NET team blog posts, and `dotnet/runtime` or `dotnet/aspnetcore` source and issues when the docs don't cover a behavior.
 - **Books** appear only as further reading, at book-and-chapter level, after the chapter is confirmed in the publisher's table of contents. They are never proof, because the text can't be opened to confirm the claim.
 - **Every link** goes to the exact section, with a one-line note on what to look for there and the date it was checked. The writer must open the page and confirm it states the claim; a search snippet doesn't count. Videos are never proof.

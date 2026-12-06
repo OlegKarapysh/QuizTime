@@ -1,0 +1,91 @@
+id: middlewares-012
+roadmap: dotnet-developer
+node: middlewares
+concept: forwarded-headers-remote-ip
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop search API on ASP.NET Core 10 runs as a single instance. In testing,
+  clients called Kestrel directly and the limits behaved. In production it
+  sits behind a load balancer that terminates TLS, adds `X-Forwarded-For`, and
+  forwards plain HTTP to Kestrel. At peak, most users get 429 although each
+  sends only a few searches a minute. The fragment starts after
+  `var builder = WebApplication.CreateBuilder(args);`. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy("search", context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 100,
+                    Window = TimeSpan.FromMinutes(1),
+                }));
+    });
+
+    var app = builder.Build();
+
+    app.UseRateLimiter();
+
+    app.MapGet("/search", (string q) => $"Results for {q}")
+        .RequireRateLimiting("search");
+
+options:
+  - { id: a, text: "RemoteIpAddress is the load balancer's IP, so all users share one partition" }
+  - { id: b, text: "RemoteIpAddress is null behind TLS termination, so all users fall into \"unknown\"" }
+  - { id: c, text: "The 100 permits are shared by all partitions; the key only labels the counters" }
+  - { id: d, text: "QueueLimit defaults to 0, so concurrent requests from one user are rejected" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Behind a proxy, `RemoteIpAddress` is the proxy's address until
+    `UseForwardedHeaders` rewrites it from a trusted `X-Forwarded-For`. Keying
+    a limiter on it puts every user in one bucket.
+  details: |
+    Kestrel sees the TCP connection, and every connection now comes from the
+    load balancer. `RemoteIpAddress` is its address, not null, so every user
+    gets the same partition key and shares one window of 100 requests a
+    minute. At peak that window fills in seconds and everyone gets 429.
+
+    Each partition has its own counter, so the limit isn't shared across
+    partitions; it's that there is only one partition. The requests don't need
+    to be concurrent either: a fixed window counts requests per minute, so
+    sequential ones exhaust it just the same.
+
+    The fix is `app.UseForwardedHeaders()` with `ForwardedHeaders.XForwardedFor`,
+    added before `UseRateLimiter`, with the load balancer in `KnownProxies` or
+    `KnownIPNetworks` so only its header is trusted.
+
+sources:
+  - kind: proof
+    title: "Configure ASP.NET Core to work with proxy servers and load balancers: Forwarded headers"
+    url: https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0#forwarded-headers
+    look_for: "The last proxy's IP address is available as the remote IP address at the transport layer; the middleware sets HttpContext.Connection.RemoteIpAddress from X-Forwarded-For"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Configure ASP.NET Core to work with proxy servers and load balancers: Other proxy server and load balancer scenarios"
+    url: https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0#other-proxy-server-and-load-balancer-scenarios
+    look_for: "Outside IIS integration, forwarded headers middleware isn't enabled by default and must be enabled with UseForwardedHeaders"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Rate limiting middleware in ASP.NET Core: Rate limiting partitions"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0#rate-limiting-partitions
+    look_for: "Partitions divide the traffic into separate buckets that each get their own rate limit counters"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/middlewares-012/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "First-round pass: answer, check and all three sources confirmed; KnownIPNetworks checked against .NET 10." }
+
+status: verified

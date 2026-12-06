@@ -1,0 +1,75 @@
+id: csharp-012
+roadmap: dotnet-developer
+node: csharp
+concept: null-conditional-assignment-skips-rhs
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  C# 14 on .NET 10. A Billing step adds a fee to orders that may be missing,
+  using null-conditional assignment. What does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    int calls = 0;
+    decimal Fee() { calls++; return 10m; }
+
+    Order? draft = null;
+    Order? placed = new() { Total = 5m };
+
+    draft?.Total = Fee();
+    placed?.Total += Fee();
+    draft?.Total += Fee();
+
+    Console.WriteLine($"calls={calls}, total={placed?.Total}");
+
+    class Order
+    {
+        public decimal Total { get; set; }
+    }
+
+options:
+  - { id: a, text: "calls=3, total=15" }
+  - { id: b, text: "calls=2, total=15" }
+  - { id: c, text: "calls=1, total=15" }
+  - { id: d, text: "It doesn't compile" }
+answer: c
+
+explanation:
+  takeaway: >-
+    In C# 14, `a?.B = expr` and `a?.B += expr` evaluate `expr` only when `a`
+    isn't null. A null receiver skips the right side entirely.
+  details: |
+    C# 14 allows `?.` and `?[]` on the left of `=` and of compound operators
+    such as `+=`. `draft?.Total = Fee();` behaves like
+    `if (draft is not null) draft.Total = Fee();`, with `draft` evaluated
+    once. The right side belongs to the skipped part.
+
+    `draft` is null, so both `draft` lines skip `Fee()`. Only the `placed`
+    line calls it: `calls` is 1, and `Total` goes from 5 to 15.
+
+    The tempting `calls=3, total=15` assumes the right side is evaluated
+    first and only the store is skipped, as with an ordinary method argument.
+    Here the null check comes first. `calls=2` would need compound assignment
+    to behave differently; it follows the same rule.
+
+    "It doesn't compile" was right before C# 14. Increment and decrement
+    (`placed?.Total++`) still don't compile in this form.
+
+sources:
+  - kind: proof
+    title: "Member access operators: Null-conditional operators ?. and ?[]"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/member-access-operators#null-conditional-operators--and-
+    look_for: "Beginning in C# 14, assignment is permissible with a null conditional access expression; the right-hand side of = is evaluated only when the left-hand side is known to be non-null. Any form of compound assignment is allowed; ++ and -- aren't."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-012/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and source confirmed on C# 14; ++ fails with CS1059 as stated; no findings." }
+
+status: verified

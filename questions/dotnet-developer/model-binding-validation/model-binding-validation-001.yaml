@@ -1,0 +1,76 @@
+id: model-binding-validation-001
+roadmap: dotnet-developer
+node: model-binding-validation
+concept: nonnullable-implicitly-required
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 uses controllers: Program.cs calls
+  `AddControllers` and `MapControllers` with default options. The team has just
+  added `<Nullable>enable</Nullable>` to the project; nothing else changed. A
+  client posts `{ "customerId": "c-17" }` to `/orders` with
+  `Content-Type: application/json`, without a `comment`, as it always has.
+  What does it get now?
+
+code:
+  lang: csharp
+  text: |
+    [ApiController]
+    [Route("orders")]
+    public class OrdersController : ControllerBase
+    {
+        [HttpPost]
+        public IActionResult Create(CreateOrderRequest request) => Ok(request);
+    }
+
+    public record CreateOrderRequest(string CustomerId, string Comment);
+
+options:
+  - { id: a, text: "200 OK with a null `comment`: nullable only affects compiler warnings" }
+  - { id: b, text: "400 with a validation error saying the Comment field is required" }
+  - { id: c, text: "400 from System.Text.Json: the body lacks a constructor argument" }
+  - { id: d, text: "200 OK: the binder fills the missing `Comment` with an empty string" }
+answer: b
+
+explanation:
+  takeaway: >-
+    With nullable reference types enabled, MVC validation treats non-nullable
+    reference-type properties and parameters as required, and `[ApiController]`
+    turns the failure into an automatic 400.
+  details: |
+    System.Text.Json doesn't enforce nullable annotations by default, so the
+    body deserializes: the missing `comment` becomes null in the record's
+    constructor. Model validation runs next. In a nullable-enabled project it
+    treats the non-nullable `string Comment` as if it had
+    `[Required(AllowEmptyStrings = true)]`, so null is an error.
+    `[ApiController]` sees the invalid model state and returns a 400
+    `ValidationProblemDetails` before the action runs, with
+    `"Comment": ["The Comment field is required."]`.
+
+    The tempting 200 assumes nullable annotations only matter to the compiler.
+    MVC reads the same annotations from metadata at run time. Declare
+    `string? Comment` to keep the field optional, or set
+    `SuppressImplicitRequiredAttributeForNonNullableReferenceTypes` to turn the
+    behavior off. The 400 doesn't come from the JSON deserializer: its errors
+    would be keyed by a JSON path, not by the property name.
+
+sources:
+  - kind: proof
+    title: "Model validation in ASP.NET Core MVC: Non-nullable reference types and [Required] attribute"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/models/validation?view=aspnetcore-10.0#non-nullable-reference-types-and-required-attribute
+    look_for: "The validation system treats non-nullable parameters or bound properties as if they had a [Required(AllowEmptyStrings = true)] attribute; with Nullable enabled, a missing value in a JSON post results in a validation error"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Create web APIs with ASP.NET Core: Automatic HTTP 400 responses"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/?view=aspnetcore-10.0#automatic-http-400-responses
+    look_for: "The [ApiController] attribute makes model validation errors automatically trigger an HTTP 400 response; the default response type is ValidationProblemDetails"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/model-binding-validation-001/check.cs
+
+status: draft

@@ -1,0 +1,73 @@
+id: postgresql-003
+roadmap: dotnet-developer
+node: postgresql
+concept: postgres-text-case-sensitive
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A Shop's `users` table, created as below on PostgreSQL 16 with the default
+  collation, now has a few million rows. Logins have become slow, and support
+  found two accounts, `Ann@shop.example` and `ann@shop.example`. What explains
+  both?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE users (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        email text NOT NULL UNIQUE
+    );
+
+    -- login: the app lowercases the address the user typed
+    SELECT id FROM users WHERE lower(email) = 'ann@shop.example';
+
+options:
+  - { id: a, text: "Text compares case-sensitively, so UNIQUE sees two values, and the `email` index can't serve `lower(email)`: each login scans the table." }
+  - { id: b, text: "The default collation ignores case, so a signup race slipped past UNIQUE, and logins now wait on row locks held by that duplicate account." }
+  - { id: c, text: "Text compares case-sensitively, so UNIQUE allows both, but the `email` index still serves `lower(email)`; logins are slow from table bloat." }
+  - { id: d, text: "UNIQUE is only checked at commit, so two signups at once both got in, and the `email` index can't serve `lower(email)`: each login scans." }
+answer: a
+
+explanation:
+  takeaway: >-
+    PostgreSQL `text` compares case-sensitively, so a plain UNIQUE index accepts
+    both spellings, and an index on `email` can't serve `lower(email)`. Use
+    `citext`, or index `lower(email)`.
+  details: |
+    With the default collation, `'Ann@shop.example' = 'ann@shop.example'` is
+    false. The UNIQUE constraint's index compares the same way, so the second
+    signup is a different value and gets in, whenever it happens.
+
+    The B-tree index behind UNIQUE stores `email`, but the login filters on
+    `lower(email)`, a different expression. An index serves only the expression
+    it was built on, so the planner scans every row and lowercases each one.
+    The check shows a Seq Scan even with sequential scans disabled.
+
+    Option d gets the plan right but blames concurrency; two signups minutes
+    apart get in just the same. Option c assumes the planner can see through
+    `lower()`; it can't.
+
+    Fix both with a `citext` column, which compares case-insensitively and makes
+    UNIQUE do so too, or with a unique index on `lower(email)` and queries that
+    compare `lower(email)` with a lowercased value.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16 docs §F.10.1: citext Rationale"
+    url: https://www.postgresql.org/docs/16/citext.html#CITEXT-RATIONALE
+    look_for: "lower(col) won't use an index unless you create a functional index using lower; the index generated for UNIQUE or PRIMARY KEY is case-sensitive and won't enforce uniqueness case-insensitively"
+    checked: 2026-12-05
+  - kind: proof
+    title: "PostgreSQL 16 docs §11.7: Indexes on Expressions"
+    url: https://www.postgresql.org/docs/16/indexes-expressional.html#INDEXES-EXPRESSIONAL
+    look_for: "SELECT * FROM test1 WHERE lower(col1) = 'value' can use an index if one has been defined on the result of the lower(col1) function"
+    checked: 2026-12-05
+
+verification:
+  method: sql
+  check: checks/postgresql-003/check.sql
+
+status: draft

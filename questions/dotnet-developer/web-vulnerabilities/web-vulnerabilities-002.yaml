@@ -1,0 +1,94 @@
+id: web-vulnerabilities-002
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: open-redirect-backslash
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop site at `https://shop.example.com` runs on ASP.NET Core 10. After
+  sign-in it sends users back to `returnUrl`, and the check below is meant to
+  allow only paths on the Shop's own site. The fragment starts after
+  `var app = builder.Build();`.
+
+  Which of these `returnUrl` values, as the endpoint receives them, send the
+  user's browser to a host the Shop doesn't control?
+
+  1. `/orders/7?tab=items`
+  2. `//evil.example/login`
+  3. `/\evil.example/login`
+  4. `/%2F%2Fevil.example/login`
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/signin-complete", (string? returnUrl) =>
+    {
+        // Only paths on this site; anything else goes to the home page
+        if (string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/'))
+        {
+            return Results.Redirect("/");
+        }
+
+        return Results.Redirect(returnUrl);
+    });
+
+options:
+  - { id: a, text: "Only 2: a value that starts with `//` keeps the scheme and swaps in a new host" }
+  - { id: b, text: "2 and 3: browsers read `\\` as `/` in https URLs, so 3 also names a new host" }
+  - { id: c, text: "2, 3 and 4: the browser decodes `%2F` to `/` before it works out the host" }
+  - { id: d, text: "Only 3: `//evil.example` is still a path, since a host needs a scheme first" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Browsers parse `\` like `/` in http and https URLs, so `/\host` is
+    scheme-relative just like `//host`. A leading `/` doesn't make a redirect
+    target local.
+  details: |
+    The endpoint sends each value back unchanged in the `Location` header, and
+    the browser resolves it against the current page with the WHATWG URL
+    rules. Value 2 starts with `//`, so it's scheme-relative: it keeps `https:`
+    and takes `evil.example` as the host. For http and https URLs the parser
+    treats `\` exactly like `/` (it only notes a validation error), so value 3
+    resolves to `https://evil.example/login` too.
+
+    The tempting "Only 2" knows the `//` trick but reads `/\` as a path. Value
+    4 really is a path: the parser doesn't decode `%2F` when it splits off the
+    host, so it stays on `shop.example.com`. Even .NET's `Uri` resolves value
+    3 to `https://shop.example.com//evil.example/login`, keeping the host, so
+    a check that resolves with `Uri` and then redirects to the original string
+    or its path is bypassed too. Use `Results.LocalRedirect` or
+    `RedirectHttpResult.IsLocalUrl`, which reject both 2 and 3.
+
+sources:
+  - kind: proof
+    title: "WHATWG URL Standard: relative slash state"
+    url: https://url.spec.whatwg.org/#relative-slash-state
+    look_for: "If url is special and c is U+002F (/) or U+005C (\\), then set state to special authority ignore slashes state (a backslash only adds a validation error)."
+    checked: 2026-12-05
+  - kind: proof
+    title: "WHATWG URL Standard: special authority ignore slashes state"
+    url: https://url.spec.whatwg.org/#special-authority-ignore-slashes-state
+    look_for: "If c is neither U+002F (/) nor U+005C (\\), then set state to authority state: any mix of slashes and backslashes leads into the host."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Prevent open redirect attacks in ASP.NET Core: Validate return URLs in Blazor apps"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0#validate-return-urls-in-blazor-apps
+    look_for: "String checks are easy to bypass: \\/evil.example resolves to https://evil.example/, and a path of //evil.example is treated by browsers as a link to another host."
+    checked: 2026-12-05
+  - kind: further
+    title: "OWASP Unvalidated Redirects and Forwards Cheat Sheet: Preventing Unvalidated Redirects and Forwards"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html#preventing-unvalidated-redirects-and-forwards
+    look_for: "For local return URLs, use a framework helper that rejects non-local destinations, such as ASP.NET Core's LocalRedirect or IsLocalUrl."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after fixing the Uri sentence: answer b holds, Uri and IsLocalUrl claims re-tested, all four sources confirmed. Nits: MS example is a different backslash form." }
+
+status: verified

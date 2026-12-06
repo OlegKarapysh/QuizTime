@@ -1,0 +1,79 @@
+id: csharp-009
+roadmap: dotnet-developer
+node: csharp
+concept: record-with-shallow-copy
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service copies an order record with `with` and then edits the copy.
+  What does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var order = new Order("O-1", new Address { City = "Paris" }, ["book"]);
+    var copy = order with { Address = new Address { City = "Lyon" } };
+
+    copy.Lines[0] = "pen";
+    copy.Address.City = "Nice";
+
+    Console.WriteLine($"{order.Address.City} {order.Lines[0]}");
+
+    record Order(string Id, Address Address, string[] Lines);
+
+    class Address
+    {
+        public required string City { get; set; }
+    }
+
+options:
+  - { id: a, text: "Paris book" }
+  - { id: b, text: "Nice pen" }
+  - { id: c, text: "Nice book" }
+  - { id: d, text: "Paris pen" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `with` copies each member's value, so the copy shares every referenced
+    object it doesn't replace. Only members set in the initializer get new
+    objects.
+  details: |
+    `order with { ... }` clones `order` through the record's copy
+    constructor, which copies every field, and then runs the initializer on
+    the clone. For a reference-type member, copying the field copies the
+    reference, not the object.
+
+    The initializer gives `copy.Address` a new `Address`, so the copy and the
+    original now point at different objects. Setting `City` to "Nice" changes
+    only the copy's address, and `order.Address.City` stays "Paris".
+
+    `Lines` isn't in the initializer, so both records hold the same array.
+    Writing "pen" through `copy.Lines` changes the array `order` sees too.
+
+    The tempting `Paris book` assumes `with` makes a deep copy. It doesn't: a
+    member you don't replace stays shared. `Nice pen` misses that the
+    initializer replaced the reference instead of editing the shared object.
+
+sources:
+  - kind: proof
+    title: "Records: Nondestructive mutation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record#nondestructive-mutation
+    look_for: "The result of a with expression is a shallow copy: for a reference property only the reference is copied, so both records refer to the same instance. The clone is made first, then the listed properties are set."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §15.17.4.4: Copy and clone members"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes#151744-copy-and-clone-members
+    look_for: "A provided copy constructor copies values for all instance fields declared within the record class type; the clone method returns the result of calling it."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-009/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and both sources confirmed; no findings, one nit on takeaway wording." }
+
+status: verified

@@ -1,0 +1,83 @@
+id: middlewares-010
+roadmap: dotnet-developer
+node: middlewares
+concept: response-headers-sent-with-body
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders API on ASP.NET Core 10 runs on Kestrel. A developer heard that
+  response headers belong in `OnStarting`, so the middleware below registers
+  the callback there. The fragment starts after `var app = builder.Build();`.
+  A client sends `GET /orders/7`. What happens once `next` returns?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        await next(context);
+
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["X-Api-Version"] = "2";
+            return Task.CompletedTask;
+        });
+    });
+
+    app.MapGet("/orders/{id:int}", (int id) => Results.Ok(new Order(id, "Paid")));
+
+    record Order(int Id, string Status);
+
+options:
+  - { id: a, text: "The callback runs just before the headers go out, so the header is sent" }
+  - { id: b, text: "OnStarting throws InvalidOperationException: the response has started" }
+  - { id: c, text: "The callback is stored but never runs: no header, and no exception" }
+  - { id: d, text: "The callback runs at once, and setting the header inside it throws" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `OnStarting` only works if it is registered before the response starts.
+    After an endpoint has written a body, registering the callback itself
+    throws.
+  details: |
+    `Results.Ok` writes the JSON body, and the first write sends the status
+    line and headers with it. When control comes back to the middleware the
+    response has already started, so there is no "just before the headers"
+    moment left. Kestrel's `OnStarting` checks for that and throws
+    `InvalidOperationException` ("OnStarting cannot be set because the
+    response has already started"). The callback never runs, and the client
+    gets the 200 without the header before the connection is cut.
+
+    The tempting "the header is sent" assumes headers wait until the pipeline
+    unwinds. They are only held until the first body write. The fix is to call
+    `OnStarting` before `await next(context)`, where the best-practices
+    example registers it.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core best practices: Do not modify the status code or headers after the response body has started"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-modify-the-status-code-or-headers-after-the-response-body-has-started
+    look_for: "The first time the response is written, the headers are sent with that chunk of the body; the OnStarting example registers the callback before calling next()"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Use HttpContext in ASP.NET Core: Set response headers"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/use-http-context?view=aspnetcore-10.0#set-response-headers
+    look_for: "An app can't modify headers after the response has started; unless response buffering is enabled, all write operations mark the response as started"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Kestrel HttpProtocol.OnStarting (ASP.NET Core v10.0.0 source)"
+    url: https://github.com/dotnet/aspnetcore/blob/v10.0.0/src/Servers/Kestrel/Core/src/Internal/Http/HttpProtocol.cs#L787-L799
+    look_for: "if (HasResponseStarted) ThrowResponseAlreadyStartedException(nameof(OnStarting))"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/middlewares-010/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Pass after the Kestrel OnStarting source became proof under the source-as-proof rule; solver's buffering concern answered by a run." }
+
+status: verified

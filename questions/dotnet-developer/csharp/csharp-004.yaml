@@ -1,0 +1,83 @@
+id: csharp-004
+roadmap: dotnet-developer
+node: csharp
+concept: record-with-shallow-copy
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop catalog stores products as positional records with a mutable tag list.
+  What does this complete program print? Each option lists the three printed
+  lines in order.
+
+code:
+  lang: csharp
+  text: |
+    var original = new Product("Mug", ["kitchen"]);
+    var lookalike = new Product("Mug", ["kitchen"]);
+    var copy = original with { };
+
+    copy.Tags.Add("sale");
+
+    Console.WriteLine(original == lookalike);
+    Console.WriteLine(original == copy);
+    Console.WriteLine(original.Tags.Count);
+
+    record Product(string Name, List<string> Tags);
+
+options:
+  - { id: a, text: "False, True, 2" }
+  - { id: b, text: "True, True, 2" }
+  - { id: c, text: "True, False, 1" }
+  - { id: d, text: "False, False, 2" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Record equality compares each member with its default equality, so a
+    `List<T>` member compares by reference. `with` copies that reference, so the
+    copy shares the list.
+  details: |
+    The synthesized record equality compares every field with
+    `EqualityComparer<T>.Default`. `List<string>` doesn't override `Equals`, so
+    that means reference equality. `original` and `lookalike` hold two
+    different lists with the same contents: `False`.
+
+    `original with { }` calls the record's copy constructor, which copies each
+    field's value. For `Tags` that value is a reference, so `copy` and
+    `original` share one list. Every field is the same reference, so they're
+    equal: `True`.
+
+    Adding `"sale"` through `copy.Tags` changes that shared list, so
+    `original.Tags.Count` is `2`.
+
+    The tempting `True, True, 2` gets the shallow copy right but assumes record
+    equality looks inside the list. It doesn't: value equality applies to the
+    record's own fields, and for a list field that's the reference.
+
+sources:
+  - kind: proof
+    title: "The with expression"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/with-expression
+    look_for: "When a member is a reference type, copying that member copies only the reference; both the copy and the original operand access the same reference-type instance."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §15.17.4.3: Equality members"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes#151743-equality-members
+    look_for: "The synthesized Equals(R? other) is true when, for each instance field fieldN, EqualityComparer<TN>.Default.Equals(fieldN, other.fieldN) is true."
+    checked: 2026-12-05
+  - kind: further
+    title: "Records: Nondestructive mutation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record#nondestructive-mutation
+    look_for: "The result of a with expression is a shallow copy: for a reference property only the reference is copied, so the original and the copy refer to the same instance."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer a holds, check re-run; b-d each a real misconception; all three sources confirmed. Nits: member vs field, clone vs copy constructor wording." }
+
+status: verified

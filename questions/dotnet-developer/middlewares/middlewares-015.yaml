@@ -1,0 +1,88 @@
+id: middlewares-015
+roadmap: dotnet-developer
+node: middlewares
+concept: request-body-read-once
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Billing API on ASP.NET Core 10 runs on Kestrel in the Production
+  environment and verifies webhook signatures in middleware. So that the
+  endpoint can still read the body, the developer added `EnableBuffering()`
+  and `leaveOpen: true`. The fragment starts after `var app = builder.Build();`;
+  `IsValidSignature` (not shown) returns `true` for this request. A provider
+  POSTs `{"id":"evt_1","amount":12.50}` as JSON with a valid signature. What
+  does it get back?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        context.Request.EnableBuffering();
+
+        using var reader = new StreamReader(context.Request.Body, leaveOpen: true);
+        var payload = await reader.ReadToEndAsync();
+
+        if (!IsValidSignature(payload, context.Request.Headers["X-Signature"]))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        await next(context);
+    });
+
+    app.MapPost("/webhooks/payments", (PaymentEvent evt) => Results.Ok(evt.Id));
+
+    record PaymentEvent(string Id, decimal Amount);
+
+options:
+  - { id: a, text: "200 with the event id: buffering lets binding read the body again" }
+  - { id: b, text: "400, and the handler never runs: the body is still at its end" }
+  - { id: c, text: "200, but the handler gets an event with a null Id and zero Amount" }
+  - { id: d, text: "500: disposing the reader closed the buffered body stream anyway" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `EnableBuffering` makes the request body rewindable, but it doesn't rewind
+    it. After reading, set `Request.Body.Position = 0` or the endpoint starts
+    at the end.
+  details: |
+    `EnableBuffering` swaps `Request.Body` for a seekable stream that keeps
+    what it reads. The middleware then reads it to the end, and the position
+    stays there. When the endpoint binds `PaymentEvent`, it reads from the
+    current position, gets no bytes, and the JSON reader finds no input, so
+    minimal APIs answer 400 without calling the handler.
+
+    The tempting "binding reads the body again" treats buffering as an
+    automatic rewind. The docs' example enables buffering, reads, and then
+    sets `Position = 0` itself. `leaveOpen: true` does what it says: the
+    stream isn't closed, so nothing throws. An empty body doesn't bind to a
+    default event either; it fails to deserialize.
+
+sources:
+  - kind: proof
+    title: "Use HttpContext in ASP.NET Core: Enable request body buffering"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/use-http-context?view=aspnetcore-10.0#enable-request-body-buffering
+    look_for: "The example enables buffering with EnableBuffering, reads the body, then rewinds it to the start (Body.Position = 0) so the endpoint can read it"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Parameter binding in Minimal API applications: Binding failures"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-failures
+    look_for: "Failure to deserialize JSON body: status code 400"
+    checked: 2026-12-05
+  - kind: further
+    title: "HttpRequestRewindExtensions.EnableBuffering method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.httprequestrewindextensions.enablebuffering?view=aspnetcore-10.0
+    look_for: "Ensure the request Body can be read multiple times; buffers in memory and writes larger bodies to disk"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/middlewares-015/check.cs
+
+status: draft

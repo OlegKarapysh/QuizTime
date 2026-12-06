@@ -1,0 +1,74 @@
+id: authorization-001
+roadmap: dotnet-developer
+node: authorization
+concept: authorize-attributes-all-must-pass
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 authenticates callers with JWT bearer tokens
+  and maps this controller with `MapControllers()`. Usings are omitted. A user
+  whose valid token carries only the `Support` role calls
+  `POST /api/refunds/7/approve`. What does the user get?
+
+code:
+  lang: csharp
+  text: |
+    [ApiController]
+    [Route("api/refunds")]
+    [Authorize(Roles = "Finance")]
+    public class RefundsController : ControllerBase
+    {
+        [HttpGet("{id:int}")]
+        public IActionResult Get(int id) => Ok(new { id, status = "pending" });
+
+        [HttpPost("{id:int}/approve")]
+        [Authorize(Roles = "Support,Finance")]
+        public IActionResult Approve(int id) => Ok(new { id, status = "approved" });
+    }
+
+options:
+  - { id: a, text: "200 OK: the action's `[Authorize]` is more specific, so it overrides the controller's" }
+  - { id: b, text: "403 Forbidden: both attributes apply, and the controller's still requires Finance" }
+  - { id: c, text: "401 Unauthorized: a failed role check makes the token count as unauthenticated" }
+  - { id: d, text: "200 OK: the two attributes merge into one role list, so Support or Finance is enough" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Every `[Authorize]` that applies to an action must pass. An action's
+    attribute adds a requirement on top of its controller's; it never replaces
+    it.
+  details: |
+    ASP.NET Core combines the authorization data of the controller and the
+    action into one policy, and each attribute becomes its own requirement. The
+    controller's `Roles = "Finance"` needs Finance; the action's
+    `Roles = "Support,Finance"` needs Support or Finance. A Support-only token
+    passes the second and fails the first. The user is authenticated, so the
+    failure is 403 Forbidden, not 401.
+
+    The tempting answer treats the action's attribute as an override of the
+    controller's. Authorization attributes don't override each other: they
+    only add requirements, and the comma list inside one attribute is the only
+    place where roles combine with "or". To open approvals to Support, move the
+    Finance requirement off the controller and onto the actions that need it.
+
+sources:
+  - kind: proof
+    title: "Role-based authorization in ASP.NET Core MVC: Role-based authorization checks"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/security/authorization/roles?view=aspnetcore-10.0#role-based-authorization-checks
+    look_for: "When multiple attributes are applied, the user must be a member of all of the roles specified; an action-level attribute further limits access, so only Administrator members can call ShutDown."
+    checked: 2026-12-05
+  - kind: further
+    title: "Configure JWT bearer authentication in ASP.NET Core: 403 Forbidden"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0#403-forbidden
+    look_for: "A 403 Forbidden response typically indicates that the authenticated user lacks the necessary permissions to access the requested resource."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/authorization-001/check.cs
+
+status: draft

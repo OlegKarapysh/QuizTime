@@ -1,0 +1,102 @@
+id: ef-loading-001
+roadmap: dotnet-developer
+node: ef-loading
+concept: include-collections-cartesian-explosion
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0" }
+
+stem: |
+  A Shop customer has 200 orders, each with 50 lines and 4 payments. The
+  endpoint that loads them takes seconds and pulls megabytes from PostgreSQL.
+  `db` is a `ShopContext` on EF Core 10 with the Npgsql provider, no query
+  splitting is configured, and `customerId` holds that customer's id. What does
+  this fragment send, and how many rows come back?
+
+code:
+  lang: csharp
+  text: |
+    var orders = await db.Orders
+        .Where(o => o.CustomerId == customerId)
+        .Include(o => o.Lines)
+        .Include(o => o.Payments)
+        .ToListAsync();
+
+    class Order
+    {
+        public int Id { get; set; }
+        public int CustomerId { get; set; }
+        public List<OrderLine> Lines { get; } = [];
+        public List<Payment> Payments { get; } = [];
+    }
+
+    class OrderLine
+    {
+        public int Id { get; set; }
+        public int OrderId { get; set; }
+        public string Sku { get; set; } = "";
+        public int Quantity { get; set; }
+    }
+
+    class Payment
+    {
+        public int Id { get; set; }
+        public int OrderId { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public DbSet<Order> Orders => Set<Order>();
+    }
+
+options:
+  - { id: a, text: "One query that joins both collections: 40,000 rows come back." }
+  - { id: b, text: "Three queries, one per table: 200 + 10,000 + 800 = 11,000 rows in all." }
+  - { id: c, text: "A query for the orders, then two per order: 401 round trips in all." }
+  - { id: d, text: "One query that joins both collections: 200 × (50 + 4) = 10,800 rows." }
+answer: a
+
+explanation:
+  takeaway: >-
+    Two sibling collection `Include`s in one query join both tables, so each
+    order returns lines × payments rows. Use `AsSplitQuery()` to load each
+    collection with its own query.
+  details: |
+    EF Core loads related collections with JOINs in a single query unless
+    splitting is configured. Here that's one `SELECT` from `Orders` with a `LEFT
+    JOIN` to the lines and another to the payments. Both joins hang off the
+    order, so for one order every line pairs with every payment: 50 × 4 = 200
+    rows, and 200 orders make 40,000. Each row repeats the order's columns,
+    and EF Core de-duplicates them back into 200 orders with their 50 lines and
+    4 payments.
+
+    The tempting option d adds the collections, as a UNION would; joins
+    multiply them. Option b is what `AsSplitQuery()` sends, but it isn't the
+    default. Option c describes lazy loading, which `Include` avoids. EF Core
+    logs a warning when a query loads several collections in single-query mode,
+    pointing at this cost.
+
+sources:
+  - kind: proof
+    title: "EF Core: Single vs. Split Queries, Cartesian explosion"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries#cartesian-explosion
+    look_for: "Both Posts and Contributors are collection navigations of Blog at the same level, so the database returns a cross product: a blog with 10 posts and 10 contributors returns 100 rows"
+    checked: 2026-12-05
+  - kind: proof
+    title: "EF Core: Single vs. Split Queries, Enabling split queries globally"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries#enabling-split-queries-globally
+    look_for: "EF Core uses single query mode by default in the absence of any configuration, and warns when a query loads multiple collections"
+    checked: 2026-12-05
+  - kind: further
+    title: "EF Core: Single vs. Split Queries, Split queries"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries#split-queries
+    look_for: "Split queries generate an additional SQL query for each included collection navigation instead of JOINs"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-loading-001/check.cs
+
+status: draft

@@ -1,0 +1,88 @@
+id: ef-change-tracking-002
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: execute-update-bypasses-tracker
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop job runs this with one `ShopContext` named `db` (EF Core 10, Npgsql 10,
+  PostgreSQL 16). Order 42 is stored with status `New` and no note, and `Order`
+  has no concurrency token. What does the job print, and what does row 42 hold
+  afterwards? (Usings and `ShopContext` are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    var order = await db.Orders.SingleAsync(o => o.Id == 42);
+
+    await db.Orders
+        .Where(o => o.Id == 42)
+        .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "Shipped"));
+
+    Console.WriteLine(order.Status);
+
+    order.Note = "Gift wrap";
+    await db.SaveChangesAsync();
+
+    class Order
+    {
+        public int Id { get; set; }
+        public string Status { get; set; } = "";
+        public string? Note { get; set; }
+    }
+
+options:
+  - { id: a, text: "`New`; the row ends `Shipped` with the note, as SaveChanges updates only the `Note` column." }
+  - { id: b, text: "`Shipped`; the row ends `Shipped` with the note, as EF refreshes tracked entities after the update." }
+  - { id: c, text: "`New`; the row ends `New` with the note, as SaveChanges also writes the tracked `Status` back." }
+  - { id: d, text: "`New`; the row ends `Shipped` with no note, as the bulk update detached the order from `db`." }
+answer: a
+
+explanation:
+  takeaway: >-
+    ExecuteUpdate runs its UPDATE at once and never touches tracked entities.
+    The tracked order keeps its old values, and SaveChanges writes only what
+    changed since it was loaded.
+  details: |
+    `ExecuteUpdateAsync` sends `UPDATE "Orders" ... SET "Status"` straight away.
+    It doesn't go through the change tracker, so the order loaded on the first
+    line still says `New`, and that's what is printed.
+
+    Setting `Note` changes one property. At `SaveChanges`, EF Core compares the
+    order with the snapshot taken when it was loaded: only `Note` differs, so it
+    sends `UPDATE "Orders" SET "Note" = @p0 WHERE "Id" = @p1`. The row ends with
+    status `Shipped` and the note.
+
+    The tempting "EF writes `New` back" would be true only if `Status` itself
+    were modified on the tracked order. `SaveChanges` updates changed columns,
+    not every column, so the bulk update survives here. Had the code also
+    changed `order.Status`, the bulk update would have been overwritten. EF
+    doesn't refresh or detach anything after `ExecuteUpdate` either.
+
+sources:
+  - kind: proof
+    title: "ExecuteUpdate and ExecuteDelete: Change tracking"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/execute-insert-update-delete#change-tracking
+    look_for: "ExecuteUpdate and ExecuteDelete take effect immediately and are completely unaware of EF's change tracker; when ExecuteUpdate runs, the tracked .NET instance still has its original value."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Change Detection and Notifications: Snapshot change tracking"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/change-detection#snapshot-change-tracking
+    look_for: "EF Core snapshots an entity's property values when it is first tracked and compares them with the current values to determine which property values have changed."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Change Tracking in EF Core: Entity states"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/#entity-states
+    look_for: "EF Core tracks changes at the property level. For example, if only a single property value is modified, then a database update will change only that value."
+    checked: 2026-12-06
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after adding a source for column-level updates: answer a holds, b-d refuted, all three sources confirmed." }
+
+status: verified

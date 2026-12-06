@@ -1,0 +1,97 @@
+id: web-vulnerabilities-004
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: cors-reflected-origin-with-credentials
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop SPA at `https://shop.example.com` calls its API at
+  `https://api.example.net` (ASP.NET Core 10) with cookies. The fragment starts
+  after `var builder = WebApplication.CreateBuilder(args);` and omits usings.
+
+  A signed-in user opens `https://evil.example`, whose script runs
+  `fetch("https://api.example.net/api/me", { credentials: "include" })`. The
+  user's browser allows third-party cookies. What happens?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddCors(o => o.AddPolicy("spa", p => p
+        .SetIsOriginAllowed(_ => true) // AllowAnyOrigin() threw with AllowCredentials()
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials()));
+
+    builder.Services
+        .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+        .AddCookie(o =>
+        {
+            o.Cookie.SameSite = SameSiteMode.None; // the SPA is on another site
+            o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+    app.UseCors("spa");
+    app.UseAuthentication();
+    app.UseAuthorization();
+
+    app.MapGet("/api/me", (ClaimsPrincipal user) => new { name = user.Identity!.Name })
+        .RequireAuthorization();
+
+options:
+  - { id: a, text: "The script reads the profile: the cookie goes along, and the API allows `https://evil.example` with credentials" }
+  - { id: b, text: "The script can't read it: `SetIsOriginAllowed(_ => true)` answers with `*`, which browsers refuse with credentials" }
+  - { id: c, text: "The request never leaves the browser: its preflight fails because `evil.example` didn't set the cookie" }
+  - { id: d, text: "The API returns 401: a `SameSite=None` cookie is only sent from origins that the CORS policy lists by name" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `SetIsOriginAllowed(_ => true)` with `AllowCredentials()` echoes every
+    origin and allows credentials, so any site can read a signed-in user's API
+    responses. Allow an explicit list of origins.
+  details: |
+    The policy approves each origin one at a time, so the middleware echoes the
+    request's `Origin` header, here `https://evil.example`, and adds
+    `Access-Control-Allow-Credentials: true`. A plain GET with no custom headers
+    needs no preflight. The browser attaches the `SameSite=None` cookie, the API
+    sees a signed-in user and returns 200, and the CORS headers pass the
+    browser's check, so evil.example's script reads the profile.
+
+    The tempting wildcard answer is what `AllowAnyOrigin()` would produce:
+    `*` is invalid with credentials, which is why that combination is rejected
+    when the policy is built. `SetIsOriginAllowed` never sends `*`; it gets
+    around that guard. CORS doesn't decide which cookies the browser sends
+    either. Fix it with `WithOrigins("https://shop.example.com")`.
+
+sources:
+  - kind: proof
+    title: "Enable CORS in ASP.NET Core: Set the allowed origins"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0#set-the-allowed-origins
+    look_for: "Bypassing the built-in checks by using SetIsOriginAllowed(_ => true) together with AllowCredentials is also an insecure configuration."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Enable CORS in ASP.NET Core: Credentials in cross-origin requests"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0#credentials-in-cross-origin-requests
+    look_for: "Allowing cross-origin credentials is a security risk: a website at another domain can send a signed-in user's credentials to the app; origins set to * are invalid with Access-Control-Allow-Credentials."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Fetch Standard: CORS check"
+    url: https://fetch.spec.whatwg.org/#cors-check
+    look_for: "With credentials mode include, the check succeeds when Access-Control-Allow-Origin equals the request's origin and Access-Control-Allow-Credentials is true."
+    checked: 2026-12-05
+  - kind: further
+    title: "Enable CORS in ASP.NET Core: Preflight requests"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0#preflight-requests
+    look_for: "The browser can skip the preflight when the method is GET, HEAD or POST and the app sets no request headers other than the listed ones."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-004/check.cs
+
+status: draft

@@ -1,0 +1,66 @@
+id: minimal-apis-001
+roadmap: dotnet-developer
+node: minimal-apis
+concept: minimal-api-binding-failure-400
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop minimal API on ASP.NET Core 10 runs in the Production environment with
+  default options. The fragment starts after `var app = builder.Build();`. A
+  client sends `GET /orders?page=abc`. What happens?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/orders", (int? page) =>
+    {
+        var current = page ?? 1;
+        Console.WriteLine($"Listing page {current}");
+        return $"Page {current}";
+    });
+
+options:
+  - { id: a, text: "200 with `Page 1`: `int?` makes `page` optional, so a bad value is null" }
+  - { id: b, text: "400 Bad Request: the value fails to parse, and the handler never runs" }
+  - { id: c, text: "404 Not Found: `abc` doesn't match the route's `int?` parameter" }
+  - { id: d, text: "500: `int.Parse` throws a `FormatException` while binding `page`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    In minimal APIs, `int?` makes a parameter optional only when the value is
+    missing. A present value that fails `TryParse` is a binding failure: 400,
+    and the handler is skipped.
+  details: |
+    The binding code tries to parse the query value with `int.TryParse`. For
+    `/orders` with no `page`, the nullable parameter gets null and the handler
+    returns `Page 1`. For `page=abc` the value is present and `TryParse`
+    returns false, so binding fails: the framework returns 400 without calling
+    the handler, and nothing is printed.
+
+    The tempting `Page 1` treats a bad value like a missing one. Nullability
+    covers only absence; a value that can't be parsed is an error, whatever the
+    parameter's type. It isn't a 404 either: `page` comes from the query
+    string, which plays no part in route matching, and the parse uses
+    `TryParse`, which returns false instead of throwing.
+
+sources:
+  - kind: proof
+    title: "Parameter binding in Minimal API applications: Optional parameters"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#optional-parameters
+    look_for: "If invalid data is provided and the parameter is nullable, the route handler is not run; /products?pageNumber=two fails to bind Nullable<int> pageNumber"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Parameter binding in Minimal API applications: Binding failures"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-failures
+    look_for: "TryParse returns false, nullable parameter type yes, route/query/header source: status code 400"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/minimal-apis-001/check.cs
+
+status: draft

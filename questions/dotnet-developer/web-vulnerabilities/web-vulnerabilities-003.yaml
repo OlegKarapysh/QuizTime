@@ -1,0 +1,82 @@
+id: web-vulnerabilities-003
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: redirect-host-allowlist-exact-match
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop owns `example.com` and every subdomain of it. Partner apps need
+  absolute return URLs, so the sign-in redirect on ASP.NET Core 10 now allows
+  any https host under `example.com`. The fragment starts after
+  `var app = builder.Build();`. Which `returnUrl` sends the browser to a host
+  the Shop doesn't control?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/signin-complete", (string? returnUrl) =>
+    {
+        // Partner apps live on subdomains of example.com
+        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var target)
+            && target.Scheme == Uri.UriSchemeHttps
+            && target.Host.EndsWith("example.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.Redirect(target.AbsoluteUri);
+        }
+
+        return Results.Redirect("/");
+    });
+
+options:
+  - { id: a, text: "`https://example.com@login-help.net/welcome`" }
+  - { id: b, text: "`https://example.com.cdn-edge.net/welcome`" }
+  - { id: c, text: "`https://shopexample.com/account/welcome`" }
+  - { id: d, text: "`https://partners.net/welcome#example.com`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `EndsWith("example.com")` also matches `shopexample.com`, a domain anyone
+    can register. Compare the whole host: `example.com` itself, or a
+    `.example.com` suffix.
+  details: |
+    `Uri` parses each value first, so the check sees the real host. In
+    `https://example.com@login-help.net/welcome`, `example.com` is only user
+    info and the host is `login-help.net`. `example.com.cdn-edge.net` ends in
+    `cdn-edge.net`, and a fragment such as `#example.com` isn't part of the
+    host at all. All three fail `EndsWith` and go to `/`. The host
+    `shopexample.com` passes, because its last eleven characters are
+    `example.com`, and the browser is sent to a domain someone else can own.
+
+    The tempting pick is the user-info URL, which fools people reading the
+    string. It doesn't fool `Uri.Host`, so here it's harmless. A safe check is
+    `host == "example.com" || host.EndsWith(".example.com")`, or better, an
+    explicit list of the partner hosts.
+
+sources:
+  - kind: proof
+    title: "OWASP Unvalidated Redirects and Forwards Cheat Sheet: Validating URLs"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html#validating-urls
+    look_for: "Compare the parsed scheme, canonical host and effective port against an explicit allowlist. Do not use raw prefix or suffix matching."
+    checked: 2026-12-05
+  - kind: proof
+    title: "String.EndsWith(String, StringComparison): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.string.endswith?view=net-10.0#system-string-endswith(system-string-system-stringcomparison)
+    look_for: "The method compares the value parameter to the substring at the end of this string and returns whether they are equal."
+    checked: 2026-12-05
+  - kind: further
+    title: "Prevent open redirect attacks in ASP.NET Core: An example attack"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0#an-example-attack
+    look_for: "A returnUrl on a look-alike domain (contoso1.com instead of contoso.com) sends a signed-in user to a phishing copy of the site."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after neutral option hosts replaced a giveaway: answer c holds, check re-run, all three sources confirmed. Nit: anyone can register is slightly strong." }
+
+status: verified

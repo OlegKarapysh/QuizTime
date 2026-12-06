@@ -1,0 +1,85 @@
+id: web-vulnerabilities-001
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: fromsql-interpolation-parameterized
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API uses EF Core 10 with Npgsql 10 on PostgreSQL 16. In this fragment
+  `db` is the app's `DbContext`, `Customers` maps to the `customers` table, and
+  `email` comes straight from the query string. Each query is then run with
+  `ToListAsync()`. Which queries can be exploited with SQL injection?
+
+code:
+  lang: csharp
+  text: |
+    // 1
+    var q1 = db.Customers.FromSqlRaw(
+        $"SELECT * FROM customers WHERE email = '{email}'");
+
+    // 2
+    var q2 = db.Customers.FromSql(
+        $"SELECT * FROM customers WHERE email = {email}");
+
+    // 3
+    var q3 = db.Customers.FromSqlRaw(
+        "SELECT * FROM customers WHERE email = {0}", email);
+
+    // 4
+    var filter = $"email = '{email}'";
+    var q4 = db.Customers.FromSql(
+        $"SELECT * FROM customers WHERE {filter}");
+
+options:
+  - { id: a, text: "Only 1: queries 2, 3 and 4 never copy the text of `email` into the SQL" }
+  - { id: b, text: "1 and 3: `FromSqlRaw` fills in `{0}` with `string.Format` before it runs" }
+  - { id: c, text: "1 and 4: `filter` is built by interpolation before `FromSql` ever sees it" }
+  - { id: d, text: "1, 3 and 4: only `FromSql` with `email` as its own hole sends a parameter" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `FromSql` makes each interpolation hole a parameter, and `FromSqlRaw` makes
+    each `{0}` argument one. Only text you build into the SQL string yourself is
+    injectable.
+  details: |
+    Query 1 builds the SQL with C# interpolation before EF Core sees it, so
+    `FromSqlRaw` gets one finished string and a value like `x' OR '1'='1`
+    becomes part of the SQL. Query 2 passes a `FormattableString`: EF Core sends
+    `WHERE email = @p0` and the value as a parameter. Query 3 is the same:
+    `FromSqlRaw` replaces `{0}` with a parameter, not with formatted text.
+
+    Query 4 is the tempting one. `filter` is a plain string by the time
+    `FromSql` sees it, but `FromSql` makes the whole hole one text parameter,
+    so EF Core sends `WHERE @p0` with the text as a parameter, and PostgreSQL
+    rejects every call with "argument of WHERE must be type boolean". It's broken, not injectable: SQL fragments such
+    as conditions or column names can't be parameters, which is why dynamic SQL
+    needs `FromSqlRaw` and careful validation.
+
+sources:
+  - kind: proof
+    title: "RelationalQueryableExtensions.FromSqlRaw(DbSet, String, Object[]): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.relationalqueryableextensions.fromsqlraw?view=efcore-10.0#microsoft-entityframeworkcore-relationalqueryableextensions-fromsqlraw-1%28microsoft-entityframeworkcore-dbset%28%28-0%29%29-system-string-system-object%28%29%29
+    look_for: "Parameter values supplied as additional arguments are converted to a DbParameter; never pass a concatenated or interpolated string with non-validated user input into this method."
+    checked: 2026-12-05
+  - kind: proof
+    title: "RelationalQueryableExtensions.FromSql(DbSet, FormattableString): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.relationalqueryableextensions.fromsql?view=efcore-10.0#microsoft-entityframeworkcore-relationalqueryableextensions-fromsql-1%28microsoft-entityframeworkcore-dbset%28%28-0%29%29-system-formattablestring%29
+    look_for: "Any interpolated parameter values you supply will automatically be converted to a DbParameter."
+    checked: 2026-12-05
+  - kind: proof
+    title: "SQL Queries (EF Core): Dynamic SQL and parameters"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/sql-queries#dynamic-sql-and-parameters
+    look_for: "Interpolating a column name into FromSql doesn't work, since databases don't allow parameterizing column names or any other part of the schema."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after fixing what PostgreSQL receives for query 4: answer a holds, b-d refuted, all three sources confirmed. Nits: paraphrased look_for, one long line." }
+
+status: verified

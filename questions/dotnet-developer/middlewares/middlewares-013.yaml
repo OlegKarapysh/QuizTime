@@ -1,0 +1,88 @@
+id: middlewares-013
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-order-wraps-later
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs in the Production environment and calls
+  `builder.Services.AddProblemDetails()`. Its pipeline is below; the fragment
+  starts after `var app = builder.Build();`. The tenant database is down, so
+  `ResolveTenantAsync` (not shown) throws. A client sends `GET /orders`. What
+  does the request log print?
+
+code:
+  lang: csharp
+  text: |
+    app.UseExceptionHandler();
+
+    app.Use(async (context, next) =>
+    {
+        try
+        {
+            await next(context);
+        }
+        finally
+        {
+            Console.WriteLine($"Request log: {context.Response.StatusCode}");
+        }
+    });
+
+    app.Use(async (context, next) =>
+    {
+        context.Items["Tenant"] = await ResolveTenantAsync(context);
+        await next(context);
+    });
+
+    app.MapGet("/orders", () => "[]");
+
+options:
+  - { id: a, text: "It prints \"Request log: 500\" once" }
+  - { id: b, text: "It prints \"Request log: 200\" once" }
+  - { id: c, text: "It prints no line for this request" }
+  - { id: d, text: "It prints 200, then 500 on a re-run" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A middleware added after the exception handler sits inside it. It sees the
+    exception on its way out before the handler sets 500, so it logs the
+    default 200.
+  details: |
+    Middleware wraps everything added after it. The tenant middleware throws
+    inside the log middleware, which runs inside the exception handler. The
+    exception unwinds outward: the log middleware's `finally` runs first,
+    while `StatusCode` still holds the default 200. Only then does
+    `UseExceptionHandler` catch it and write a 500 ProblemDetails response.
+
+    The tempting "Request log: 500" assumes the handler acts where the
+    exception is thrown. It acts only where it sits in the pipeline, on the
+    way out. With `AddProblemDetails` and no error path, it writes the
+    response itself and doesn't re-run the pipeline. To log the final status,
+    add the log middleware before `UseExceptionHandler`.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
+    look_for: "Order defines invocation on the request with the reverse order for the response; UseExceptionHandler catches exceptions thrown in the following middlewares"
+    checked: 2026-12-05
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "Each delegate can perform operations before and after the next delegate; exception-handling delegates catch exceptions that occur in later stages"
+    checked: 2026-12-05
+  - kind: further
+    title: "Handle errors in ASP.NET Core: Problem details"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-10.0#problem-details
+    look_for: "When AddProblemDetails is called, ExceptionHandlerMiddleware generates a problem details response when a custom handler is not defined"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/middlewares-013/check.cs
+
+status: draft

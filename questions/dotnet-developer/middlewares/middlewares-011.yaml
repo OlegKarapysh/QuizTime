@@ -1,0 +1,85 @@
+id: middlewares-011
+roadmap: dotnet-developer
+node: middlewares
+concept: request-body-read-once
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs on Kestrel in the Production environment
+  and logs every POST body for an audit trail. The fragment starts after
+  `var app = builder.Build();`. A client POSTs `{"sku":"BOOK-1","quantity":2}`
+  to `/orders` with `Content-Type: application/json`. What does the endpoint
+  receive?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        if (HttpMethods.IsPost(context.Request.Method))
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            var body = await reader.ReadToEndAsync();
+            Console.WriteLine($"Audit {context.Request.Path}: {body}");
+        }
+
+        await next(context);
+    });
+
+    app.MapPost("/orders", (CreateOrder order) =>
+        Results.Created($"/orders/{order.Sku}", order));
+
+    record CreateOrder(string Sku, int Quantity);
+
+options:
+  - { id: a, text: "The full order, since Kestrel keeps the body so it can be read again" }
+  - { id: b, text: "Nothing: binding finds no JSON left, and the client gets a 400" }
+  - { id: c, text: "A null order, because the body stream is empty by the time it runs" }
+  - { id: d, text: "Nothing: the reader disposed the body stream, so the client gets a 500" }
+answer: b
+
+explanation:
+  takeaway: >-
+    The request body is a forward-only stream that isn't buffered by default.
+    Middleware that reads it to the end leaves nothing for model binding.
+  details: |
+    The audit middleware reads `Request.Body` to the end. Kestrel doesn't keep
+    a copy, so when the endpoint tries to bind `CreateOrder` from JSON, the
+    stream returns no bytes. The JSON reader finds no tokens, binding fails,
+    and minimal APIs answer 400 without calling the handler.
+
+    The tempting "full order" assumes ASP.NET Core buffers the body for
+    everyone. It doesn't: the docs say the body can only be read once, from
+    beginning to end. Disposing the reader isn't the problem here: without
+    buffering no exception is thrown, and the request still ends in a 400. To
+    keep the body for the endpoint, call `Request.EnableBuffering()` before
+    reading, create the reader with `leaveOpen: true`, and set
+    `Request.Body.Position = 0` afterwards.
+
+sources:
+  - kind: proof
+    title: "Use HttpContext in ASP.NET Core: Enable request body buffering"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/use-http-context?view=aspnetcore-10.0#enable-request-body-buffering
+    look_for: "The request body can only be read once, from beginning to end; middleware that reads it must enable buffering and rewind it so it's available for the endpoint"
+    checked: 2026-12-05
+  - kind: proof
+    title: "Parameter binding in Minimal API applications: Binding failures"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-failures
+    look_for: "Failure to deserialize JSON body: status code 400"
+    checked: 2026-12-05
+  - kind: further
+    title: "Parameter binding in Minimal API applications: Bind the request body as a Stream or PipeReader"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#bind-the-request-body-as-a-stream-or-pipereader
+    look_for: "The request body isn't buffered by default. After the body is read, it's not rewindable."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/middlewares-011/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 pass after the buffering fix gained leaveOpen: true, confirmed by a run that returns 201." }
+
+status: verified

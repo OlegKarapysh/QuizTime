@@ -1,0 +1,94 @@
+id: csharp-003
+roadmap: dotnet-developer
+node: csharp
+concept: readonly-field-defensive-copy
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop cart counts units and order lines with a small mutable struct. What
+  does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var cart = new Cart();
+    cart.Add(3);
+    cart.Add(2);
+    Console.WriteLine(cart);
+
+    struct Counter
+    {
+        public int Value;
+
+        public void Increment(int by) => Value += by;
+    }
+
+    class Cart
+    {
+        private readonly Counter _units;
+        private Counter _lines;
+
+        public void Add(int quantity)
+        {
+            _units.Increment(quantity);
+            _lines.Increment(1);
+        }
+
+        public override string ToString() => $"{_units.Value}/{_lines.Value}";
+    }
+
+options:
+  - { id: a, text: "It prints `5/2`" }
+  - { id: b, text: "It prints `0/2`" }
+  - { id: c, text: "It prints `0/0`" }
+  - { id: d, text: "It does not compile" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Outside a constructor, calling a non-readonly method on a `readonly` field
+    of a mutable struct type compiles, but runs on a hidden copy, so the field
+    doesn't change.
+  details: |
+    Outside a constructor, a `readonly` field is classified as a value, not a
+    variable. `Increment` isn't a `readonly` member and `Counter` isn't a
+    `readonly struct`, so the compiler can't prove the call leaves the field
+    alone. It copies `_units` into a hidden temporary and calls `Increment` on
+    that copy, which is then discarded. `_units.Value` stays `0`.
+
+    `_lines` isn't `readonly`, so it's a variable and `Increment` runs on the
+    field itself: two calls make it `2`. The output is `0/2`.
+
+    The tempting `5/2` assumes `readonly` only stops the field from being
+    reassigned. That's true for classes, but for a struct the field's contents
+    are protected too, silently, through the copy. Writing `_units.Value += 3`
+    directly would be a compile error; a method call isn't, which is why this
+    bug is easy to miss. Dropping `readonly` from the field fixes it.
+
+sources:
+  - kind: proof
+    title: "C# specification §12.6.6.1: Function member invocation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12661-general
+    look_for: "When the instance expression E is a readonly field of a value type that isn't a readonly struct, and M isn't a readonly member, a temporary local variable is created, E's value is copied into it, and M runs on that temporary."
+    checked: 2026-12-05
+  - kind: proof
+    title: "C# specification §12.8.7.1: Member access"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12871-general
+    look_for: "If the field is readonly and the reference occurs outside an instance constructor of the class in which the field is declared, then the result is a value."
+    checked: 2026-12-05
+  - kind: further
+    title: "Structure types: readonly instance members"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/struct#readonly-instance-members
+    look_for: "When a readonly member calls a non-readonly member, the compiler creates a copy of the structure instance and calls the member on the copy, so the original isn't modified."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/csharp-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and spec sources confirmed after round 1 scoped the takeaway to outside a constructor." }
+
+status: verified

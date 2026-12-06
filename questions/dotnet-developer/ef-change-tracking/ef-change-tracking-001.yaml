@@ -1,0 +1,86 @@
+id: ef-change-tracking-001
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: concurrency-token-update-filter
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  Two Shop API requests change order 42 at about the same time. Each request
+  has its own `ShopContext` (EF Core 10, Npgsql 10, PostgreSQL 16 at the
+  default Read Committed isolation) and its own handler. Both call
+  `LoadAsync(42)`. Then request A calls `SetStatusAsync(order, "Shipped")`, and
+  after it completes, request B calls `SetStatusAsync(order, "Cancelled")`.
+  What happens to B's call? (Usings and `ShopContext` are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    class OrderStatusHandler(ShopContext db)
+    {
+        public Task<Order> LoadAsync(int id) =>
+            db.Orders.SingleAsync(o => o.Id == id);
+
+        public async Task SetStatusAsync(Order order, string status)
+        {
+            order.Status = status;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    class Order
+    {
+        public int Id { get; set; }
+        public string Status { get; set; } = "";
+
+        [Timestamp]
+        public uint Version { get; set; }
+    }
+
+options:
+  - { id: a, text: "It completes and the row stays `Shipped`: the UPDATE matched no row, and EF just returns 0." }
+  - { id: b, text: "It throws `DbUpdateConcurrencyException`: the UPDATE also filters on the `xmin` B read." }
+  - { id: c, text: "It completes and the row ends `Cancelled`: B's UPDATE filters on the key, so the last write wins." }
+  - { id: d, text: "It throws `PostgresException` 40001: PostgreSQL reports the conflict as a serialization failure." }
+answer: b
+
+explanation:
+  takeaway: >-
+    A concurrency token's original value goes into the UPDATE's WHERE clause. A
+    stale save matches no row, and EF Core throws DbUpdateConcurrencyException.
+  details: |
+    With Npgsql, a `uint` property marked `[Timestamp]` maps to PostgreSQL's
+    `xmin` system column, which changes whenever the row is updated. EF Core
+    reads it with the order and treats it as a concurrency token.
+
+    A's save runs `UPDATE "Orders" SET "Status" = @p0 WHERE "Id" = @p1 AND
+    xmin = @p2` with the `xmin` it read, matches the row, and changes `xmin`.
+    B's save sends the same statement with the `xmin` B read, which no longer
+    exists, so it affects 0 rows. EF Core expected 1 and throws
+    `DbUpdateConcurrencyException`. The row stays `Shipped`; B must reload,
+    merge or report the conflict.
+
+    The tempting "returns 0" is how `ExecuteUpdate` behaves. `SaveChanges`
+    checks the affected-row count for every tracked change and throws on a
+    mismatch. There's no serialization failure either: under Read Committed
+    the UPDATE simply finds no matching row.
+
+sources:
+  - kind: proof
+    title: "Npgsql EF Core provider: Concurrency Tokens, the PostgreSQL xmin system column"
+    url: https://www.npgsql.org/efcore/modeling/concurrency.html#the-postgresql-xmin-system-column
+    look_for: "You can map a uint property to the PostgreSQL xmin system column using the standard EF Core mechanisms ([Timestamp] or IsRowVersion())."
+    checked: 2026-12-05
+  - kind: proof
+    title: "Handling Concurrency Conflicts: Optimistic concurrency"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/concurrency#optimistic-concurrency
+    look_for: "EF Core adds a condition on the concurrency token to the UPDATE's WHERE clause; if a concurrent update occurred, the UPDATE matches no rows, reports zero affected, and SaveChanges throws DbUpdateConcurrencyException."
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-001/check.cs
+
+status: draft
