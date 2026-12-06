@@ -44,8 +44,8 @@ answer: b
 
 explanation:
   takeaway: >-
-    An async lambda passed where an `Action<T>` is expected becomes `async
-    void`. Nothing waits for it, and an exception it throws later crashes the
+    An async lambda passed as an `Action<T>` becomes `async void`: nothing
+    waits for it, and in ASP.NET Core an exception it throws crashes the
     process.
   details: |
     `List<T>.ForEach` takes an `Action<T>`, so the compiler turns the async
@@ -55,15 +55,25 @@ explanation:
     all three syncs are still pending.
 
     When customer 2's sync throws, there's no task to store the exception in.
-    An `async void` method raises it on the `SynchronizationContext` it
-    started on; ASP.NET Core has none, so it's thrown on a thread-pool thread,
-    where nothing catches it, and the runtime terminates the process. The
+    An `async void` method reports it to the current `SynchronizationContext`.
+    ASP.NET Core has none, so the runtime throws it on a thread-pool thread,
+    where nothing catches it, and the process terminates. The
     tempting "goes unobserved" is how a faulted `Task` that nobody awaits
     behaves. Use `await Task.WhenAll(ids.Select(SyncCustomerAsync))` or a
     `foreach` with `await` instead.
 
 sources:
   - kind: proof
+    title: "C# specification: Anonymous function conversions"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/conversions#1071-general
+    look_for: "If F's body is an expression and D has a void return type, F converts to D when the body is valid as a statement expression; this holds for async lambdas too."
+    checked: 2026-12-06
+  - kind: proof
+    title: "C# specification: Evaluation of a void-returning async function"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes#15154-evaluation-of-a-void-returning-async-function
+    look_for: "With no task to return, a void-returning async function reports completion and exceptions to the current thread's synchronization context, which decides how to propagate them."
+    checked: 2026-12-06
+  - kind: further
     title: "Async/Await - Best Practices in Asynchronous Programming (MSDN Magazine): Avoid Async Void"
     url: https://learn.microsoft.com/en-us/archive/msdn-magazine/2013/march/async-await-best-practices-in-asynchronous-programming#avoid-async-void
     look_for: "Passing an async lambda to a method taking an Action parameter makes the lambda return void, with all the problems of async void; its exceptions are raised directly on the SynchronizationContext."
@@ -83,9 +93,16 @@ sources:
     url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.foreach?view=net-10.0
     look_for: "ForEach takes an Action<T> delegate and calls it on each element of the list."
     checked: 2026-12-05
+  - kind: further
+    title: "dotnet/runtime release/10.0: AsyncVoidMethodBuilder.SetException"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/AsyncVoidMethodBuilder.cs#L111-L143
+    look_for: "With a captured SynchronizationContext the exception is posted to it; otherwise it's queued to be thrown on the ThreadPool, which the comment says results in a crash."
+    checked: 2026-12-06
 
 verification:
   method: run
   check: checks/async-await-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and all sources confirmed after round 1 scoped the takeaway and added spec proofs for the conversion and void-async exception flow." }
 
-status: draft
+status: verified
