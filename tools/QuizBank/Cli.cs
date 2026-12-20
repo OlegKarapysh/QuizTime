@@ -48,6 +48,12 @@ public static class Cli
         if (args is not [("validate" or "run-checks" or "check-links" or "solver-input") and var command, .. var rest])
             return UsageError(stderr, args is [] ? null : $"Unknown command '{args[0]}'.");
 
+        if (rest.Any(arg => arg is "-h" or "--help"))
+        {
+            await stdout.WriteLineAsync(Usage);
+            return 0;
+        }
+
         var (options, error) = Parse(command, rest);
         if (options is null) return UsageError(stderr, error);
 

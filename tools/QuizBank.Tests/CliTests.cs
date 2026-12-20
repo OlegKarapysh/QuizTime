@@ -16,6 +16,15 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task Validate_passes_on_the_calibration_repo()
+    {
+        var (exitCode, stdout, _) = await RunAsync("validate", "--root", Path.Combine(RealRepo.Root, "calibration"));
+
+        Assert.Equal(0, exitCode);
+        Assert.StartsWith("validate: OK", stdout);
+    }
+
+    [Fact]
     public async Task Validate_fails_with_located_errors()
     {
         using var repo = new TestRepo();
@@ -180,6 +189,24 @@ public sealed class CliTests
     }
 
     // Usage
+
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("--help")]
+    [InlineData("help")]
+    [InlineData("validate", "--help")]
+    [InlineData("validate", "--root", "/ignored", "--help")]
+    [InlineData("run-checks", "-h")]
+    [InlineData("check-links", "--help")]
+    [InlineData("solver-input", "--help")]
+    public async Task Help_prints_usage_and_exits_with_0(params string[] args)
+    {
+        var (exitCode, stdout, stderr) = await RunAsync(args);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Usage: quizbank", stdout);
+        Assert.Equal("", stderr);
+    }
 
     [Theory]
     [InlineData]
