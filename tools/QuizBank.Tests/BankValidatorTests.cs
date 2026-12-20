@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Json.Schema;
 using QuizBank.Validation;
 
 namespace QuizBank.Tests;
@@ -312,6 +314,45 @@ public sealed class BankValidatorTests : IDisposable
 
         AssertError(TestRepo.QuestionPath, "blind_solve:",
             "The blind-solve pick (b) differs from the answer (a), so agreed must be false.");
+    }
+
+    [Theory]
+    [InlineData("[a, a]", "/verification/blind_solve/picked: Found duplicates at the following index pairs: [\"(0,1)\"]")]
+    [InlineData("[]", "/verification/blind_solve/picked: Value should have at least 1 items")]
+    [InlineData("123", "/verification/blind_solve/picked: Value is \"integer\" but should be \"array, string\"")]
+    [InlineData("z", "/verification/blind_solve/picked: Value does not match the pattern \"^[a-f]$\"")]
+    public void Blind_solve_pick_must_be_an_option_id_or_non_empty_unique_list(string picked, string expectedMessage)
+    {
+        _repo.Replace(TestRepo.QuestionPath, "  check: checks/csharp-001/check.cs", $$"""
+              check: checks/csharp-001/check.cs
+              blind_solve: { model: other-model, picked: {{picked}}, agreed: false, date: 2026-10-29 }
+            """.TrimEnd());
+
+        AssertError(TestRepo.QuestionPath, "blind_solve:", expectedMessage);
+    }
+
+    [Fact]
+    public void Distinct_multi_choice_blind_solve_picks_are_allowed()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "type: single-choice", "type: multi-choice");
+        _repo.Replace(TestRepo.QuestionPath, "answer: a", "answer: [a, b]");
+        _repo.Replace(TestRepo.QuestionPath, "  check: checks/csharp-001/check.cs", """
+              check: checks/csharp-001/check.cs
+              blind_solve: { model: other-model, picked: [b, a], agreed: true, date: 2026-10-29 }
+            """.TrimEnd());
+
+        Assert.Empty(_repo.Validate().Errors);
+    }
+
+    [Theory]
+    [InlineData("""{"oneOf":[{"type":"string"},{"type":"boolean"}]}""", "123")]
+    [InlineData("""{"not":{"const":"bad"}}""", "\"bad\"")]
+    public void Invalid_oneOf_and_not_schemas_never_return_empty_errors(string schemaJson, string instanceJson)
+    {
+        var schema = JsonSchema.FromText(schemaJson);
+        var instance = JsonNode.Parse(instanceJson)!;
+
+        Assert.NotEmpty(BankSchemas.Evaluate(schema, instance));
     }
 
     [Fact]

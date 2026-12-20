@@ -70,8 +70,19 @@ public sealed partial class BankSchemas
         if (results.IsValid) return [];
 
         IEnumerable<EvaluationResults> nodes = [results, .. results.Details ?? []];
-        return nodes
-            .Where(node => node.Errors is { Count: > 0 } && !IsInsideBranch(node))
+        var errors = CollectErrors(nodes.Where(node => node.Errors is { Count: > 0 } && !IsInsideBranch(node)));
+        if (errors.Count > 0) return errors;
+
+        // IncludeApplicatorErrors = false suppresses parent messages for oneOf, anyOf and not.
+        // Never report an invalid document as valid if filtering removed every diagnostic.
+        var branchErrors = CollectErrors(nodes.Where(node => node.Errors is { Count: > 0 }));
+        return branchErrors.Count > 0
+            ? branchErrors
+            : [new SchemaError(results.InstanceLocation.ToString(), "schema", "Value does not match the schema.")];
+    }
+
+    private static List<SchemaError> CollectErrors(IEnumerable<EvaluationResults> nodes) =>
+        nodes
             .SelectMany(node => node.Errors!.Select(error =>
             {
                 var pointer = node.InstanceLocation.ToString();
@@ -80,7 +91,6 @@ public sealed partial class BankSchemas
             }))
             .Distinct()
             .ToList();
-    }
 
     private static bool IsInsideBranch(EvaluationResults node)
     {
