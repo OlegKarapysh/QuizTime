@@ -27,6 +27,15 @@ public sealed class ProcessRunnerTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Took {watch.Elapsed}.");
     }
 
+    [Fact]
+    public async Task Missing_program_throws_environment_exception()
+    {
+        var error = await Assert.ThrowsAsync<EnvironmentException>(() =>
+            ProcessRunner.RunAsync("quizbank-no-such-program-xyz", [], ".", TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("Could not start 'quizbank-no-such-program-xyz':", error.Message);
+    }
+
     private static Task<ProcessResult> RunAsync(string script, TimeSpan timeout) =>
         ProcessRunner.RunAsync("sh", ["-c", script], ".", timeout, TestContext.Current.CancellationToken);
 }

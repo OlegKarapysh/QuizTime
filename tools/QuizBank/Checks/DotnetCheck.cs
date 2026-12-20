@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using QuizBank.Validation;
 
@@ -23,7 +24,8 @@ public static partial class DotnetCheck
 
     public static CheckResult Interpret(CheckJob job, ProcessResult result)
     {
-        if (result.TimedOut) return CheckResult.Fail(job, Error(job, $"Timed out after {Timeout.TotalMinutes:0} minutes."));
+        if (result.TimedOut)
+            return CheckResult.Fail(job, Error(job, string.Create(CultureInfo.InvariantCulture, $"Timed out after {Timeout.TotalMinutes:0} minutes.")));
 
         if (result.ExitCode == 0)
         {
@@ -49,9 +51,13 @@ public static partial class DotnetCheck
         if (!match.Success) return null;
 
         var message = $"error {match.Groups["code"].Value}: {match.Groups["message"].Value}";
-        var inCheck = match.Groups["path"].Value.Replace('\\', '/').EndsWith("/" + job.Path, StringComparison.Ordinal);
+        var path = match.Groups["path"].Value.Replace('\\', '/');
+        var inCheck = path.Equals(job.Path, StringComparison.Ordinal) || path.EndsWith("/" + job.Path, StringComparison.Ordinal);
         return inCheck && match.Groups["line"].Success
-            ? new Diagnostic(job.Path, int.Parse(match.Groups["line"].Value), int.Parse(match.Groups["column"].Value), message)
+            ? new Diagnostic(job.Path,
+                int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture),
+                int.Parse(match.Groups["column"].Value, CultureInfo.InvariantCulture),
+                message)
             : Error(job, message);
     }
 

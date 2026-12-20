@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 
 namespace QuizBank.Checks;
@@ -64,6 +65,7 @@ public sealed class PostgresServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _create.Dispose();
         await _admin.DisposeAsync();
         if (_containerId is not null) await RemoveContainerAsync(_containerId);
     }
@@ -97,7 +99,7 @@ public sealed class PostgresServer : IAsyncDisposable
         try
         {
             // Prints the published address, such as 127.0.0.1:55012.
-            var port = (await Docker(cancellationToken, "port", containerId, "5432/tcp")).Stdout.Trim().Split('\n')[0].Split(':')[^1];
+            var port = (await Docker(cancellationToken, "port", containerId, "5432/tcp")).Stdout.Trim().Split('\n')[0].Trim().Split(':')[^1];
             var connectionString = $"Host=127.0.0.1;Port={port};Username=postgres;Password={password};Database=postgres";
             return await ConnectAsync(connectionString, containerId, cancellationToken);
         }
@@ -132,7 +134,7 @@ public sealed class PostgresServer : IAsyncDisposable
                 try
                 {
                     await using var command = admin.CreateCommand("SHOW server_version_num");
-                    var version = int.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!);
+                    var version = int.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!, CultureInfo.InvariantCulture);
                     if (version / 10000 != 16)
                         throw new EnvironmentException(
                             $"Checks target PostgreSQL 16, but the server runs {version / 10000}. Point {ConnectionVariable} at " +

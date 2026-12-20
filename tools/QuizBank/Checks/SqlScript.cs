@@ -40,7 +40,7 @@ public sealed record SqlScript(IReadOnlyList<SqlStatement> Statements, IReadOnly
         {
             if (!lines[i].StartsWith("--", StringComparison.Ordinal))
                 throw new SqlScriptException("Every line of the expected block must start with '--'.", new SourcePosition(i + 1, 1));
-            var content = lines[i][2..];
+            var content = lines[i].TrimEnd('\r')[2..];
             expected.Add(new ExpectedLine(content.StartsWith(' ') ? content[1..] : content, i + 1));
         }
 
