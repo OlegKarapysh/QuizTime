@@ -318,6 +318,7 @@ public sealed class BankValidatorTests : IDisposable
 
     [Theory]
     [InlineData("[a, a]", "/verification/blind_solve/picked: Found duplicates at the following index pairs: [\"(0,1)\"]")]
+    [InlineData("[a, z]", "/verification/blind_solve/picked/1: Value does not match the pattern \"^[a-f]$\"")]
     [InlineData("[]", "/verification/blind_solve/picked: Value should have at least 1 items")]
     [InlineData("123", "/verification/blind_solve/picked: Value is \"integer\" but should be \"array, string\"")]
     [InlineData("z", "/verification/blind_solve/picked: Value does not match the pattern \"^[a-f]$\"")]
@@ -344,15 +345,60 @@ public sealed class BankValidatorTests : IDisposable
         Assert.Empty(_repo.Validate().Errors);
     }
 
+    [Fact]
+    public void Nested_not_failure_reports_its_pointer_without_leaking_unmatched_if_errors()
+    {
+        var schema = JsonSchema.FromText("""
+            {
+              "allOf": [
+                { "if": { "properties": { "a": { "const": 1 } } }, "then": {} },
+                { "properties": { "b": { "not": { "const": "bad" } } } }
+              ]
+            }
+            """);
+
+        var error = Assert.Single(BankSchemas.Evaluate(schema, JsonNode.Parse("""{"a":2,"b":"bad"}""")!));
+
+        Assert.Equal(new SchemaError("/b", "not", "The subschema passed evaluation but was expected to fail"), error);
+    }
+
     [Theory]
-    [InlineData("""{"oneOf":[{"type":"string"},{"type":"boolean"}]}""", "123")]
-    [InlineData("""{"not":{"const":"bad"}}""", "\"bad\"")]
-    public void Invalid_oneOf_and_not_schemas_never_return_empty_errors(string schemaJson, string instanceJson)
+    [InlineData("""{"properties":{"b":{"oneOf":[{"type":"string"},{"type":"boolean"}]}}}""", """{"b":123}""", "oneOf",
+        "Expected 1 matching subschema but found 0")]
+    [InlineData("""{"properties":{"b":{"oneOf":[{"type":"integer"},{"minimum":0}]}}}""", """{"b":5}""", "oneOf",
+        "Expected 1 matching subschema but found 2")]
+    [InlineData("""{"properties":{"b":{"anyOf":[{"type":"string"},{"type":"boolean"}]}}}""", """{"b":123}""", "anyOf",
+        "Value does not match any of the specified schemas")]
+    public void Nested_oneOf_and_anyOf_failures_report_their_pointer_and_keyword(
+        string schemaJson, string instanceJson, string keyword, string expectedMessage)
     {
         var schema = JsonSchema.FromText(schemaJson);
-        var instance = JsonNode.Parse(instanceJson)!;
 
-        Assert.NotEmpty(BankSchemas.Evaluate(schema, instance));
+        var error = Assert.Single(BankSchemas.Evaluate(schema, JsonNode.Parse(instanceJson)!));
+
+        Assert.Equal(new SchemaError("/b", keyword, expectedMessage), error);
+    }
+
+    [Fact]
+    public void Branch_keyword_errors_are_reported_alongside_regular_errors()
+    {
+        var schema = JsonSchema.FromText("""
+            {
+              "properties": {
+                "a": { "type": "integer" },
+                "b": { "not": { "const": "bad" } }
+              }
+            }
+            """);
+
+        var errors = BankSchemas.Evaluate(schema, JsonNode.Parse("""{"a":"nope","b":"bad"}""")!);
+
+        Assert.Equal(
+            [
+                new SchemaError("/a", "type", "Value is \"string\" but should be \"integer\""),
+                new SchemaError("/b", "not", "The subschema passed evaluation but was expected to fail"),
+            ],
+            errors);
     }
 
     [Fact]

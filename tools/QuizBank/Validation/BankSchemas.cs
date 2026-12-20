@@ -20,9 +20,18 @@ public sealed partial class BankSchemas
         IncludeApplicatorErrors = false,
     };
 
+    private static readonly EvaluationOptions BranchErrorOptions = new()
+    {
+        OutputFormat = OutputFormat.List,
+        RequireFormatValidation = true,
+        IncludeApplicatorErrors = true,
+    };
+
     // Failing subschemas under these keywords are how the keywords decide, not errors in the document.
-    // When the keyword itself fails, it reports on the parent node.
+    // contains reports on its parent node directly; anyOf, oneOf and not report on their parent node
+    // only with IncludeApplicatorErrors = true, so we collect those in a second pass when invalid.
     private static readonly HashSet<string> BranchKeywords = ["if", "contains", "anyOf", "oneOf", "not"];
+    private static readonly HashSet<string> ApplicatorBranchKeywords = ["anyOf", "oneOf", "not"];
 
     // Rules whose generic message does not say what to fix.
     private static readonly Dictionary<(string Pointer, string Keyword), string> Explained = new()
@@ -66,29 +75,35 @@ public sealed partial class BankSchemas
     /// <summary>Schema errors in the order the evaluator reports them.</summary>
     public static IReadOnlyList<SchemaError> Evaluate(JsonSchema schema, JsonNode instance)
     {
-        var results = schema.Evaluate(JsonSerializer.SerializeToElement(instance), EvaluationOptions);
+        var element = JsonSerializer.SerializeToElement(instance);
+        var results = schema.Evaluate(element, EvaluationOptions);
         if (results.IsValid) return [];
 
         IEnumerable<EvaluationResults> nodes = [results, .. results.Details ?? []];
         var errors = CollectErrors(nodes.Where(node => node.Errors is { Count: > 0 } && !IsInsideBranch(node)));
-        if (errors.Count > 0) return errors;
 
-        // IncludeApplicatorErrors = false suppresses parent messages for oneOf, anyOf and not.
-        // Never report an invalid document as valid if filtering removed every diagnostic.
-        var branchErrors = CollectErrors(nodes.Where(node => node.Errors is { Count: > 0 }));
-        return branchErrors.Count > 0
-            ? branchErrors
+        var withApplicators = schema.Evaluate(element, BranchErrorOptions);
+        IEnumerable<EvaluationResults> applicatorNodes = [withApplicators, .. withApplicators.Details ?? []];
+        errors.AddRange(CollectErrors(
+            applicatorNodes.Where(node => node.Errors is { Count: > 0 } && !IsInsideBranch(node)),
+            ApplicatorBranchKeywords));
+
+        var distinct = errors.Distinct().ToList();
+        return distinct.Count > 0
+            ? distinct
             : [new SchemaError(results.InstanceLocation.ToString(), "schema", "Value does not match the schema.")];
     }
 
-    private static List<SchemaError> CollectErrors(IEnumerable<EvaluationResults> nodes) =>
+    private static List<SchemaError> CollectErrors(IEnumerable<EvaluationResults> nodes, HashSet<string>? keywords = null) =>
         nodes
-            .SelectMany(node => node.Errors!.Select(error =>
-            {
-                var pointer = node.InstanceLocation.ToString();
-                var message = Explained.GetValueOrDefault((pointer, error.Key)) ?? Unescape(error.Value);
-                return new SchemaError(pointer, error.Key, message);
-            }))
+            .SelectMany(node => node.Errors!
+                .Where(error => keywords is null || keywords.Contains(error.Key))
+                .Select(error =>
+                {
+                    var pointer = node.InstanceLocation.ToString();
+                    var message = Explained.GetValueOrDefault((pointer, error.Key)) ?? Unescape(error.Value);
+                    return new SchemaError(pointer, error.Key, message);
+                }))
             .Distinct()
             .ToList();
 
