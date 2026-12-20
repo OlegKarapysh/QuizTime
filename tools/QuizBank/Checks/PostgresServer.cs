@@ -117,7 +117,8 @@ public sealed class PostgresServer : IAsyncDisposable
 
         var reason = result.TimedOut
             ? "it timed out"
-            : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? $"exit code {result.ExitCode}";
+            : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault()
+              ?? string.Create(CultureInfo.InvariantCulture, $"exit code {result.ExitCode}");
         throw new EnvironmentException(
             $"'docker {arguments[0]}' failed: {reason}. Start Docker, or set {ConnectionVariable} to a PostgreSQL 16 server.");
     }
@@ -136,9 +137,9 @@ public sealed class PostgresServer : IAsyncDisposable
                     await using var command = admin.CreateCommand("SHOW server_version_num");
                     var version = int.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!, CultureInfo.InvariantCulture);
                     if (version / 10000 != 16)
-                        throw new EnvironmentException(
+                        throw new EnvironmentException(string.Create(CultureInfo.InvariantCulture,
                             $"Checks target PostgreSQL 16, but the server runs {version / 10000}. Point {ConnectionVariable} at " +
-                            $"PostgreSQL 16, or unset it to use {Image} in Docker.");
+                            $"PostgreSQL 16, or unset it to use {Image} in Docker."));
                     return new PostgresServer(connectionString, admin, containerId);
                 }
                 catch (Exception e) when (e is NpgsqlException or IOException && containerId is not null && DateTime.UtcNow < deadline)

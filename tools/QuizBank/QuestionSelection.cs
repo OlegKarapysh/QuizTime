@@ -1,3 +1,4 @@
+using System.Globalization;
 using QuizBank.Model;
 using QuizBank.Validation;
 
@@ -62,7 +63,10 @@ public static class QuestionSelection
         var result = await ProcessRunner.RunAsync("git", arguments, root, GitTimeout, cancellationToken);
         if (result.ExitCode != 0 || result.TimedOut)
         {
-            var reason = result.TimedOut ? "it timed out" : result.Stderr.Trim().Split('\n')[0];
+            var reason = result.TimedOut
+                ? "it timed out"
+                : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+                  ?? string.Create(CultureInfo.InvariantCulture, $"exit code {result.ExitCode}");
             throw new EnvironmentException($"'git {arguments[0]}' failed: {reason}");
         }
 

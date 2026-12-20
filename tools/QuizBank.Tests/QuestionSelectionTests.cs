@@ -80,6 +80,7 @@ public sealed class QuestionSelectionTests : IDisposable
             QuestionSelection.ChangedFilesAsync(_repo.Root, "no-such-ref", TestContext.Current.CancellationToken));
 
         Assert.StartsWith("'git diff' failed: ", error.Message);
+        Assert.DoesNotContain('\r', error.Message);
     }
 
     // The user's global config may sign commits or lack an identity; tests must not depend on it.

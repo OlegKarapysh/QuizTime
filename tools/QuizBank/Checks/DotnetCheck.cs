@@ -18,7 +18,7 @@ public static partial class DotnetCheck
         var environment = new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "1", ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1" };
         if (connectionString is not null) environment[PostgresServer.ConnectionVariable] = connectionString;
 
-        var result = await ProcessRunner.RunAsync("dotnet", ["run", job.Path], root, Timeout, cancellationToken, environment);
+        var result = await ProcessRunner.RunAsync("dotnet", ["run", RepoRoot.ResolvePath(root, job.Path)], root, Timeout, cancellationToken, environment);
         return Interpret(job, result);
     }
 
@@ -42,7 +42,8 @@ public static partial class DotnetCheck
             return CheckResult.Fail(job, Error(job, fail));
 
         var reason = Lines(result.Stderr).FirstOrDefault() is { } first ? $": {first}" : ".";
-        return CheckResult.Fail(job, Error(job, $"Exited with code {result.ExitCode} and printed no FAIL line{reason}"));
+        return CheckResult.Fail(job, Error(job,
+            string.Create(CultureInfo.InvariantCulture, $"Exited with code {result.ExitCode} and printed no FAIL line{reason}")));
     }
 
     private static Diagnostic? BuildError(CheckJob job, string line)

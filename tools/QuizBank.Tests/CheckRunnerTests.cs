@@ -1,4 +1,6 @@
+using System.Globalization;
 using QuizBank.Checks;
+using QuizBank.Validation;
 
 namespace QuizBank.Tests;
 
@@ -122,6 +124,48 @@ public sealed class CheckRunnerTests : IDisposable
         var result = DotnetCheck.Interpret(job, new ProcessResult(-1, "", "", TimedOut: true));
 
         Assert.Equal($"{TestRepo.CheckPath}: Timed out after 5 minutes.", Assert.Single(result.Errors).ToString());
+    }
+
+    [Fact]
+    public void Negative_exit_code_uses_invariant_minus_sign()
+    {
+        var job = new CheckJob("csharp-001", CheckKind.Run, TestRepo.CheckPath, NeedsDatabase: false);
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            // Swedish formats negative integers with Unicode minus (U+2212) unless invariant culture is used.
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+            var result = DotnetCheck.Interpret(job, new ProcessResult(-532462766, "", "", TimedOut: false));
+
+            Assert.Equal($"{TestRepo.CheckPath}: Exited with code -532462766 and printed no FAIL line.", Assert.Single(result.Errors).ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
+    public async Task Checks_run_when_checks_folder_is_a_symlink_pointer()
+    {
+        _repo.Write(TestRepo.CheckPath, """
+            Console.WriteLine("PASS csharp-001: printed True");
+            return 0;
+            """);
+        var mirror = Path.Combine(_repo.Root, "mirror");
+        Directory.CreateDirectory(mirror);
+        File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
+        File.WriteAllText(Path.Combine(mirror, "roadmaps"), "../roadmaps");
+        File.WriteAllText(Path.Combine(mirror, "concepts"), "../concepts");
+        File.WriteAllText(Path.Combine(mirror, "checks"), "../checks");
+        _repo.Write("mirror/" + TestRepo.QuestionPath, File.ReadAllText(Path.Combine(_repo.Root, TestRepo.QuestionPath)));
+
+        var report = BankValidator.Validate(mirror);
+        Assert.Empty(report.Errors);
+        var jobs = CheckRunner.Jobs(mirror, report.QuestionFiles);
+        var result = Assert.Single(await CheckRunner.RunAsync(mirror, jobs, server: null, TestContext.Current.CancellationToken));
+
+        Assert.Equal("PASS csharp-001: printed True", result.PassLine);
     }
 
     // Choosing the checks
