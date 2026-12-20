@@ -50,7 +50,7 @@ public sealed partial class BankValidator
 
     private ValidationReport Run()
     {
-        var schemas = BankSchemas.Load(Path.Combine(_root, "schema"));
+        var schemas = BankSchemas.Load(RepoRoot.ResolveDirectory(_root, "schema"));
         var roadmaps = LoadAll<Roadmap>("roadmaps", schemas.Roadmap, SearchOption.TopDirectoryOnly, out _roadmapsComplete);
         var conceptFiles = LoadAll<List<Concept>>("concepts", schemas.Concepts, SearchOption.TopDirectoryOnly, out _conceptsComplete);
         var questions = LoadAll<Question>("questions", schemas.Question, SearchOption.AllDirectories, out _);
@@ -58,7 +58,8 @@ public sealed partial class BankValidator
         var nodesByRoadmap = CheckRoadmaps(roadmaps);
         var concepts = CheckConcepts(conceptFiles, nodesByRoadmap);
         CheckQuestions(questions, nodesByRoadmap, concepts);
-        CheckForOrphanChecks();
+        var questionFiles = QuestionFiles();
+        CheckForOrphanChecks(questionFiles);
         CheckLongestCorrectShare(questions);
         if (_denylist is not null) CheckDenylist(_denylist);
 
@@ -70,7 +71,7 @@ public sealed partial class BankValidator
             .ThenBy(e => e.Column ?? 0)
             .ToList();
         return new ValidationReport(errors, roadmaps.Count, nodesByRoadmap.Values.Sum(n => n.Count), concepts.Count,
-            QuestionFiles().Count(), questions, _denylist is not null);
+            questionFiles.Count, questions, _denylist is not null);
     }
 
     private sealed record ConceptEntry(Concept Concept, string File);
@@ -82,12 +83,12 @@ public sealed partial class BankValidator
         var loaded = new List<BankFile<T>>();
         complete = true;
 
-        var directory = Path.Combine(_root, folder);
+        var directory = RepoRoot.ResolveDirectory(_root, folder);
         if (!Directory.Exists(directory)) return loaded;
 
         foreach (var file in Directory.EnumerateFiles(directory, "*.y*ml", search).Order(StringComparer.Ordinal))
         {
-            var path = Relative(file);
+            var path = Relative(folder, directory, file);
             if (file.EndsWith(".yml", StringComparison.Ordinal))
             {
                 Error(path, "Use the .yaml extension.");
@@ -306,12 +307,12 @@ public sealed partial class BankValidator
     }
 
     /// <summary>Every checks/&lt;id&gt;/ folder must belong to a question file.</summary>
-    private void CheckForOrphanChecks()
+    private void CheckForOrphanChecks(IReadOnlyList<string> questionFiles)
     {
-        var checks = Path.Combine(_root, "checks");
+        var checks = RepoRoot.ResolveDirectory(_root, "checks");
         if (!Directory.Exists(checks)) return;
 
-        var questionIds = QuestionFiles().Select(Path.GetFileNameWithoutExtension).ToHashSet();
+        var questionIds = questionFiles.Select(Path.GetFileNameWithoutExtension).ToHashSet();
         foreach (var directory in Directory.EnumerateDirectories(checks).Order(StringComparer.Ordinal))
         {
             var id = Path.GetFileName(directory);
@@ -320,15 +321,16 @@ public sealed partial class BankValidator
         }
     }
 
-    private IEnumerable<string> QuestionFiles()
+    private List<string> QuestionFiles()
     {
-        var directory = Path.Combine(_root, "questions");
+        var directory = RepoRoot.ResolveDirectory(_root, "questions");
         return Directory.Exists(directory)
-            ? Directory.EnumerateFiles(directory, "*.yaml", SearchOption.AllDirectories)
+            ? Directory.EnumerateFiles(directory, "*.yaml", SearchOption.AllDirectories).ToList()
             : [];
     }
 
-    private string Relative(string path) => Path.GetRelativePath(_root, path).Replace('\\', '/');
+    private static string Relative(string folder, string directory, string path) =>
+        $"{folder}/{Path.GetRelativePath(directory, path).Replace('\\', '/')}";
 
     private void Error(string file, string message) => _errors.Add(new Diagnostic(file, null, null, message));
 

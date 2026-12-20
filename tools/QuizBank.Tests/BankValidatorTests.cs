@@ -18,6 +18,37 @@ public sealed class BankValidatorTests : IDisposable
     }
 
     [Fact]
+    public void Calibration_repo_is_valid()
+    {
+        var report = BankValidator.Validate(Path.Combine(RealRepo.Root, "calibration"));
+
+        Assert.Empty(report.Errors);
+        Assert.True(report.Questions > 0);
+    }
+
+    [Fact]
+    public void Symlink_pointer_directories_are_followed()
+    {
+        var mirror = Path.Combine(_repo.Root, "mirror");
+        Directory.CreateDirectory(mirror);
+        File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
+        File.WriteAllText(Path.Combine(mirror, "roadmaps"), "../roadmaps");
+        File.WriteAllText(Path.Combine(mirror, "concepts"), "../concepts");
+        _repo.Write("mirror/" + TestRepo.QuestionPath, File.ReadAllText(Path.Combine(_repo.Root, TestRepo.QuestionPath)));
+        _repo.Write("mirror/" + TestRepo.CheckPath, "return 0;\n");
+
+        Assert.True(RepoRoot.IsRoot(mirror));
+        var report = BankValidator.Validate(mirror);
+
+        Assert.Empty(report.Errors);
+        Assert.Equal((1, 3, 1, 1), (report.Roadmaps, report.Nodes, report.Concepts, report.Questions));
+
+        _repo.Write("mirror/private/denylist.txt", "Sample\n");
+        var denylistReport = BankValidator.Validate(mirror);
+        Assert.Contains(denylistReport.Errors, e => e.File == TestRepo.RoadmapPath);
+    }
+
+    [Fact]
     public void Sample_repo_is_valid()
     {
         var report = _repo.Validate();
