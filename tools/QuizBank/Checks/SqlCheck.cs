@@ -19,7 +19,7 @@ public static class SqlCheck
         SqlScript script;
         try
         {
-            script = SqlScript.Parse(await File.ReadAllTextAsync(Path.Combine(root, job.Path), cancellationToken));
+            script = SqlScript.Parse(await File.ReadAllTextAsync(RepoRoot.ResolvePath(root, job.Path), cancellationToken));
         }
         catch (SqlScriptException e)
         {

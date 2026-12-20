@@ -94,7 +94,7 @@ public sealed partial class BankValidator
             ("sql", ".sql") => SqlSnippet,
             _ => null,
         };
-        var path = Path.Combine(_root, check);
+        var path = RepoRoot.ResolvePath(_root, check);
         if (markers is null || !File.Exists(path)) return;
 
         var lines = File.ReadAllLines(path);

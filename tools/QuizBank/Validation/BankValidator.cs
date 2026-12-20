@@ -285,7 +285,7 @@ public sealed partial class BankValidator
             var expected = $"checks/{question.Id}/check.{extension}";
             if (verification.Check != expected)
                 Error(item, "/verification/check", $"The check for method '{verification.Method.ToString().ToLowerInvariant()}' must be at {expected}.");
-            else if (!File.Exists(Path.Combine(_root, expected)))
+            else if (!File.Exists(RepoRoot.ResolvePath(_root, expected)))
                 Error(item, "/verification/check", $"{expected} does not exist.");
         }
 

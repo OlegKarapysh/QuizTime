@@ -29,13 +29,16 @@ public sealed class BankValidatorTests : IDisposable
     [Fact]
     public void Symlink_pointer_directories_are_followed()
     {
+        _repo.Replace(TestRepo.QuestionPath, "options:", CSharpCode);
+        _repo.Write(TestRepo.CheckPath, CSharpCheck);
+
         var mirror = Path.Combine(_repo.Root, "mirror");
         Directory.CreateDirectory(mirror);
         File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
         File.WriteAllText(Path.Combine(mirror, "roadmaps"), "../roadmaps");
         File.WriteAllText(Path.Combine(mirror, "concepts"), "../concepts");
+        File.WriteAllText(Path.Combine(mirror, "checks"), "../checks");
         _repo.Write("mirror/" + TestRepo.QuestionPath, File.ReadAllText(Path.Combine(_repo.Root, TestRepo.QuestionPath)));
-        _repo.Write("mirror/" + TestRepo.CheckPath, "return 0;\n");
 
         Assert.True(RepoRoot.IsRoot(mirror));
         var report = BankValidator.Validate(mirror);
@@ -43,9 +46,50 @@ public sealed class BankValidatorTests : IDisposable
         Assert.Empty(report.Errors);
         Assert.Equal((1, 3, 1, 1), (report.Roadmaps, report.Nodes, report.Concepts, report.Questions));
 
+        _repo.Write(TestRepo.CheckPath, CSharpCheck.Replace("Console.WriteLine(total);", "Console.WriteLine(total + 1);"));
+        var snippetReport = BankValidator.Validate(mirror);
+        Assert.Contains(snippetReport.Errors, e => e.File == TestRepo.CheckPath && e.Message.Contains("The snippet differs"));
+
+        _repo.Write(TestRepo.CheckPath, CSharpCheck);
         _repo.Write("mirror/private/denylist.txt", "Sample\n");
         var denylistReport = BankValidator.Validate(mirror);
         Assert.Contains(denylistReport.Errors, e => e.File == TestRepo.RoadmapPath);
+    }
+
+    [Fact]
+    public void RepoRoot_resolves_symlink_pointers_from_relative_paths()
+    {
+        var mirror = Path.Combine(_repo.Root, "mirror");
+        Directory.CreateDirectory(mirror);
+        File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
+
+        var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), mirror);
+        Assert.False(Path.IsPathRooted(relative));
+        Assert.True(RepoRoot.IsRoot(relative));
+        Assert.Equal(Path.Combine(_repo.Root, "schema"), RepoRoot.ResolveDirectory(relative, "schema"));
+    }
+
+    [Theory]
+    [InlineData("rooted")]
+    [InlineData("../schema\nextra")]
+    [InlineData("../schema\0")]
+    [InlineData("oversized")]
+    [InlineData("../missing-folder")]
+    public void RepoRoot_ignores_invalid_symlink_pointer_files(string kind)
+    {
+        var mirror = Path.Combine(_repo.Root, "mirror");
+        Directory.CreateDirectory(mirror);
+        var content = kind switch
+        {
+            "rooted" => Path.Combine(_repo.Root, "schema"),
+            "oversized" => new string('a', 1025),
+            _ => kind,
+        };
+        var pointerFile = Path.Combine(mirror, "schema");
+        File.WriteAllText(pointerFile, content);
+
+        Assert.Equal(pointerFile, RepoRoot.ResolveDirectory(mirror, "schema"));
+        Assert.False(RepoRoot.IsRoot(mirror));
     }
 
     [Fact]
