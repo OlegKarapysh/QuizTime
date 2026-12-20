@@ -85,16 +85,19 @@ public static class Cli
         var ids = new List<string>();
         for (var i = 0; i < rest.Length; i++)
         {
-            var hasValue = i + 1 < rest.Length;
+            var hasValue = i + 1 < rest.Length && !string.IsNullOrWhiteSpace(rest[i + 1]);
             switch (rest[i])
             {
-                case "--root" when hasValue:
+                case "--root":
+                    if (!hasValue) return (null, "Option '--root' requires a value.");
                     root = rest[++i];
                     break;
-                case "--denylist" when hasValue && command == "validate":
+                case "--denylist" when command == "validate":
+                    if (!hasValue) return (null, "Option '--denylist' requires a value.");
                     denylist = Path.GetFullPath(rest[++i]);
                     break;
-                case "--changed-since" when hasValue && command is "run-checks" or "check-links":
+                case "--changed-since" when command is "run-checks" or "check-links":
+                    if (!hasValue) return (null, "Option '--changed-since' requires a value.");
                     changedSince = rest[++i];
                     break;
                 case var id when command != "validate" && !id.StartsWith('-'):
