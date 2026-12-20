@@ -173,7 +173,7 @@
       "required": ["kind", "title", "url", "look_for", "checked"],
       "properties": {
         "kind": {
-          "description": "proof: directly states what the answer claims. further: reading only (blogs, source code, books).",
+          "description": "proof: directly states what the answer claims (or pinned .NET 10 source with a run check when docs don't). further: reading only (blogs, source code, issues, books).",
           "enum": ["proof", "further"]
         },
         "title": { "$ref": "common.schema.json#/$defs/text" },

@@ -6,7 +6,7 @@
 
 - English, UTF-8, LF line endings, final newline (`.editorconfig`).
 - Use the words docs/PLAN.md uses: question, concept, node, area, level, gate, check, source, batch. Don't invent synonyms in code or docs.
-- Comments explain why, not what. No commented-out code. A TODO names its milestone: `// TODO(milestone 2): ...`.
+- Comments explain why, not what. No commented-out code. A TODO names its milestone: `// TODO(milestone 5): ...`.
 - Each new package needs a reason in the PR description.
 - Example names are neutral (Shop, Orders, Billing, Customer). The repo is public.
 

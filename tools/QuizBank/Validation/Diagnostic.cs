@@ -1,6 +1,6 @@
 namespace QuizBank.Validation;
 
-/// <summary>One validation error. <see cref="File"/> is relative to the repo root, with forward slashes.</summary>
+/// <summary>One error located in a file. <see cref="File"/> is relative to the repo root, with forward slashes.</summary>
 public sealed record Diagnostic(string File, int? Line, int? Column, string Message)
 {
     public override string ToString() =>
