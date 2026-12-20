@@ -38,7 +38,7 @@ public static class SolverInput
 
         text.Append('\n');
         foreach (var option in question.Options)
-            text.Append($"{option.Id}) {option.Text}\n");
+            text.Append($"{option.Id}) {option.Text.TrimEnd()}\n");
         return text.ToString();
     }
 
