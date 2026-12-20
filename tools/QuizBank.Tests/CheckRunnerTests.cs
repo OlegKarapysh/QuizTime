@@ -117,6 +117,19 @@ public sealed class CheckRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Four_number_compiler_spans_keep_their_start_line_and_column()
+    {
+        var job = new CheckJob("csharp-001", CheckKind.Run, TestRepo.CheckPath, NeedsDatabase: false);
+        var stdout = "/repo/checks/csharp-001/check.cs(2,13,2,20): error CS0103: The name 'missing' does not exist in the current context\n";
+
+        var result = DotnetCheck.Interpret(job, new ProcessResult(1, stdout, "The build failed.", TimedOut: false));
+
+        Assert.Equal(
+            $"{TestRepo.CheckPath}:2:13: error CS0103: The name 'missing' does not exist in the current context",
+            Assert.Single(result.Errors).ToString());
+    }
+
+    [Fact]
     public void Timed_out_check_fails()
     {
         var job = new CheckJob("csharp-001", CheckKind.Run, TestRepo.CheckPath, NeedsDatabase: false);

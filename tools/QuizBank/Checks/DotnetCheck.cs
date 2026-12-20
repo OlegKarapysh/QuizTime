@@ -67,8 +67,8 @@ public static partial class DotnetCheck
     private static IEnumerable<string> Lines(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    // "/abs/checks/x/check.cs(3,10): error CS1002: ; expected", or a restore error without a position,
-    // optionally followed by the project in brackets.
-    [GeneratedRegex(@"^(?<path>.+?)(?:\((?<line>\d+),(?<column>\d+)\))?\s*:\s*error (?<code>[A-Z]+\d+): (?<message>.+?)(?: \[[^\]]+\])?$")]
+    // "/abs/checks/x/check.cs(3,10): error CS1002: ; expected", optionally with end line/column or a
+    // project in brackets, or a restore error without a position.
+    [GeneratedRegex(@"^(?<path>.+?)(?:\((?<line>\d+),(?<column>\d+)(?:,\d+,\d+)?\))?\s*:\s*error (?<code>[A-Z]+\d+): (?<message>.+?)(?: \[[^\]]+\])?$")]
     private static partial Regex BuildErrorLine();
 }

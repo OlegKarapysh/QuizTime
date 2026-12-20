@@ -65,9 +65,15 @@ public sealed class PostgresServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _create.Dispose();
-        await _admin.DisposeAsync();
-        if (_containerId is not null) await RemoveContainerAsync(_containerId);
+        try
+        {
+            await _admin.DisposeAsync();
+        }
+        finally
+        {
+            _create.Dispose();
+            if (_containerId is not null) await RemoveContainerAsync(_containerId);
+        }
     }
 
     /// <summary>Runs a server-level command. When the server refuses one, no check can run, so the run stops.</summary>

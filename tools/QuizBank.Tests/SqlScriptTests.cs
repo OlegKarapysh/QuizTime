@@ -128,8 +128,9 @@ public sealed class SqlScriptTests
     public void Statements_after_the_expected_block_are_rejected()
     {
         var error = Assert.Throws<SqlScriptException>(() =>
-            SqlScript.Parse("SELECT 1;\n-- --- expected ---\n-- --- end expected ---\nSELECT 2;\n"));
+            SqlScript.Parse("SELECT 1;\n-- --- expected ---\n-- --- end expected ---\n\nSELECT 2;\n"));
 
         Assert.Equal("Nothing but comments may follow the expected block.", error.Message);
+        Assert.Equal(new SourcePosition(5, 1), error.Position);
     }
 }
