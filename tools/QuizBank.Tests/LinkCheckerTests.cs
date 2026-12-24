@@ -144,6 +144,38 @@ public sealed class LinkCheckerTests : IDisposable
     }
 
     [Fact]
+    public async Task Rate_limited_pages_are_retried_after_a_pause()
+    {
+        const string limitedUrl = "https://learn.microsoft.com/dotnet/api/system.string.concat?view=net-10.0";
+        AddSource(limitedUrl);
+        var refusals = 0;
+        var handler = new FakeHandler(request => request.RequestUri!.ToString() == limitedUrl && ++refusals <= 3
+            ? new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            : Html(Page));
+
+        var report = await CheckAsync(handler);
+
+        Assert.Empty(report.Errors);
+        Assert.Equal([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromMinutes(1)], _delays);
+        Assert.Equal(4, handler.Requests.Count(url => url == limitedUrl));
+        Assert.Single(handler.Requests, SampleUrl);
+    }
+
+    [Fact]
+    public async Task Persistent_rate_limiting_fails_after_three_rounds()
+    {
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+
+        var report = await CheckAsync(handler);
+
+        Assert.Equal(
+            $"'{SampleUrl}' failed 9 times; the last attempt got HTTP 429 Too Many Requests. The site is limiting requests; try again later.",
+            Assert.Single(report.Errors).Message);
+        Assert.Equal(9, handler.Requests.Count);
+        Assert.Equal(2, _delays.Count(delay => delay == TimeSpan.FromMinutes(1)));
+    }
+
+    [Fact]
     public async Task Network_errors_are_retried()
     {
         var handler = new FakeHandler(_ => throw new HttpRequestException("Connection refused"));

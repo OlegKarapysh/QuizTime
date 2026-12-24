@@ -14,16 +14,19 @@ public sealed record LinkReport(IReadOnlyList<Diagnostic> Errors, int Links, int
 /// <summary>
 /// Opens every source link of the given questions and checks that the page loads and, when the link has an
 /// anchor, that the page has an element with that id. Each page is fetched once. Timeouts, 429 and 5xx are
-/// retried with backoff; any other failure, a 404 included, fails at once.
+/// retried with backoff; any other failure, a 404 included, fails at once. Pages that still get 429 are tried
+/// again after a pause, in at most <see cref="MaxRounds"/> rounds.
 /// </summary>
 public sealed partial class LinkChecker
 {
     public const int MaxAttempts = 3;
+    public const int MaxRounds = 3;
     public const string UserAgent = "QuizTime-check-links/1.0 (+https://github.com/OlegKarapysh/QuizTime)";
 
     private const int Parallelism = 4;
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan RateLimitPause = TimeSpan.FromMinutes(1);
 
     private readonly HttpMessageInvoker _http;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -54,8 +57,18 @@ public sealed partial class LinkChecker
         var pageUrls = links.Select(link => PageUrl(link.Url)).Distinct().ToList();
         var pages = new PageResult[pageUrls.Count];
         var options = new ParallelOptions { MaxDegreeOfParallelism = Parallelism, CancellationToken = cancellationToken };
-        await Parallel.ForEachAsync(Enumerable.Range(0, pageUrls.Count), options,
-            async (i, token) => pages[i] = await FetchAsync(pageUrls[i], token));
+        var pending = Enumerable.Range(0, pageUrls.Count).ToList();
+        for (var round = 1; ; round++)
+        {
+            await Parallel.ForEachAsync(pending, options, async (i, token) => pages[i] = await FetchAsync(pageUrls[i], round, token));
+            pending = pending.Where(i => pages[i].RateLimited).ToList();
+            if (pending.Count == 0 || round == MaxRounds) break;
+
+            // Learn refuses every page once a run passes its request limit, and for longer than one page's backoff
+            // lasts. One pause for all of them, not a long one per page, keeps a blocked run short.
+            await _delay(RateLimitPause, cancellationToken);
+        }
+
         var pageByUrl = pageUrls.Zip(pages).ToDictionary(p => p.First, p => p.Second);
 
         var errors = new List<Diagnostic>();
@@ -72,13 +85,14 @@ public sealed partial class LinkChecker
         return new LinkReport(errors, links.Count, questions.Count);
     }
 
-    private sealed record PageResult(string? Html, string? Error);
+    private sealed record PageResult(string? Html, string? Error, bool RateLimited = false);
 
-    private async Task<PageResult> FetchAsync(string url, CancellationToken cancellationToken)
+    private async Task<PageResult> FetchAsync(string url, int round, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             string transient;
+            var rateLimited = false;
             TimeSpan? retryAfter = null;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_requestTimeout);
@@ -100,6 +114,7 @@ public sealed partial class LinkChecker
                 if (!IsTransient(response.StatusCode)) return new PageResult(null, $"'{url}' returned {status}.");
                 transient = $"got {status}";
                 retryAfter = RetryAfter(response);
+                rateLimited = response.StatusCode == HttpStatusCode.TooManyRequests;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -111,7 +126,10 @@ public sealed partial class LinkChecker
             }
 
             if (attempt == MaxAttempts)
-                return new PageResult(null, $"'{url}' failed {MaxAttempts} times; the last attempt {transient}.");
+            {
+                var advice = rateLimited ? " The site is limiting requests; try again later." : "";
+                return new PageResult(null, $"'{url}' failed {round * MaxAttempts} times; the last attempt {transient}.{advice}", rateLimited);
+            }
 
             // 2 s, then 4 s, unless the server says how long to wait.
             await _delay(retryAfter ?? FirstRetryDelay * Math.Pow(2, attempt - 1), cancellationToken);
