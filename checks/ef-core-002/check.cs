@@ -7,8 +7,10 @@
 // with tenant A owning 2 orders and tenant B 3. A harness startup filter signs a request in with a tenant_id claim
 // when it carries X-Test-Tenant. One HttpClient on one connection sends, in turn: anonymous, A, anonymous, B,
 // anonymous. Controls: two DI scopes alive at once get different instances; one scope after another gets the same
-// instance with TenantId kept; QUIZTIME_PG turns Npgsql connection pooling off. The check passes only if exactly
-// one option matches what it observed and it is the marked one.
+// instance with TenantId kept; Npgsql connection pooling is off, so a leak can't come from a reused connection.
+// Option a: the anonymous calls count the previous tenant's orders and the instance is reused. Option b: every call
+// returns the same count, because the filter is frozen. Option c: concurrent scopes share an instance. Option d:
+// without connection pooling the leak is gone. It passes only if exactly the marked option matches.
 
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
@@ -18,8 +20,9 @@ const string marked = "a";
 var tenantA = Guid.Parse("aaaaaaaa-0000-0000-0000-00000000000a");
 var tenantB = Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b");
 
-var connectionString = Environment.GetEnvironmentVariable("QUIZTIME_PG")
+var server = Environment.GetEnvironmentVariable("QUIZTIME_PG")
     ?? throw new InvalidOperationException("QUIZTIME_PG is not set; run this check with tools/run-checks.");
+var connectionString = new NpgsqlConnectionStringBuilder(server) { Pooling = false }.ConnectionString;
 
 await using (var setup = new ShopContext(new DbContextOptionsBuilder<ShopContext>().UseNpgsql(connectionString).Options))
 {
@@ -88,18 +91,17 @@ await using (var second = app.Services.CreateAsyncScope())
 }
 await app.StopAsync();
 
-var npgsqlPooling = new NpgsqlConnectionStringBuilder(connectionString).Pooling;
 var sequence = string.Join(", ", counts);
 var observed = $"responses [{sequence}]; concurrent scopes share an instance: {concurrentShared}; "
-    + $"next scope reuses the instance with TenantId kept: {reusedWithTenant}; Npgsql pooling: {npgsqlPooling}";
+    + $"next scope reuses the instance with TenantId kept: {reusedWithTenant}; Npgsql pooling off";
 var leaks = sequence == "anonymous=0, A=2, anonymous=2, B=3, anonymous=3";
 
 var options = new Dictionary<string, bool>
 {
     ["a"] = leaks && reusedWithTenant && !concurrentShared,
-    ["b"] = counts.Contains("B=2"),
+    ["b"] = counts.Select(c => c.Split('=')[1]).Distinct().Count() == 1,
     ["c"] = concurrentShared,
-    ["d"] = leaks && npgsqlPooling,
+    ["d"] = sequence == "anonymous=0, A=2, anonymous=0, B=3, anonymous=0",
 };
 var matching = options.Where(o => o.Value).Select(o => o.Key).ToArray();
 
