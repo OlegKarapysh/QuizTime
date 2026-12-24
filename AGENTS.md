@@ -8,7 +8,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 [docs/PLAN.md](docs/PLAN.md) is the source of truth for what to build. Its "Decisions locked in" table holds requirements, not suggestions: ask Oleh before changing one.
 
-**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job), 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) and 4 (the first weekly batch: 38 new questions rebuilt from past quizzes, plus the first week's review questions) are done. Milestone 5 (the roadmap app) is built but not done: its acceptance check is a node quiz taken on the live site, which needs GitHub Pages turned on. Update this line when a milestone's acceptance check passes.
+**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job), 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration), 4 (the first weekly batch: 38 new questions rebuilt from past quizzes, plus the first week's review questions) and 5 (the roadmap app, live at <https://olegkarapysh.github.io/QuizTime/>) are done. Update this line when a milestone's acceptance check passes.
 
 ## Repo map
 
