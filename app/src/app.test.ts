@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app';
-import type { Roadmap } from './bank';
+import type { Question, Roadmap } from './bank';
 import { fixedRandom, multi, ordering, question, roadmap, single } from './fixtures';
 import { ResultStore } from './results';
 
@@ -59,6 +59,13 @@ function putInOrder(answer: string[]) {
   });
 }
 
+/** Fills in the right answer of the question on screen. */
+function answerRight() {
+  const shown = current();
+  if (shown === ordering) putInOrder(ordering.answer);
+  else for (const id of shown.answer) pick(shown.options.find((option) => option.id === id)?.text ?? '');
+}
+
 /** Answers the Shop quiz: the single-choice question wrong, the multi-choice one half right, the ordering one right. */
 function answerQuiz() {
   click('Start quiz');
@@ -70,6 +77,13 @@ function answerQuiz() {
     click('Check answer');
     if (i < 2) click('Next question');
   }
+}
+
+/** Starts a quiz that asks this question first: a quiz needs three, and all of them are copies of it. */
+function openQuizOf(shown: Question) {
+  const questions = [shown, { ...shown, id: `${shown.id}-copy` }, { ...shown, id: `${shown.id}-copy-2` }];
+  open('#/dotnet-developer/shop', { ...roadmap, nodes: [{ id: 'shop', title: 'Shop', questions }] });
+  click('Start quiz');
 }
 
 function takeQuiz() {
@@ -191,6 +205,40 @@ describe('quiz', () => {
     expect(element('[role=alert]').textContent).toBe('');
   });
 
+  it('says how many questions it picks when the node has more', () => {
+    const questions = Array.from({ length: 20 }, (_, i) => question(`shop-${i + 1}`));
+    open('#/dotnet-developer/shop', { ...roadmap, nodes: [{ id: 'shop', title: 'Shop', questions }] });
+
+    expect(pageText()).toContain('15 questions out of 20, picked again for each attempt');
+    click('Start quiz');
+    expect(pageText()).toContain('Question 1 of 15');
+  });
+
+  it('asks for at least one option of a multi-choice question', () => {
+    openQuizOf(multi);
+    click('Check answer');
+
+    expect(element('[role=alert]').textContent).toBe('Pick at least one option first.');
+  });
+
+  it('shows where you put each option of an ordering question, and where it belongs', () => {
+    openQuizOf(ordering);
+    putInOrder(['c', 'a', 'd', 'b']);
+    // From c, a, d, b to c, d, a, b.
+    element<HTMLButtonElement>('button[aria-label="Move down: First option of shop-003"]').click();
+    expect(element('[role=status]').textContent).toBe('Now at 3 of 4');
+    click('Check answer');
+
+    const rows = [...document.querySelectorAll('.review li')].map((row) => row.textContent);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain('Third option of shop-003');
+    expect(rows[0]).toContain('Right place');
+    expect(rows[1]).toContain('First option of shop-003');
+    expect(rows[1]).toContain('You put this at 3');
+    expect(rows[2]).toContain('You put this at 2');
+    expect(rows[3]).toContain('Right place');
+  });
+
   it('shows the marked answer, your pick, the takeaway and the sources after a wrong answer', () => {
     click('Start quiz');
     while (current() !== single) {
@@ -227,9 +275,7 @@ describe('quiz', () => {
   it('says so when there are no gaps', () => {
     click('Start quiz');
     for (let i = 0; i < 3; i++) {
-      const shown = current();
-      if (shown === ordering) putInOrder(ordering.answer);
-      else for (const id of shown.answer) pick(shown.options.find((option) => option.id === id)?.text ?? '');
+      answerRight();
       click('Check answer');
       expect(document.activeElement?.textContent).toBe('Correct');
       click(i < 2 ? 'Next question' : 'See your result');
@@ -316,6 +362,32 @@ describe('results', () => {
     expect(pageText()).toContain('Coming soon');
     expect(pageText()).toContain('0 of 1');
     expect(pageText()).toContain('2 questions from this quiz have left the bank');
+  });
+
+  it('are replaced when you take the quiz again', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+
+    click('Take the quiz again');
+    for (let i = 0; i < 3; i++) {
+      answerRight();
+      click('Check answer');
+      if (i < 2) click('Next question');
+    }
+
+    open('');
+    expect(byText('main a', 'Shop').textContent).toContain('3 of 3, no gaps');
+  });
+
+  it('say so when one question has left the bank', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+    open('#/dotnet-developer/shop', {
+      ...roadmap,
+      nodes: roadmap.nodes.map((n) => (n.id === 'shop' ? { ...n, questions: [single, multi] } : n)),
+    });
+
+    expect(pageText()).toContain('1 question from this quiz has left the bank since, so it no longer counts.');
   });
 
   it('are shown with a warning when the browser blocks storage', () => {
