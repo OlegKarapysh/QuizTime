@@ -73,6 +73,10 @@ points to exist. It needs the network; CI runs it on every PR.
 tools/check-links
 ```
 
+Once a week, `weekly-recheck.yml` runs every check and link again, because .NET patches and moved
+docs can break a merged question. When something fails, it opens an issue listing the questions to
+quarantine.
+
 ## Write and verify questions
 
 Questions are written in batches by Claude Code with the
