@@ -108,4 +108,12 @@ public sealed class QuestionSchemaTests : IDisposable
 
         _repo.AssertError(TestRepo.QuestionPath, "level: advanced", "Duplicate key level");
     }
+
+    [Fact]
+    public void Source_links_must_use_https()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "url: https://", "url: http://");
+
+        _repo.AssertError(TestRepo.QuestionPath, "url:", "/sources/0/url: Value does not match the pattern \"^https://\"");
+    }
 }

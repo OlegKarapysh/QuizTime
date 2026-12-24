@@ -110,4 +110,21 @@ public sealed class VerificationTests : IDisposable
 
         _repo.AssertError(TestRepo.QuestionPath, "blind_solve:", "Blind-solve pick 'e' is not an option id.");
     }
+
+    [Theory]
+    [InlineData("verified")]
+    [InlineData("reviewed")]
+    public void Published_question_needs_an_audit_that_passed(string status)
+    {
+        _repo.Replace(TestRepo.QuestionPath, "  check: checks/csharp-001/check.cs", """
+              check: checks/csharp-001/check.cs
+              blind_solve: { model: other-model, picked: a, agreed: true, date: 2026-10-29 }
+              audit: { verdict: fail, date: 2026-10-29 }
+            """.TrimEnd());
+        Assert.Empty(_repo.Validate().Errors);
+
+        _repo.Replace(TestRepo.QuestionPath, "status: draft", $"status: {status}");
+
+        _repo.AssertError(TestRepo.QuestionPath, "audit:", "/verification/audit/verdict: Value must be \"\"pass\"\"");
+    }
 }

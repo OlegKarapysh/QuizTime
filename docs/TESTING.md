@@ -31,17 +31,18 @@ CI's verify job runs `tools/verify`; its checks job runs `tools/run-checks` and 
 
 xunit v3 on Microsoft.Testing.Platform, in `tools/QuizBank.Tests`. Run all of them with `dotnet test --solution QuizTime.slnx`, or one with `--filter-method "*Test_name"` (see AGENTS.md).
 
-**Break one thing in a throwaway bank.** `TestRepo` writes the real schemas plus a small valid roadmap, concept file, question and check to a temp folder. A test changes one thing with `Replace`, `Move`, `Write` or `Delete`, runs the validator, and asserts the exact message and the line it points to. `TestRepo` is the shared fixture, so new tests don't need fixture files.
+**Break one thing in a throwaway bank.** `TestRepo` writes the real schemas plus a small valid roadmap, concept file, question and check to a temp folder. A test changes one thing with `Replace`, `Move`, `Write` or `Delete`, runs the validator, and asserts the exact message and the line it points to (`AssertError`). `TestRepo` is the shared fixture, so new tests don't need fixture files.
 
 - Every rule gets at least one test that makes it fire, and the sample bank must stay clean (`Sample_repo_is_valid`). Write that test first, watch it fail, then implement the rule. A rule with no failing test is unproven.
 - Assert the full message and its location, not just "some error". Messages are part of the interface: agents read them and fix files from them.
+- The validator's tests are split by area: `QuestionSchemaTests`, `ReferenceTests` (questions, concepts and roadmaps), `VerificationTests`, `LintTests`, `CheckSnippetTests` and `DenylistTests`. `BankValidatorTests` keeps the ones on whole repos.
 - Test the commands through `Cli.RunAsync` with string writers: exit codes, the summary line, and usage errors.
 - Keep one test against the real repo (`Real_repo_is_valid`), so a bad commit to the bank fails the tests too.
 - Test names read as sentences: `Unknown_node_is_reported`, `Bad_usage_exits_with_2`. Group related tests with a `// Questions: references` style comment.
 
 **No network in tests.** The link checker gets a fake `HttpMessageHandler` and a delay function that doesn't sleep (`LinkCheckerTests`). Real link checks run only in the CI jobs meant for them.
 
-**Check harness tests** run checks for real. `CheckRunnerTests` runs C# checks with `dotnet run` (a pass, a FAIL line, a compile error, a crash, no PASS line); they need only the .NET SDK. `DatabaseCheckTests` runs SQL checks and a C# database check against PostgreSQL 16, through `PostgresFixture`, which starts the server the way run-checks does: `QUIZTIME_PG` if set, else a `postgres:16.15` container. Without Docker those tests skip and show why. In CI they must never skip: the verify job sets `QUIZTIME_REQUIRE_DOCKER=1`, and then a missing Docker fails them, so a broken harness can't pass as skipped.
+**Check harness tests** run checks for real. `CheckRunnerTests` runs C# checks with `dotnet run` (a pass, a FAIL line, a compile error, a crash, no PASS line); they need only the .NET SDK. `DatabaseCheckTests` runs SQL checks and a C# database check against PostgreSQL 16, through `PostgresFixture`, which starts the server the way run-checks does: `QUIZTIME_PG` if set, else a `postgres:16.15` container. Without Docker those tests skip and show why. `PostgresServerTests` covers a start that goes wrong, with a fake `docker` script and `FakePostgres`, so it needs neither. In CI they must never skip: the verify job sets `QUIZTIME_REQUIRE_DOCKER=1`, and then a missing Docker fails them, so a broken harness can't pass as skipped.
 
 ## Testing the app
 
