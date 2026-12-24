@@ -53,8 +53,8 @@ explanation:
     logs "BackgroundService failed" with the exception and then, because
     `HostOptions.BackgroundServiceExceptionBehavior` defaults to `StopHost`,
     stops the application: Kestrel shuts down with it, so the API goes away
-    with the worker. It's a graceful stop, not a crash, and nothing restarts the
-    worker.
+    with the worker. It's a graceful stop, not a crash, and the host doesn't
+    restart the worker.
 
     The tempting "the API keeps serving" was true before .NET 6, when the
     faulted task was simply ignored. It's also what you get with
@@ -84,5 +84,7 @@ sources:
 verification:
   method: run
   check: checks/background-services-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds, check re-run; b, c, d refuted; log text confirmed in the .NET 10 source; all three sources confirmed. Nit: the takeaway could say unhandled." }
 
-status: draft
+status: verified
