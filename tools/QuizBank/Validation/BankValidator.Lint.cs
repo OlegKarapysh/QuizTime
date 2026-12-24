@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using QuizBank.Model;
 using QuizBank.Yaml;
@@ -165,9 +166,11 @@ public sealed partial class BankValidator
         var longestCorrect = eligible.Where(IsCorrectTheLongest).Select(q => q.Id).Order(StringComparer.Ordinal).ToList();
         if (longestCorrect.Count * 100 <= eligible.Count * MaxLongestCorrectPercent) return;
 
+        // Rounded up, so that a share just above the limit doesn't read as the limit.
+        var percent = (Math.Ceiling(longestCorrect.Count * 1000m / eligible.Count) / 10).ToString("0.#", CultureInfo.InvariantCulture);
         Error("questions",
             $"The correct option is the longest in {longestCorrect.Count} of {eligible.Count} single-choice questions " +
-            $"({longestCorrect.Count * 100 / eligible.Count}%), more than the {MaxLongestCorrectPercent}% allowed; shorten the " +
+            $"({percent}%), more than the {MaxLongestCorrectPercent}% allowed; shorten the " +
             $"correct option or lengthen a wrong one in some of: {string.Join(", ", longestCorrect)}.");
     }
 

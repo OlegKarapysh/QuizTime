@@ -495,6 +495,14 @@ public sealed class BankValidatorTests : IDisposable
     }
 
     [Fact]
+    public void Share_just_above_35_percent_does_not_read_as_35()
+    {
+        AddSampleCopies(41, answerLongestInFirst: 15);
+
+        AssertError("questions", null, "The correct option is the longest in 15 of 42 single-choice questions (35.8%), more than the 35% allowed; ");
+    }
+
+    [Fact]
     public void Correct_option_longest_in_more_than_35_percent_is_reported()
     {
         // The sample's answer is the shortest option; option c is the longest.
