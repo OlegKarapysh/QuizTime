@@ -16,6 +16,15 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task Validate_passes_on_the_calibration_repo()
+    {
+        var (exitCode, stdout, _) = await RunAsync("validate", "--root", Path.Combine(RealRepo.Root, "calibration"));
+
+        Assert.Equal(0, exitCode);
+        Assert.StartsWith("validate: OK", stdout);
+    }
+
+    [Fact]
     public async Task Validate_fails_with_located_errors()
     {
         using var repo = new TestRepo();
@@ -152,6 +161,20 @@ public sealed class CliTests
         Assert.Equal("check-links: OK, 1 link in 1 question\n", stdout);
     }
 
+    [Fact]
+    public async Task Check_links_skips_retired_questions()
+    {
+        using var repo = new TestRepo();
+        repo.Replace(TestRepo.QuestionPath, "status: draft", "status: retired");
+        using var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var (exitCode, stdout, _) = await RunAsync(["check-links", "--root", repo.Root], handler);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("check-links: OK, 0 links in 0 questions\n", stdout);
+        Assert.Empty(handler.Requests);
+    }
+
     // solver-input
 
     [Fact]
@@ -182,6 +205,24 @@ public sealed class CliTests
     // Usage
 
     [Theory]
+    [InlineData("-h")]
+    [InlineData("--help")]
+    [InlineData("help")]
+    [InlineData("validate", "--help")]
+    [InlineData("validate", "--root", "/ignored", "--help")]
+    [InlineData("run-checks", "-h")]
+    [InlineData("check-links", "--help")]
+    [InlineData("solver-input", "--help")]
+    public async Task Help_prints_usage_and_exits_with_0(params string[] args)
+    {
+        var (exitCode, stdout, stderr) = await RunAsync(args);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Usage: quizbank", stdout);
+        Assert.Equal("", stderr);
+    }
+
+    [Theory]
     [InlineData]
     [InlineData("lint")]
     [InlineData("validate", "--verbose")]
@@ -198,6 +239,22 @@ public sealed class CliTests
         var (exitCode, _, stderr) = await RunAsync(args);
 
         Assert.Equal(2, exitCode);
+        Assert.Contains("Usage: quizbank", stderr);
+    }
+
+    [Theory]
+    [InlineData("Option '--root' requires a value.", "validate", "--root")]
+    [InlineData("Option '--root' requires a value.", "validate", "--root", "")]
+    [InlineData("Option '--denylist' requires a value.", "validate", "--denylist")]
+    [InlineData("Option '--denylist' requires a value.", "validate", "--denylist", "")]
+    [InlineData("Option '--changed-since' requires a value.", "run-checks", "--changed-since")]
+    [InlineData("Option '--changed-since' requires a value.", "run-checks", "--changed-since", "")]
+    public async Task Missing_or_empty_option_value_reports_which_option_needs_one(string expectedError, params string[] args)
+    {
+        var (exitCode, _, stderr) = await RunAsync(args);
+
+        Assert.Equal(2, exitCode);
+        Assert.StartsWith(expectedError + "\n", stderr);
         Assert.Contains("Usage: quizbank", stderr);
     }
 

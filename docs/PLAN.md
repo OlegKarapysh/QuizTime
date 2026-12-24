@@ -59,7 +59,9 @@ One public repo holds the bank, the checks, the tooling, the skill and the roadm
 ├─ schema/question.schema.json
 ├─ schema/concept.schema.json
 ├─ schema/roadmap.schema.json
+├─ schema/common.schema.json
 ├─ tools/                               # validate (with lint), run-checks, check-links, solver-input; pool-stats later
+├─ calibration/                         # planted-fault questions for gate calibration
 ├─ app/                                 # roadmap quiz app (GitHub Pages)
 ├─ .claude/skills/write-quiz-batch/     # SKILL.md + references/
 ├─ .claude/agents/blind-solver.md
@@ -149,7 +151,7 @@ Every question has at least one proof source that directly states what the answe
 
 - **Proof sources:** Microsoft Learn pages pinned to the .NET 10 and ASP.NET Core 10 views, the .NET API reference, the C# language reference and specification, EF Core and Npgsql docs, PostgreSQL 16 docs, OWASP cheat sheets and RFCs.
 - **Source as proof:** when none of the docs above states a behavior, `dotnet/runtime` or `dotnet/aspnetcore` source counts as proof if it is pinned to a .NET 10 release branch or tag, linked to the exact lines that implement the behavior, and the question's run check reproduces it.
-- **Further reading:** .NET team blog posts, and `dotnet/runtime` or `dotnet/aspnetcore` source and issues when the docs don't cover a behavior.
+- **Further reading:** .NET team blog posts, and `dotnet/runtime` or `dotnet/aspnetcore` source and issues for extra context.
 - **Books** appear only as further reading, at book-and-chapter level, after the chapter is confirmed in the publisher's table of contents. They are never proof, because the text can't be opened to confirm the claim.
 - **Every link** goes to the exact section, with a one-line note on what to look for there and the date it was checked. The writer must open the page and confirm it states the claim; a search snippet doesn't count. Videos are never proof.
 

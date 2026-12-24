@@ -173,7 +173,7 @@
       "required": ["kind", "title", "url", "look_for", "checked"],
       "properties": {
         "kind": {
-          "description": "proof: directly states what the answer claims. further: reading only (blogs, source code, books).",
+          "description": "proof: directly states what the answer claims (or pinned .NET 10 source with a run check when docs don't). further: reading only (blogs, source code, issues, books).",
           "enum": ["proof", "further"]
         },
         "title": { "$ref": "common.schema.json#/$defs/text" },
@@ -210,10 +210,11 @@
           "properties": {
             "model": { "$ref": "common.schema.json#/$defs/text" },
             "picked": {
-              "oneOf": [
-                { "$ref": "#/$defs/optionId" },
-                { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/optionId" } }
-              ]
+              "type": ["string", "array"],
+              "pattern": "^[a-f]$",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/optionId" }
             },
             "agreed": { "type": "boolean" },
             "date": { "$ref": "common.schema.json#/$defs/date" }

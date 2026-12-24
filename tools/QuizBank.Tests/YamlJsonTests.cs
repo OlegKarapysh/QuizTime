@@ -110,4 +110,12 @@ public sealed class YamlJsonTests
         Assert.Equal("""{"targets":{"dotnet":"10.0"},"answer":["a","b"]}""",
             JsonSerializer.Serialize(document.Root));
     }
+
+    [Fact]
+    public void Non_finite_floats_stay_strings_so_json_serialization_succeeds()
+    {
+        var document = YamlJson.Parse("v: 1e400\n");
+
+        Assert.Equal("""{"v":"1e400"}""", JsonSerializer.Serialize(document.Root));
+    }
 }

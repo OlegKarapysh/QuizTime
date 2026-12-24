@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using QuizBank.Validation;
 
@@ -17,13 +18,14 @@ public static partial class DotnetCheck
         var environment = new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "1", ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1" };
         if (connectionString is not null) environment[PostgresServer.ConnectionVariable] = connectionString;
 
-        var result = await ProcessRunner.RunAsync("dotnet", ["run", job.Path], root, Timeout, cancellationToken, environment);
+        var result = await ProcessRunner.RunAsync("dotnet", ["run", RepoRoot.ResolvePath(root, job.Path)], root, Timeout, cancellationToken, environment);
         return Interpret(job, result);
     }
 
     public static CheckResult Interpret(CheckJob job, ProcessResult result)
     {
-        if (result.TimedOut) return CheckResult.Fail(job, Error(job, $"Timed out after {Timeout.TotalMinutes:0} minutes."));
+        if (result.TimedOut)
+            return CheckResult.Fail(job, Error(job, string.Create(CultureInfo.InvariantCulture, $"Timed out after {Timeout.TotalMinutes:0} minutes.")));
 
         if (result.ExitCode == 0)
         {
@@ -40,7 +42,8 @@ public static partial class DotnetCheck
             return CheckResult.Fail(job, Error(job, fail));
 
         var reason = Lines(result.Stderr).FirstOrDefault() is { } first ? $": {first}" : ".";
-        return CheckResult.Fail(job, Error(job, $"Exited with code {result.ExitCode} and printed no FAIL line{reason}"));
+        return CheckResult.Fail(job, Error(job,
+            string.Create(CultureInfo.InvariantCulture, $"Exited with code {result.ExitCode} and printed no FAIL line{reason}")));
     }
 
     private static Diagnostic? BuildError(CheckJob job, string line)
@@ -49,9 +52,13 @@ public static partial class DotnetCheck
         if (!match.Success) return null;
 
         var message = $"error {match.Groups["code"].Value}: {match.Groups["message"].Value}";
-        var inCheck = match.Groups["path"].Value.Replace('\\', '/').EndsWith("/" + job.Path, StringComparison.Ordinal);
+        var path = match.Groups["path"].Value.Replace('\\', '/');
+        var inCheck = path.Equals(job.Path, StringComparison.Ordinal) || path.EndsWith("/" + job.Path, StringComparison.Ordinal);
         return inCheck && match.Groups["line"].Success
-            ? new Diagnostic(job.Path, int.Parse(match.Groups["line"].Value), int.Parse(match.Groups["column"].Value), message)
+            ? new Diagnostic(job.Path,
+                int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture),
+                int.Parse(match.Groups["column"].Value, CultureInfo.InvariantCulture),
+                message)
             : Error(job, message);
     }
 
@@ -60,8 +67,8 @@ public static partial class DotnetCheck
     private static IEnumerable<string> Lines(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    // "/abs/checks/x/check.cs(3,10): error CS1002: ; expected", or a restore error without a position,
-    // optionally followed by the project in brackets.
-    [GeneratedRegex(@"^(?<path>.+?)(?:\((?<line>\d+),(?<column>\d+)\))?\s*:\s*error (?<code>[A-Z]+\d+): (?<message>.+?)(?: \[[^\]]+\])?$")]
+    // "/abs/checks/x/check.cs(3,10): error CS1002: ; expected", optionally with end line/column or a
+    // project in brackets, or a restore error without a position.
+    [GeneratedRegex(@"^(?<path>.+?)(?:\((?<line>\d+),(?<column>\d+)(?:,\d+,\d+)?\))?\s*:\s*error (?<code>[A-Z]+\d+): (?<message>.+?)(?: \[[^\]]+\])?$")]
     private static partial Regex BuildErrorLine();
 }

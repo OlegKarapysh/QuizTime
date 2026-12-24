@@ -94,7 +94,7 @@ public sealed partial class BankValidator
             ("sql", ".sql") => SqlSnippet,
             _ => null,
         };
-        var path = Path.Combine(_root, check);
+        var path = RepoRoot.ResolvePath(_root, check);
         if (markers is null || !File.Exists(path)) return;
 
         var lines = File.ReadAllLines(path);
@@ -185,21 +185,24 @@ public sealed partial class BankValidator
     private void CheckDenylist(Denylist denylist)
     {
         string[] folders = ["roadmaps", "concepts", "questions", "checks"];
-        var files = folders
-            .Select(folder => Path.Combine(_root, folder))
-            .Where(Directory.Exists)
-            .SelectMany(directory => Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-            .Order(StringComparer.Ordinal);
-
-        foreach (var file in files)
+        foreach (var folder in folders)
         {
-            var text = File.ReadAllText(file);
-            foreach (var match in denylist.Matches(text))
+            var directory = RepoRoot.ResolveDirectory(_root, folder);
+            if (!Directory.Exists(directory)) continue;
+
+            var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .Select(file => (FullPath: file, RelativePath: Relative(folder, directory, file)))
+                .OrderBy(entry => entry.RelativePath, StringComparer.Ordinal);
+            foreach (var (file, relativePath) in files)
             {
-                var position = SourcePosition.FromOffset(text, match.Offset);
-                // The message names the denylist line, never the name: output may be pasted into public places.
-                _errors.Add(new Diagnostic(Relative(file), position.Line, position.Column,
-                    $"Matches the name on line {match.EntryLine} of the denylist; use a neutral name such as Shop, Orders or Billing."));
+                var text = File.ReadAllText(file);
+                foreach (var match in denylist.Matches(text))
+                {
+                    var position = SourcePosition.FromOffset(text, match.Offset);
+                    // The message names the denylist line, never the name: output may be pasted into public places.
+                    _errors.Add(new Diagnostic(relativePath, position.Line, position.Column,
+                        $"Matches the name on line {match.EntryLine} of the denylist; use a neutral name such as Shop, Orders or Billing."));
+                }
             }
         }
     }

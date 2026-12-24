@@ -90,4 +90,4 @@ Say in the PR what you ran and what you couldn't run (for example, Docker unavai
 ## Flaky checks
 
 - A flaky check is a bug. Don't re-run until green. Find the nondeterminism (time, ordering, network) and remove it.
-- The link checker retries transient errors (timeouts, 429, 5xx) with backoff before failing. A 404 or a missing anchor fails at once.
+- The link checker retries transient errors (timeouts, 429, 5xx) with backoff before failing. Pages a site still refuses with 429 get two more rounds, each after a one-minute pause, because a rate limit outlasts the backoff. A 404 or a missing anchor fails at once.

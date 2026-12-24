@@ -72,6 +72,29 @@ public sealed class SolverInputTests
     }
 
     [Fact]
+    public void Ordering_question_asks_for_every_id_in_order()
+    {
+        using var repo = new TestRepo();
+        repo.Replace(TestRepo.QuestionPath, "type: single-choice", "type: ordering");
+        repo.Replace(TestRepo.QuestionPath, "answer: a", "answer: [a, b, c, d]");
+
+        var text = SolverInput.Render(repo.Questions().Single().Value);
+
+        Assert.Contains("\nType: ordering. Put every option in order; answer with all the ids, first to last.\n", text);
+    }
+
+    [Fact]
+    public void Block_scalar_option_text_does_not_add_extra_blank_lines()
+    {
+        using var repo = new TestRepo();
+        repo.Replace(TestRepo.QuestionPath, """  - { id: a, text: "Prints True" }""", "  - id: a\n    text: |\n      Prints True");
+
+        var text = SolverInput.Render(repo.Questions().Single().Value);
+
+        Assert.Contains("a) Prints True\nb) Prints False\n", text);
+    }
+
+    [Fact]
     public void Every_target_is_named()
     {
         using var repo = new TestRepo();

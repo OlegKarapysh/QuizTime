@@ -1,3 +1,4 @@
+using System.Globalization;
 using QuizBank.Model;
 using QuizBank.Validation;
 
@@ -8,7 +9,7 @@ public static class QuestionSelection
 {
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
 
-    // The rest of the bank, docs, the tool tests and the calibration questions can't change what a check prints.
+    // The rest of the bank, docs, the tool tests, calibration, .claude/ and .githooks/ can't change what a check prints.
     private static readonly string[] NoEffectOnChecks = ["questions/", "concepts/", "roadmaps/", "schema/", "docs/", "tools/QuizBank.Tests/", "calibration/", ".claude/", ".githooks/"];
 
     /// <summary>The questions with these ids. Throws <see cref="ArgumentException"/> naming the first unknown id.</summary>
@@ -62,7 +63,10 @@ public static class QuestionSelection
         var result = await ProcessRunner.RunAsync("git", arguments, root, GitTimeout, cancellationToken);
         if (result.ExitCode != 0 || result.TimedOut)
         {
-            var reason = result.TimedOut ? "it timed out" : result.Stderr.Trim().Split('\n')[0];
+            var reason = result.TimedOut
+                ? "it timed out"
+                : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+                  ?? string.Create(CultureInfo.InvariantCulture, $"exit code {result.ExitCode}");
             throw new EnvironmentException($"'git {arguments[0]}' failed: {reason}");
         }
 

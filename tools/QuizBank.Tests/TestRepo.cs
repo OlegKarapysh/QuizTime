@@ -82,7 +82,18 @@ internal sealed class TestRepo : IDisposable
         return report.QuestionFiles;
     }
 
-    public void Dispose() => Directory.Delete(Root, recursive: true);
+    public void Dispose()
+    {
+        if (!Directory.Exists(Root)) return;
+        foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+        {
+            // Git object files are read-only on Windows, which makes Directory.Delete throw UnauthorizedAccessException.
+            if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(Root, recursive: true);
+    }
 
     private string Full(string path) => Path.Combine(Root, path);
 

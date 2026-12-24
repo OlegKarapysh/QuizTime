@@ -40,12 +40,16 @@ public sealed record SqlScript(IReadOnlyList<SqlStatement> Statements, IReadOnly
         {
             if (!lines[i].StartsWith("--", StringComparison.Ordinal))
                 throw new SqlScriptException("Every line of the expected block must start with '--'.", new SourcePosition(i + 1, 1));
-            var content = lines[i][2..];
+            var content = lines[i].TrimEnd('\r')[2..];
             expected.Add(new ExpectedLine(content.StartsWith(' ') ? content[1..] : content, i + 1));
         }
 
-        if (lines.Skip(end + 1).Any(line => line.Trim().Length > 0 && !line.TrimStart().StartsWith("--", StringComparison.Ordinal)))
-            throw new SqlScriptException("Nothing but comments may follow the expected block.", new SourcePosition(end + 2, 1));
+        for (var i = end + 1; i < lines.Length; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.Length > 0 && !trimmed.StartsWith("--", StringComparison.Ordinal))
+                throw new SqlScriptException("Nothing but comments may follow the expected block.", new SourcePosition(i + 1, 1));
+        }
 
         // The expected block is comments, so splitting the whole file finds only the statements.
         return new SqlScript(Split(text), expected, end + 1);

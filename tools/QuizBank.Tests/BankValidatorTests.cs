@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Json.Schema;
 using QuizBank.Validation;
 
 namespace QuizBank.Tests;
@@ -15,6 +17,102 @@ public sealed class BankValidatorTests : IDisposable
 
         Assert.Empty(report.Errors);
         Assert.True(report.Questions > 0);
+    }
+
+    [Fact]
+    public void Calibration_repo_is_valid()
+    {
+        var report = BankValidator.Validate(Path.Combine(RealRepo.Root, "calibration"));
+
+        Assert.Empty(report.Errors);
+        Assert.True(report.Questions > 0);
+    }
+
+    [Fact]
+    public void Symlink_pointer_directories_are_followed()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "options:", CSharpCode);
+        _repo.Write(TestRepo.CheckPath, CSharpCheck);
+
+        var mirror = Path.Combine(_repo.Root, "mirror");
+        Directory.CreateDirectory(mirror);
+        File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
+        File.WriteAllText(Path.Combine(mirror, "roadmaps"), "../roadmaps");
+        File.WriteAllText(Path.Combine(mirror, "concepts"), "../concepts");
+        File.WriteAllText(Path.Combine(mirror, "checks"), "../checks");
+        _repo.Write("mirror/" + TestRepo.QuestionPath, File.ReadAllText(Path.Combine(_repo.Root, TestRepo.QuestionPath)));
+
+        Assert.True(RepoRoot.IsRoot(mirror));
+        var report = BankValidator.Validate(mirror);
+
+        Assert.Empty(report.Errors);
+        Assert.Equal((1, 3, 1, 1), (report.Roadmaps, report.Nodes, report.Concepts, report.Questions));
+
+        _repo.Write(TestRepo.CheckPath, CSharpCheck.Replace("Console.WriteLine(total);", "Console.WriteLine(total + 1);"));
+        var snippetReport = BankValidator.Validate(mirror);
+        Assert.Contains(snippetReport.Errors, e => e.File == TestRepo.CheckPath && e.Message.Contains("The snippet differs"));
+
+        _repo.Write(TestRepo.CheckPath, CSharpCheck);
+        _repo.Write("mirror/private/denylist.txt", "Sample\n");
+        var denylistReport = BankValidator.Validate(mirror);
+        Assert.Contains(denylistReport.Errors, e => e.File == TestRepo.RoadmapPath);
+    }
+
+    [Fact]
+    public void RepoRoot_resolves_symlink_pointers_from_relative_paths()
+    {
+        // Next to the test assembly, not in the temp folder: on Windows that can be on another drive, and no
+        // relative path leads from one drive to another.
+        var bank = Path.Combine(AppContext.BaseDirectory, $"relative-root-{Guid.NewGuid():N}");
+        try
+        {
+            var schema = Directory.CreateDirectory(Path.Combine(bank, "schema")).FullName;
+            File.WriteAllText(Path.Combine(schema, "question.schema.json"), "{}");
+            var mirror = Directory.CreateDirectory(Path.Combine(bank, "mirror")).FullName;
+            File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
+
+            var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), mirror);
+            Assert.False(Path.IsPathRooted(relative));
+            Assert.True(RepoRoot.IsRoot(relative));
+            Assert.Equal(schema, RepoRoot.ResolveDirectory(relative, "schema"));
+        }
+        finally
+        {
+            Directory.Delete(bank, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RepoRoot_skips_an_unreadable_file_where_a_pointer_could_be()
+    {
+        // Find looks in every parent folder, so it can meet an unrelated file named schema that it can't open.
+        var nested = Directory.CreateDirectory(Path.Combine(_repo.Root, "nested")).FullName;
+        using var locked = new FileStream(Path.Combine(nested, "schema"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(_repo.Root, RepoRoot.Find(nested));
+    }
+
+    [Theory]
+    [InlineData("rooted")]
+    [InlineData("../schema\nextra")]
+    [InlineData("../schema\0")]
+    [InlineData("oversized")]
+    [InlineData("../missing-folder")]
+    public void RepoRoot_ignores_invalid_symlink_pointer_files(string kind)
+    {
+        var mirror = Path.Combine(_repo.Root, "mirror");
+        Directory.CreateDirectory(mirror);
+        var content = kind switch
+        {
+            "rooted" => Path.Combine(_repo.Root, "schema"),
+            "oversized" => new string('a', 1025),
+            _ => kind,
+        };
+        var pointerFile = Path.Combine(mirror, "schema");
+        File.WriteAllText(pointerFile, content);
+
+        Assert.Equal(pointerFile, RepoRoot.ResolveDirectory(mirror, "schema"));
+        Assert.False(RepoRoot.IsRoot(mirror));
     }
 
     [Fact]
@@ -237,6 +335,91 @@ public sealed class BankValidatorTests : IDisposable
 
         AssertError(TestRepo.QuestionPath, "blind_solve:",
             "The blind-solve pick (b) differs from the answer (a), so agreed must be false.");
+    }
+
+    [Theory]
+    [InlineData("[a, a]", "/verification/blind_solve/picked: Found duplicates at the following index pairs: [\"(0,1)\"]")]
+    [InlineData("[a, z]", "/verification/blind_solve/picked/1: Value does not match the pattern \"^[a-f]$\"")]
+    [InlineData("[]", "/verification/blind_solve/picked: Value should have at least 1 items")]
+    [InlineData("123", "/verification/blind_solve/picked: Value is \"integer\" but should be \"array, string\"")]
+    [InlineData("z", "/verification/blind_solve/picked: Value does not match the pattern \"^[a-f]$\"")]
+    public void Blind_solve_pick_must_be_an_option_id_or_non_empty_unique_list(string picked, string expectedMessage)
+    {
+        _repo.Replace(TestRepo.QuestionPath, "  check: checks/csharp-001/check.cs", $$"""
+              check: checks/csharp-001/check.cs
+              blind_solve: { model: other-model, picked: {{picked}}, agreed: false, date: 2026-10-29 }
+            """.TrimEnd());
+
+        AssertError(TestRepo.QuestionPath, "blind_solve:", expectedMessage);
+    }
+
+    [Fact]
+    public void Distinct_multi_choice_blind_solve_picks_are_allowed()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "type: single-choice", "type: multi-choice");
+        _repo.Replace(TestRepo.QuestionPath, "answer: a", "answer: [a, b]");
+        _repo.Replace(TestRepo.QuestionPath, "  check: checks/csharp-001/check.cs", """
+              check: checks/csharp-001/check.cs
+              blind_solve: { model: other-model, picked: [b, a], agreed: true, date: 2026-10-29 }
+            """.TrimEnd());
+
+        Assert.Empty(_repo.Validate().Errors);
+    }
+
+    [Fact]
+    public void Nested_not_failure_reports_its_pointer_without_leaking_unmatched_if_errors()
+    {
+        var schema = JsonSchema.FromText("""
+            {
+              "allOf": [
+                { "if": { "properties": { "a": { "const": 1 } } }, "then": {} },
+                { "properties": { "b": { "not": { "const": "bad" } } } }
+              ]
+            }
+            """);
+
+        var error = Assert.Single(BankSchemas.Evaluate(schema, JsonNode.Parse("""{"a":2,"b":"bad"}""")!));
+
+        Assert.Equal(new SchemaError("/b", "not", "The subschema passed evaluation but was expected to fail"), error);
+    }
+
+    [Theory]
+    [InlineData("""{"properties":{"b":{"oneOf":[{"type":"string"},{"type":"boolean"}]}}}""", """{"b":123}""", "oneOf",
+        "Expected 1 matching subschema but found 0")]
+    [InlineData("""{"properties":{"b":{"oneOf":[{"type":"integer"},{"minimum":0}]}}}""", """{"b":5}""", "oneOf",
+        "Expected 1 matching subschema but found 2")]
+    [InlineData("""{"properties":{"b":{"anyOf":[{"type":"string"},{"type":"boolean"}]}}}""", """{"b":123}""", "anyOf",
+        "Value does not match any of the specified schemas")]
+    public void Nested_oneOf_and_anyOf_failures_report_their_pointer_and_keyword(
+        string schemaJson, string instanceJson, string keyword, string expectedMessage)
+    {
+        var schema = JsonSchema.FromText(schemaJson);
+
+        var error = Assert.Single(BankSchemas.Evaluate(schema, JsonNode.Parse(instanceJson)!));
+
+        Assert.Equal(new SchemaError("/b", keyword, expectedMessage), error);
+    }
+
+    [Fact]
+    public void Branch_keyword_errors_are_reported_alongside_regular_errors()
+    {
+        var schema = JsonSchema.FromText("""
+            {
+              "properties": {
+                "a": { "type": "integer" },
+                "b": { "not": { "const": "bad" } }
+              }
+            }
+            """);
+
+        var errors = BankSchemas.Evaluate(schema, JsonNode.Parse("""{"a":"nope","b":"bad"}""")!);
+
+        Assert.Equal(
+            [
+                new SchemaError("/a", "type", "Value is \"string\" but should be \"integer\""),
+                new SchemaError("/b", "not", "The subschema passed evaluation but was expected to fail"),
+            ],
+            errors);
     }
 
     [Fact]

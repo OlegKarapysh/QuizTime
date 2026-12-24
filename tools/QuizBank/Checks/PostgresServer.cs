@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 
 namespace QuizBank.Checks;
@@ -64,8 +65,15 @@ public sealed class PostgresServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _admin.DisposeAsync();
-        if (_containerId is not null) await RemoveContainerAsync(_containerId);
+        try
+        {
+            await _admin.DisposeAsync();
+        }
+        finally
+        {
+            _create.Dispose();
+            if (_containerId is not null) await RemoveContainerAsync(_containerId);
+        }
     }
 
     /// <summary>Runs a server-level command. When the server refuses one, no check can run, so the run stops.</summary>
@@ -97,7 +105,7 @@ public sealed class PostgresServer : IAsyncDisposable
         try
         {
             // Prints the published address, such as 127.0.0.1:55012.
-            var port = (await Docker(cancellationToken, "port", containerId, "5432/tcp")).Stdout.Trim().Split('\n')[0].Split(':')[^1];
+            var port = (await Docker(cancellationToken, "port", containerId, "5432/tcp")).Stdout.Trim().Split('\n')[0].Trim().Split(':')[^1];
             var connectionString = $"Host=127.0.0.1;Port={port};Username=postgres;Password={password};Database=postgres";
             return await ConnectAsync(connectionString, containerId, cancellationToken);
         }
@@ -115,7 +123,8 @@ public sealed class PostgresServer : IAsyncDisposable
 
         var reason = result.TimedOut
             ? "it timed out"
-            : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? $"exit code {result.ExitCode}";
+            : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault()
+              ?? string.Create(CultureInfo.InvariantCulture, $"exit code {result.ExitCode}");
         throw new EnvironmentException(
             $"'docker {arguments[0]}' failed: {reason}. Start Docker, or set {ConnectionVariable} to a PostgreSQL 16 server.");
     }
@@ -132,11 +141,11 @@ public sealed class PostgresServer : IAsyncDisposable
                 try
                 {
                     await using var command = admin.CreateCommand("SHOW server_version_num");
-                    var version = int.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!);
+                    var version = int.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!, CultureInfo.InvariantCulture);
                     if (version / 10000 != 16)
-                        throw new EnvironmentException(
+                        throw new EnvironmentException(string.Create(CultureInfo.InvariantCulture,
                             $"Checks target PostgreSQL 16, but the server runs {version / 10000}. Point {ConnectionVariable} at " +
-                            $"PostgreSQL 16, or unset it to use {Image} in Docker.");
+                            $"PostgreSQL 16, or unset it to use {Image} in Docker."));
                     return new PostgresServer(connectionString, admin, containerId);
                 }
                 catch (Exception e) when (e is NpgsqlException or IOException && containerId is not null && DateTime.UtcNow < deadline)

@@ -124,7 +124,9 @@ public static partial class YamlJson
             _ when IntPattern().IsMatch(value) && long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l)
                 => JsonValue.Create(l),
             _ when FloatPattern().IsMatch(value)
-                => JsonValue.Create(double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture)),
+                && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
+                && double.IsFinite(d)
+                => JsonValue.Create(d),
             _ => JsonValue.Create(value),
         };
     }

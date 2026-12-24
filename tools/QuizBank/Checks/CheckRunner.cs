@@ -19,7 +19,7 @@ public static class CheckRunner
             .Select(q => q.Verification!.Method == VerificationMethod.Sql
                 ? new CheckJob(q.Id, CheckKind.Sql, q.Verification.Check!, NeedsDatabase: true)
                 : new CheckJob(q.Id, CheckKind.Run, q.Verification.Check!,
-                    File.ReadAllText(Path.Combine(root, q.Verification.Check!)).Contains(PostgresServer.ConnectionVariable, StringComparison.Ordinal)))
+                    File.ReadAllText(RepoRoot.ResolvePath(root, q.Verification.Check!)).Contains(PostgresServer.ConnectionVariable, StringComparison.Ordinal)))
             .OrderBy(job => job.Id, StringComparer.Ordinal)
             .ToList();
 

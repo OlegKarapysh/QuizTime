@@ -90,6 +90,14 @@ public sealed class SqlScriptTests
     }
 
     [Fact]
+    public void Expected_block_handles_crlf_line_endings()
+    {
+        var script = SqlScript.Parse("SELECT 1 AS one;\r\n\r\n-- --- expected ---\r\n-- one\r\n-- 1\r\n--\r\n-- --- end expected ---\r\n");
+
+        Assert.Equal([new ExpectedLine("one", 4), new ExpectedLine("1", 5), new ExpectedLine("", 6)], script.Expected);
+    }
+
+    [Fact]
     public void Missing_expected_block_is_reported()
     {
         var error = Assert.Throws<SqlScriptException>(() => SqlScript.Parse("SELECT 1;\n"));
@@ -120,8 +128,9 @@ public sealed class SqlScriptTests
     public void Statements_after_the_expected_block_are_rejected()
     {
         var error = Assert.Throws<SqlScriptException>(() =>
-            SqlScript.Parse("SELECT 1;\n-- --- expected ---\n-- --- end expected ---\nSELECT 2;\n"));
+            SqlScript.Parse("SELECT 1;\n-- --- expected ---\n-- --- end expected ---\n\nSELECT 2;\n"));
 
         Assert.Equal("Nothing but comments may follow the expected block.", error.Message);
+        Assert.Equal(new SourcePosition(5, 1), error.Position);
     }
 }
