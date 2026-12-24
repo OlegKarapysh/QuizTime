@@ -16,7 +16,7 @@ public sealed class LinkCheckerTests : IDisposable
     private readonly List<TimeSpan> _delays = [];
 
     // The waits other than the gap between two requests to one site.
-    private IEnumerable<TimeSpan> RetryWaits => _delays.Where(delay => delay != LinkChecker.RequestGap);
+    private IEnumerable<TimeSpan> RetryWaits => _delays.Where(delay => delay != PageFetcher.RequestGap);
 
     public void Dispose() => _repo.Dispose();
 
@@ -175,7 +175,7 @@ public sealed class LinkCheckerTests : IDisposable
         gap.SetResult();
         Assert.Empty((await run).Errors);
         Assert.Equal(3, handler.Requests.Count);
-        Assert.Equal([LinkChecker.RequestGap], _delays);
+        Assert.Equal([PageFetcher.RequestGap], _delays);
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed class LinkCheckerTests : IDisposable
         await CheckAsync(handler);
 
         Assert.Equal(9, handler.Requests.Count);
-        Assert.Equal(8, _delays.Count(delay => delay == LinkChecker.RequestGap));
+        Assert.Equal(8, _delays.Count(delay => delay == PageFetcher.RequestGap));
     }
 
     [Fact]
