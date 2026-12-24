@@ -91,13 +91,13 @@ tools/solver-input middlewares-001
 ## Try the roadmap app
 
 The app shows the roadmap with one quiz per node and ends each quiz with your gaps and what to
-read for them. Results stay in your browser. `pages.yml` deploys it from `main` with `reviewed`
-questions only, and a node with fewer than 3 of those shows "coming soon".
+read for them. Results stay in your browser. `pages.yml` deploys it from `main` with the
+`verified` and `reviewed` questions, and a node with fewer than 3 of those shows "coming soon".
 
-To try it locally with the `verified` questions as well (needs Node 22):
+To run it locally (needs Node 22):
 
 ```bash
-tools/build-app-data --preview
+tools/build-app-data
 ```
 
 ```bash

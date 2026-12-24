@@ -2,9 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "app-preview",
+      "name": "app",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "app", "run", "serve:preview", "--", "--port", "4173", "--strictPort"],
+      "runtimeArgs": ["--prefix", "app", "run", "serve", "--", "--port", "4173", "--strictPort"],
       "port": 4173
     }
   ]

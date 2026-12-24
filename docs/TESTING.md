@@ -49,7 +49,7 @@ Vitest, in `app/src/*.test.ts`, next to the code. Run all of them with `npm --pr
 
 - **Rules** (`quiz.ts`, `scoring.ts`, `results.ts`, `router.ts`, `text.ts`) are tested directly, with made-up questions from `fixtures.ts` and a random source that repeats.
 - **Pages** are tested through `startApp` in jsdom, as a person uses them: open an address, press a button by its text, read the page. "Reload" means starting the app again on the same `localStorage`.
-- **The real bank:** `bank.test.ts` reads what `tools/build-app-data --preview` wrote, checks that it has the shape `bank.ts` declares, and shows and scores every verified question. `tools/verify` writes that file first.
+- **The real bank:** `bank.test.ts` reads what `tools/build-app-data` wrote, checks that it has the shape `bank.ts` declares, and shows and scores every question in it. `tools/verify` writes that file first.
 - jsdom has no layout, no Content-Security-Policy and no real keyboard, so check those in a browser (see "Verifying your change").
 
 ## Verifying questions
@@ -86,7 +86,7 @@ Re-run calibration whenever `SKILL.md`, a subagent prompt or the model behind a 
 | A schema | Run `tools/validate` on the whole bank, and add tests for the constraint in both directions. |
 | A workflow | Push the branch and watch the run with `gh run watch`. A workflow isn't verified until it has run. `weekly-recheck.yml` and `pages.yml` only run from `main`: run their scripts locally, and say in the PR that the first real run is still to come. |
 | A skill or subagent prompt | Run gate calibration. |
-| The app | `tools/build-app-data --preview`, `npm --prefix app run build:preview`, then `serve:preview` and open `localhost:4173/QuizTime/`. Take one node quiz end to end with a wrong answer, reload, and confirm the result persisted. Try it with the keyboard and at phone width, and check that no request leaves the site. |
+| The app | `tools/build-app-data`, `npm --prefix app run build`, then `serve` and open `localhost:4173/QuizTime/`. Take one node quiz end to end with a wrong answer, reload, and confirm the result persisted. Try it with the keyboard and at phone width, and check that no request leaves the site. |
 | Docs only | Check that every command and path you mention exists. |
 
 Say in the PR what you ran and what you couldn't run (for example, Docker unavailable). "Should work" isn't verification.
@@ -98,7 +98,7 @@ Say in the PR what you ran and what you couldn't run (for example, Docker unavai
   - `tools/recheck-report` writes the issue text from what the two tools printed. It lists a question for quarantine only when its check failed or its link is broken. A tool that printed no summary line didn't finish (Docker or the build failed, or it timed out), so it lists no questions. A page that stayed unreachable (429, 5xx, no answer), a lost database connection or an unreachable NuGet feed is listed under "Not checked".
   - Exit codes can't make that distinction: a rate-limited page exits with 1, and so does a tool that doesn't build. If you reword a summary line or one of those messages, `RecheckReportTests` fails until `ToolOutput` matches again.
   - Scheduled and manual runs need the workflow file on `main`, so a change to it only runs for real after the merge. GitHub turns scheduled workflows off in a public repo after 60 days without activity.
-- **`pages.yml`** (now): on pushes to `main`. It runs `tools/build-app-data`, builds the app and deploys it to GitHub Pages. It never passes `--preview`, and the build stops when the data says it's a preview.
+- **`pages.yml`** (now): on pushes to `main`. It runs `tools/build-app-data`, builds the app and deploys it to GitHub Pages.
   - It needs Pages turned on once: Settings → Pages → Source: GitHub Actions. Until then the deploy job fails.
   - It doesn't wait for `ci.yml`. PRs must be green before merge, and `tools/build-app-data` refuses a bank that fails validation.
 

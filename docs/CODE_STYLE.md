@@ -108,7 +108,7 @@ What makes a good question (no trivia, option lengths, explanations, sources) is
 - No packages in the shipped app: `package.json` has only `devDependencies`, with exact versions and a lock file. Adding one that ships needs a good reason.
 - No external requests, accounts, analytics or cookies. Results stay in `localStorage`. The Content-Security-Policy that `vite.config.ts` puts in the page enforces it, so don't loosen it to make something work.
 - Bank text is data. Build elements with `h()` and show text with `inlineText` or `richText`, which only create text nodes. Never use `innerHTML`; the policy blocks it in browsers that support Trusted Types.
-- The app reads JSON that `tools/build-app-data` wrote, built into the bundle. It never parses YAML in the browser. The deployed build takes `reviewed` questions only.
+- The app reads JSON that `tools/build-app-data` wrote, built into the bundle. It never parses YAML in the browser. Only `verified` and `reviewed` questions go in.
 - Keep rules apart from pages: `quiz.ts`, `scoring.ts` and `results.ts` don't touch the page, and `views/` holds what's on it.
 - Single- and multi-choice options keep the bank's order, because explanations name them by letter ("option d").
 - `#/<roadmap>/<node-id>` addresses are permanent. Other sites link to them.

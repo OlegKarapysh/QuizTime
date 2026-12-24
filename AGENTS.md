@@ -8,7 +8,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 [docs/PLAN.md](docs/PLAN.md) is the source of truth for what to build. Its "Decisions locked in" table holds requirements, not suggestions: ask Oleh before changing one.
 
-**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job), 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) and 4 (the first weekly batch: 38 new questions rebuilt from past quizzes, plus the first week's review questions) are done. Milestone 5 (the roadmap app) is built but not done: its acceptance check needs GitHub Pages turned on and a node with at least 3 `reviewed` questions. Update this line when a milestone's acceptance check passes.
+**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job), 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) and 4 (the first weekly batch: 38 new questions rebuilt from past quizzes, plus the first week's review questions) are done. Milestone 5 (the roadmap app) is built but not done: its acceptance check is a node quiz taken on the live site, which needs GitHub Pages turned on. Update this line when a milestone's acceptance check passes.
 
 ## Repo map
 
@@ -26,7 +26,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 | `tools/verify`, `tools/format` | Dev scripts | now |
 | `.github/workflows/ci.yml` | CI on PRs and `main`: `tools/verify`, run-checks and check-links, actionlint | now |
 | `.github/workflows/weekly-recheck.yml` | Every check and link once a week; a failure opens an issue listing the questions to quarantine | now |
-| `.github/workflows/pages.yml` | On push to `main`: build the app with the reviewed questions and deploy it to GitHub Pages | now |
+| `.github/workflows/pages.yml` | On push to `main`: build the app with the verified and reviewed questions and deploy it to GitHub Pages | now |
 | `.claude/` | Claude Code settings, hooks, the app's launch config and the `small-commits` skill | now |
 | `.claude/skills/write-quiz-batch/`, `.claude/agents/` | Batch skill (gates 3-5, calibration), blind-solver, adversarial-reviewer | now |
 | `calibration/` | Questions with planted faults for gate calibration; a bank root of its own (`--root calibration`), never in the pool | now |
@@ -50,10 +50,9 @@ This table is the canonical command list. Other docs show a subset and link here
 | `tools/check-links` | Open every source link and check its page and anchor (network). Takes ids or `--changed-since` too. |
 | `tools/solver-input <id>...` | Gate 3: print what the blind solver may see of a question (no answer, explanation or sources) |
 | `tools/recheck-report --checks <file> --links <file> --run-url <url>` | Turn the saved output of run-checks and check-links into the weekly re-check's issue text. `weekly-recheck.yml` runs it. |
-| `tools/build-app-data` | Write the app's questions to `app/data/reviewed/`: `reviewed` ones only. `pages.yml` runs it. |
-| `tools/build-app-data --preview` | The same plus `verified` ones, to `app/data/preview/`, for the local preview and the app's tests. Never deployed. |
-| `npm --prefix app run dev` | The app with the preview questions, at `localhost:5173/QuizTime/`, reloading on every edit. Run `tools/build-app-data --preview` first. |
-| `npm --prefix app run build:preview`, then `serve:preview` | The app as it's deployed, but with the preview questions |
+| `tools/build-app-data` | Write the `verified` and `reviewed` questions to `app/data/` for the app. `pages.yml` runs it. |
+| `npm --prefix app run dev` | The app at `localhost:5173/QuizTime/`, reloading on every edit. Run `tools/build-app-data` first. |
+| `npm --prefix app run build`, then `serve` | The app as it's deployed, at `localhost:4173/QuizTime/` |
 | `npm --prefix app test` | The app's tests |
 | `tools/validate --root calibration` | Any tool on the calibration questions instead of the bank (run from the repo root) |
 | `dotnet test --solution QuizTime.slnx` | All tool tests. Database tests skip without Docker. |
@@ -95,7 +94,7 @@ Never force-push `main`, rewrite published history, or skip hooks with `--no-ver
 - Checks run with `dotnet run checks/<id>/check.cs`. They take `#:sdk` and `#:package Name@1.2.3` directives at the top. The first run restores packages and is slow.
 - Database checks use PostgreSQL 16 in Docker, never a local server: `tools/run-checks` starts `postgres:16.15` itself, locally and in CI. `QUIZTIME_PG` overrides it, but run-checks refuses a server that isn't 16, and local installs are often newer.
 - The bank's YAML is read with YAML 1.2 core rules: `yes` and `no` stay strings, but an unquoted `10.0` becomes a number and fails the schema. Quote versions: `dotnet: "10.0"`.
-- The deployed app shows only `reviewed` questions, and a production build refuses data written with `--preview`. To see the app with real content before questions are reviewed, use the local preview. Don't point `npm run build` at other data.
+- Merging a question to `main` as `verified` puts it in the coworker-facing app right away. Quarantining it takes it out with the next push to `main`.
 - `tools/QuizBank/App/AppData.cs` and `app/src/bank.ts` describe the same JSON. Change them together; `app/src/bank.test.ts` fails when they differ.
 - The claude.ai daily run downloads the repo tarball from `codeload.github.com` (`github.io` is blocked there), so question files must be usable straight from the repo, without a build step.
 - Package versions live in `tools/Directory.Packages.props` (central package management). Project files reference packages without a version.
