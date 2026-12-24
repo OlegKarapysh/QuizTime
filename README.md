@@ -21,8 +21,7 @@ The full plan, decisions and milestones are in [docs/PLAN.md](docs/PLAN.md).
 | `.claude/` | Claude Code settings, the batch skill and its blind-solver and adversarial-reviewer subagents |
 | `private/` | Git-ignored: weekly exports and the name denylist |
 
-Still to come, by milestone: the rest of the first weekly batch, its review questions (4);
-the roadmap app in `app/` (5).
+Still to come: the roadmap app in `app/` (milestone 5).
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md), with the style in
 [docs/CODE_STYLE.md](docs/CODE_STYLE.md) and the testing strategy in
