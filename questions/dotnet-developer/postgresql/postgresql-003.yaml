@@ -33,26 +33,26 @@ answer: a
 
 explanation:
   takeaway: >-
-    PostgreSQL `text` compares case-sensitively, so a plain UNIQUE index accepts
-    both spellings, and an index on `email` can't serve `lower(email)`. Use
-    `citext`, or index `lower(email)`.
+    By default PostgreSQL `text` compares case-sensitively, so a plain UNIQUE
+    index accepts both spellings, and it can't serve `lower(email)`. A unique
+    index on `lower(email)` fixes both.
   details: |
     With the default collation, `'Ann@shop.example' = 'ann@shop.example'` is
     false. The UNIQUE constraint's index compares the same way, so the second
     signup is a different value and gets in, whenever it happens.
 
     The B-tree index behind UNIQUE stores `email`, but the login filters on
-    `lower(email)`, a different expression. An index serves only the expression
-    it was built on, so the planner scans every row and lowercases each one.
-    The check shows a Seq Scan even with sequential scans disabled.
+    `lower(email)`, a different expression. The planner can use an index for a
+    condition only when the condition is on what's indexed, so here it scans
+    every row and lowercases each email, even with `enable_seqscan` off.
 
     Option d gets the plan right but blames concurrency; two signups minutes
     apart get in just the same. Option c assumes the planner can see through
     `lower()`; it can't.
 
-    Fix both with a `citext` column, which compares case-insensitively and makes
-    UNIQUE do so too, or with a unique index on `lower(email)` and queries that
-    compare `lower(email)` with a lowercased value.
+    Merge the duplicates, then add a unique index on `lower(email)`; the login
+    query can stay. A `citext` column also makes UNIQUE ignore case, but then
+    compare `email` itself, since `lower(email)` can't use that index either.
 
 sources:
   - kind: proof
@@ -69,5 +69,7 @@ sources:
 verification:
   method: sql
   check: checks/postgresql-003/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds; b, c, d refuted; both sources confirmed. Nit: the details could say a non-deferrable UNIQUE constraint is checked immediately." }
 
-status: draft
+status: verified
