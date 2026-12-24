@@ -107,7 +107,8 @@ public sealed class PostgresServer : IAsyncDisposable
                 "--label", "quiztime=run-checks", Image);
 
             // Prints the published address, such as 127.0.0.1:55012.
-            var port = (await Docker(cancellationToken, "port", container, "5432/tcp")).Stdout.Trim().Split('\n')[0].Trim().Split(':')[^1];
+            var address = Text.Lines((await Docker(cancellationToken, "port", container, "5432/tcp")).Stdout)[0];
+            var port = address.Split(':')[^1];
             var connectionString = $"Host=127.0.0.1;Port={port};Username=postgres;Password={password};Database=postgres";
             return await ConnectAsync(connectionString, container, cancellationToken);
         }
@@ -121,14 +122,11 @@ public sealed class PostgresServer : IAsyncDisposable
     private static async Task<ProcessResult> Docker(CancellationToken cancellationToken, params string[] arguments)
     {
         var result = await ProcessRunner.RunAsync("docker", arguments, ".", DockerTimeout, cancellationToken);
-        if (result.ExitCode == 0 && !result.TimedOut) return result;
-
-        var reason = result.TimedOut
-            ? "it timed out"
-            : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault()
-              ?? string.Create(CultureInfo.InvariantCulture, $"exit code {result.ExitCode}");
-        throw new EnvironmentException(
-            $"'docker {arguments[0]}' failed: {reason}. Start Docker, or set {ConnectionVariable} to a PostgreSQL 16 server.");
+        return result.Succeeded
+            ? result
+            : throw new EnvironmentException(
+                $"'docker {arguments[0]}' failed: {result.FailureReason(Text.Lines(result.Stderr).LastOrDefault())}. " +
+                $"Start Docker, or set {ConnectionVariable} to a PostgreSQL 16 server.");
     }
 
     /// <summary>Waits for the server to accept connections, then makes sure it is PostgreSQL 16.</summary>

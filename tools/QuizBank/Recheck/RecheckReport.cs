@@ -71,7 +71,7 @@ public static partial class RecheckReport
         var shown = lines.SkipLast(1).TakeWhile(line => (length += line.Length + 1) <= MaxBlockLength).ToList();
 
         var left = lines.Count - 1 - shown.Count;
-        if (left > 0) shown.Add(string.Create(CultureInfo.InvariantCulture, $"({left} more {(left == 1 ? "line" : "lines")} in the run's log)"));
+        if (left > 0) shown.Add($"({Text.Count(left, "more line")} in the run's log)");
         shown.Add(lines[^1]);
 
         // The fence has to be longer than any run of backticks inside it.
