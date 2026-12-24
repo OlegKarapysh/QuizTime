@@ -1,5 +1,7 @@
+using System.Globalization;
 using Npgsql;
 using QuizBank.Validation;
+using QuizBank.Yaml;
 
 namespace QuizBank.Checks;
 
@@ -14,22 +16,20 @@ public static class SqlCheck
 {
     private static readonly TimeSpan StatementTimeout = TimeSpan.FromSeconds(60);
 
-    public static async Task<CheckResult> RunAsync(CheckJob job, string root, string connectionString, CancellationToken cancellationToken)
+    /// <param name="statementTimeout">How long one statement may take; 60 seconds by default.</param>
+    public static async Task<CheckResult> RunAsync(
+        CheckJob job, string root, string connectionString, CancellationToken cancellationToken, TimeSpan? statementTimeout = null)
     {
         SqlScript script;
+        SqlOutput output;
         try
         {
             script = SqlScript.Parse(await File.ReadAllTextAsync(RepoRoot.ResolvePath(root, job.Path), cancellationToken));
+            output = await ExecuteAsync(script.Statements, connectionString, statementTimeout ?? StatementTimeout, cancellationToken);
         }
         catch (SqlScriptException e)
         {
             return CheckResult.Fail(job, new Diagnostic(job.Path, e.Position.Line, e.Position.Column, e.Message));
-        }
-
-        SqlOutput output;
-        try
-        {
-            output = await ExecuteAsync(script.Statements, connectionString, cancellationToken);
         }
         catch (NpgsqlException e)
         {
@@ -46,7 +46,8 @@ public static class SqlCheck
     /// the script, as psql does. Blank lines separate the blocks. Statements without a result set (DDL, plain INSERT)
     /// print nothing.
     /// </summary>
-    public static async Task<SqlOutput> ExecuteAsync(IReadOnlyList<SqlStatement> statements, string connectionString, CancellationToken cancellationToken)
+    private static async Task<SqlOutput> ExecuteAsync(
+        IReadOnlyList<SqlStatement> statements, string connectionString, TimeSpan statementTimeout, CancellationToken cancellationToken)
     {
         var lines = new List<string>();
         await using var connection = new NpgsqlConnection(connectionString);
@@ -60,7 +61,7 @@ public static class SqlCheck
                 await using var command = new NpgsqlCommand(statement.Text, connection)
                 {
                     AllResultTypesAreUnknown = true,
-                    CommandTimeout = (int)StatementTimeout.TotalSeconds,
+                    CommandTimeout = (int)statementTimeout.TotalSeconds,
                 };
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 do
@@ -76,8 +77,19 @@ public static class SqlCheck
             catch (PostgresException e)
             {
                 if (lines.Count > 0) lines.Add("");
-                lines.Add($"ERROR {e.SqlState}: {e.MessageText}");
+                lines.Add($"ERROR {e.SqlState}: {OnOneLine(e.MessageText)}");
                 return new SqlOutput(lines, statement.Line);
+            }
+            catch (NpgsqlException e) when (e.InnerException is TimeoutException)
+            {
+                throw new SqlScriptException(
+                    string.Create(CultureInfo.InvariantCulture, $"The statement did not finish in {statementTimeout.TotalSeconds:0} seconds."),
+                    new SourcePosition(statement.Line, 1));
+            }
+            catch (NotSupportedException)
+            {
+                // The one kind of statement Npgsql refuses: COPY needs a stream to read from or write to.
+                throw new SqlScriptException("A check can't run COPY; use INSERT or SELECT.", new SourcePosition(statement.Line, 1));
             }
 
             lines.AddRange(printed);
@@ -87,7 +99,10 @@ public static class SqlCheck
     }
 
     private static string Value(NpgsqlDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal) ? "NULL" : reader.GetString(ordinal).Replace("\n", "\\n");
+        reader.IsDBNull(ordinal) ? "NULL" : OnOneLine(reader.GetString(ordinal));
+
+    // The expected block has one line per row or error.
+    private static string OnOneLine(string text) => text.Replace("\n", "\\n");
 
     private static CheckResult Compare(CheckJob job, SqlScript script, SqlOutput output)
     {

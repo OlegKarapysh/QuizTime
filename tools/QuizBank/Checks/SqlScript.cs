@@ -8,7 +8,7 @@ public sealed record SqlStatement(string Text, int Line);
 /// <summary>One line of the expected block: its text without the leading "--", and its line in the file.</summary>
 public sealed record ExpectedLine(string Text, int Line);
 
-/// <summary>A check.sql that could not be read: the message and where it points.</summary>
+/// <summary>A check.sql that could not be read, or run to its end: the message and where it points.</summary>
 public sealed class SqlScriptException(string message, SourcePosition position) : Exception(message)
 {
     public SourcePosition Position { get; } = position;
