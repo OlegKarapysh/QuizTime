@@ -162,6 +162,34 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task Changed_since_covers_only_the_questions_that_changed()
+    {
+        using var repo = new TestRepo();
+        using var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html></html>") });
+        await repo.CommitAllAsync();
+        string[] args = ["check-links", "--root", repo.Root, "--changed-since", "main"];
+
+        var unchanged = await RunAsync(args, handler);
+        repo.Replace(TestRepo.QuestionPath, "title: String interning", "title: Interning");
+        var changed = await RunAsync(args, handler);
+
+        Assert.Equal((0, "check-links: OK, 0 links in 0 questions\n", ""), unchanged);
+        Assert.Equal((0, "check-links: OK, 1 link in 1 question\n", ""), changed);
+    }
+
+    [Fact]
+    public async Task Changed_since_an_unknown_ref_exits_with_2()
+    {
+        using var repo = new TestRepo();
+        await repo.CommitAllAsync();
+
+        var (exitCode, stdout, stderr) = await RunAsync("run-checks", "--root", repo.Root, "--changed-since", "no-such-ref");
+
+        Assert.Equal((2, ""), (exitCode, stdout));
+        Assert.StartsWith("'git diff' failed: ", stderr);
+    }
+
+    [Fact]
     public async Task Check_links_skips_retired_questions()
     {
         using var repo = new TestRepo();

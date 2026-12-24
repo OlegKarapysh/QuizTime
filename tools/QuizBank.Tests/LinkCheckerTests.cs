@@ -141,6 +141,21 @@ public sealed class LinkCheckerTests : IDisposable
     }
 
     [Fact]
+    public async Task Retry_after_can_be_a_date()
+    {
+        var first = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        first.Headers.RetryAfter = new(DateTimeOffset.UtcNow.AddHours(1));
+        var second = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        second.Headers.RetryAfter = new(DateTimeOffset.UtcNow.AddHours(-1));
+        var responses = new Queue<HttpResponseMessage>([first, second, Html(Page)]);
+
+        var report = await CheckAsync(new FakeHandler(_ => responses.Dequeue()));
+
+        Assert.Empty(report.Errors);
+        Assert.Equal([TimeSpan.FromMinutes(1), TimeSpan.Zero], RetryWaits);
+    }
+
+    [Fact]
     public async Task Persistent_server_errors_fail_after_three_attempts()
     {
         var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));

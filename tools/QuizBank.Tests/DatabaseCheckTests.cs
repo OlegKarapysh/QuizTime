@@ -77,6 +77,27 @@ public sealed class DatabaseCheckTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task Output_that_ends_before_the_expected_block_fails()
+    {
+        _repo.UseSqlCheck(Orders + """
+            SELECT id FROM orders WHERE id = 1;
+
+            -- --- expected ---
+            -- id
+            -- 1
+            -- 2
+            -- --- end expected ---
+            """);
+
+        var result = await RunAsync();
+
+        Assert.Equal(
+            $"{TestRepo.SqlCheckPath}:{_repo.LineOf(TestRepo.SqlCheckPath, "-- 2")}:1: FAIL csharp-001: " +
+            "the expected block says '2' here, but the output ended. The full output follows.",
+            Assert.Single(result.Errors).ToString());
+    }
+
+    [Fact]
     public async Task Values_print_in_postgres_text_format()
     {
         _repo.UseSqlCheck("""

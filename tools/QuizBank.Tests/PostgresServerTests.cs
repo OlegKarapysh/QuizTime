@@ -43,13 +43,8 @@ public sealed class PostgresServerTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs sh.");
 
-        // A docker that logs its arguments and, like one that pulls the image first, doesn't return from run.
-        var log = Path.Combine(_folder, "docker.log");
-        var docker = Path.Combine(_folder, "docker");
-        await File.WriteAllTextAsync(docker, $"#!/bin/sh\necho \"$@\" >> '{log}'\n[ \"$1\" != run ] || sleep 60\n", TestContext.Current.CancellationToken);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(docker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Set("PATH", $"{_folder}:{Environment.GetEnvironmentVariable("PATH")}");
-        Set(PostgresServer.ConnectionVariable, null);
+        // Like one that pulls the image first, this docker doesn't return from run.
+        var log = await UseDockerAsync("[ \"$1\" != run ] || sleep 60");
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
         var start = PostgresServer.StartAsync(TextWriter.Null, cancellation.Token);
@@ -57,7 +52,54 @@ public sealed class PostgresServerTests : IDisposable
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start);
 
-        var calls = await File.ReadAllLinesAsync(log, TestContext.Current.CancellationToken);
+        AssertContainerIsRemoved(await File.ReadAllLinesAsync(log, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    // Docker explains itself last, after its progress messages.
+    [InlineData("echo Pulling >&2; echo 'Cannot connect to the Docker daemon' >&2; exit 1", "Cannot connect to the Docker daemon")]
+    [InlineData("exit 125", "exit code 125")]
+    public async Task Docker_that_fails_is_an_environment_error(string run, string reason)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs sh.");
+        var log = await UseDockerAsync($"[ \"$1\" != run ] || {{ {run}; }}");
+
+        var error = await Assert.ThrowsAsync<EnvironmentException>(() =>
+            PostgresServer.StartAsync(TextWriter.Null, TestContext.Current.CancellationToken));
+
+        Assert.Equal($"'docker run' failed: {reason}. Start Docker, or set QUIZTIME_PG to a PostgreSQL 16 server.", error.Message);
+        AssertContainerIsRemoved(await File.ReadAllLinesAsync(log, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Server_that_is_not_PostgreSQL_16_is_refused()
+    {
+        using var server = new FakePostgres("150004");
+        Set(PostgresServer.ConnectionVariable, server.ConnectionString);
+
+        var error = await Assert.ThrowsAsync<EnvironmentException>(() =>
+            PostgresServer.StartAsync(TextWriter.Null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            "Checks target PostgreSQL 16, but the server runs 15. Point QUIZTIME_PG at PostgreSQL 16, or unset it to use postgres:16.15 in Docker.",
+            error.Message);
+    }
+
+    /// <summary>Puts a docker on the PATH that logs its arguments and then runs this sh script. Returns the log's path.</summary>
+    private async Task<string> UseDockerAsync(string script)
+    {
+        var log = Path.Combine(_folder, "docker.log");
+        var docker = Path.Combine(_folder, "docker");
+        await File.WriteAllTextAsync(docker, $"#!/bin/sh\necho \"$@\" >> '{log}'\n{script}\n", TestContext.Current.CancellationToken);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(docker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Set("PATH", $"{_folder}:{Environment.GetEnvironmentVariable("PATH")}");
+        Set(PostgresServer.ConnectionVariable, null);
+        return log;
+    }
+
+    /// <summary>Asserts that docker was called to run a container, and then only to remove that one.</summary>
+    private static void AssertContainerIsRemoved(string[] calls)
+    {
         var run = calls[0].Split(' ');
         var name = run[Array.IndexOf(run, "--name") + 1];
         Assert.StartsWith("quiztime-run-checks-", name);
