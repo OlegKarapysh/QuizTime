@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Writes the roadmap app's data from the bank: app/data/reviewed/<roadmap>.json, reviewed questions only.
-# --preview adds the verified questions and writes to app/data/preview/ instead, for trying the app locally.
+# Writes the roadmap app's data from the bank: app/data/<roadmap>.json, with the verified and reviewed questions.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 exec dotnet run --project "$root/tools/QuizBank" --verbosity quiet -- build-app-data --root "$root" "$@"

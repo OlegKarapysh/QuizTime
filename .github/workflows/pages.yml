@@ -1,6 +1,6 @@
 name: Pages
 
-# Deploys the roadmap app with the reviewed questions on main. The first deploy needs GitHub Pages turned on:
+# Deploys the roadmap app with the verified and reviewed questions on main. The first deploy needs GitHub Pages turned on:
 # Settings > Pages > Build and deployment > Source: GitHub Actions.
 on:
   push:
@@ -31,7 +31,6 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      # Reviewed questions only. The app's build refuses data written with --preview.
       - name: Build the JSON
         run: tools/build-app-data
 

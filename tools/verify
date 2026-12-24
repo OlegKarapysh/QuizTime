@@ -22,8 +22,6 @@ step "validate: calibration"
 tools/validate --root calibration
 step "app: data"
 tools/build-app-data
-# The app's tests read the whole verified bank. The build below only ever takes the reviewed questions.
-tools/build-app-data --preview
 step "app: lint, types, tests, build"
 # Installs the packages when they're missing or older than the lock file.
 [[ app/node_modules/.package-lock.json -nt app/package-lock.json ]] || npm --prefix app ci

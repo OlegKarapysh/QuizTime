@@ -33,7 +33,6 @@ export const ordering = question('shop-003', { type: 'ordering', answer: ['c', '
 export const roadmap: Roadmap = {
   id: 'dotnet-developer',
   title: 'Sample roadmap',
-  preview: false,
   nodes: [
     { id: 'store', title: 'Store', questions: [] },
     { id: 'shop', title: 'Shop', parent: 'store', questions: [single, multi, ordering] },

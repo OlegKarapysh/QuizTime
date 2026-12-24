@@ -4,44 +4,26 @@ import { defineConfig, type Plugin } from 'vite';
 /** The project's address on GitHub Pages: https://<owner>.github.io/QuizTime/. */
 const BASE = '/QuizTime/';
 
-export default defineConfig(({ mode }) => {
-  const isPreview = mode === 'preview';
-  return {
-    base: BASE,
-    plugins: [bank(isPreview), contentSecurityPolicy()],
-    // Apart from dist/, the only folder pages.yml deploys.
-    build: { outDir: isPreview ? 'dist-preview' : 'dist' },
-  };
-});
+export default defineConfig({ base: BASE, plugins: [bank(), contentSecurityPolicy()] });
 
 /**
  * Provides `virtual:bank`: the JSON from tools/build-app-data, built into the bundle, so the page and its questions
- * always come from the same deploy. A production build refuses a preview's questions.
+ * always come from the same deploy.
  */
-function bank(isPreview: boolean): Plugin {
-  const file = new URL(`./data/${isPreview ? 'preview' : 'reviewed'}/dotnet-developer.json`, import.meta.url);
-  const command = `tools/build-app-data${isPreview ? ' --preview' : ''}`;
+function bank(): Plugin {
   return {
     name: 'bank',
     resolveId: (id) => (id === 'virtual:bank' ? '\0virtual:bank' : undefined),
     load(id) {
       if (id !== '\0virtual:bank') return undefined;
-      let json: string;
       try {
-        json = readFileSync(file, 'utf8');
+        const json = readFileSync(new URL('./data/dotnet-developer.json', import.meta.url), 'utf8');
+        return `export default JSON.parse(${JSON.stringify(json)});`;
       } catch {
-        return this.error(`The app has no questions to build with. Run ${command} first.`);
+        return this.error('The app has no questions to build with. Run tools/build-app-data first.');
       }
-      checkPool(json, isPreview);
-      return `export default JSON.parse(${JSON.stringify(json)});`;
     },
   };
-}
-
-/** Throws unless the file says it was built for this kind of build: only reviewed questions may be deployed. */
-export function checkPool(json: string, isPreview: boolean): void {
-  const { preview } = JSON.parse(json) as { preview?: unknown };
-  if (preview !== isPreview) throw new Error(`Expected questions with "preview": ${isPreview}, but got ${preview}.`);
 }
 
 /**

@@ -16,11 +16,11 @@ public sealed class AppDataTests : IDisposable
     public void Dispose() => _repo.Dispose();
 
     [Fact]
-    public void Reviewed_question_is_written_with_what_the_quiz_shows()
+    public void Verified_question_is_written_with_what_the_quiz_shows()
     {
-        SetStatus("reviewed");
+        SetStatus("verified");
 
-        var node = Build(preview: false)["nodes"]!.AsArray()[1]!;
+        var node = Build()["nodes"]!.AsArray()[1]!;
 
         AssertJson("""
             {
@@ -68,26 +68,13 @@ public sealed class AppDataTests : IDisposable
             {
               "id": "sample",
               "title": "Sample",
-              "preview": false,
               "nodes": [
                 { "id": "language", "title": "Language", "questions": [] },
                 { "id": "csharp", "title": "C#", "parent": "language", "questions": [] },
                 { "id": "linq", "title": "LINQ", "parent": "language", "questions": [] }
               ]
             }
-            """, Build(preview: false));
-    }
-
-    [Theory]
-    [InlineData("draft")]
-    [InlineData("verified")]
-    [InlineData("quarantined")]
-    [InlineData("retired")]
-    public void Only_reviewed_questions_reach_the_app(string status)
-    {
-        SetStatus(status);
-
-        Assert.Empty(QuestionIds(Build(preview: false)));
+            """, Build());
     }
 
     [Theory]
@@ -96,20 +83,17 @@ public sealed class AppDataTests : IDisposable
     [InlineData("draft", false)]
     [InlineData("quarantined", false)]
     [InlineData("retired", false)]
-    public void Preview_adds_verified_questions_and_says_so(string status, bool included)
+    public void Only_verified_and_reviewed_questions_reach_the_app(string status, bool included)
     {
         SetStatus(status);
 
-        var roadmap = Build(preview: true);
-
-        Assert.True((bool)roadmap["preview"]!);
-        Assert.Equal(included ? ["csharp-001"] : [], QuestionIds(roadmap));
+        Assert.Equal(included ? ["csharp-001"] : [], QuestionIds(Build()));
     }
 
     [Fact]
     public void Multi_choice_answer_and_code_are_written()
     {
-        SetStatus("reviewed");
+        SetStatus("verified");
         _repo.Replace(TestRepo.QuestionPath, "type: single-choice", "type: multi-choice");
         _repo.Replace(TestRepo.QuestionPath, "answer: a", "answer: [a, b]");
         _repo.Replace(TestRepo.QuestionPath, "picked: a", "picked: [a, b]");
@@ -119,17 +103,17 @@ public sealed class AppDataTests : IDisposable
         _repo.Replace(TestRepo.QuestionPath, "stem: What does this print?",
             "stem: What does this print?\ncode:\n  lang: csharp\n  text: |\n    Console.WriteLine(\"<b>\");\n");
 
-        var question = Build(preview: false)["nodes"]![1]!["questions"]![0]!;
+        var question = Build()["nodes"]![1]!["questions"]![0]!;
 
         AssertJson("""["a", "b"]""", question["answer"]!);
         AssertJson("""{ "lang": "csharp", "text": "Console.WriteLine(\"<b>\");\n" }""", question["code"]!);
     }
 
-    private JsonNode Build(bool preview)
+    private JsonNode Build()
     {
         var report = _repo.Validate();
         Assert.Empty(report.Errors);
-        var roadmap = AppData.Build(Assert.Single(report.RoadmapFiles).Value, report.QuestionFiles.Select(file => file.Value), preview);
+        var roadmap = AppData.Build(Assert.Single(report.RoadmapFiles).Value, report.QuestionFiles.Select(file => file.Value));
         return JsonNode.Parse(AppData.ToJson(roadmap))!;
     }
 

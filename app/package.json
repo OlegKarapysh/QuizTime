@@ -6,11 +6,9 @@
     "node": ">=22.22.2"
   },
   "scripts": {
-    "dev": "vite --mode preview",
+    "dev": "vite",
     "build": "vite build",
     "serve": "vite preview",
-    "build:preview": "vite build --mode preview",
-    "serve:preview": "vite preview --mode preview",
     "lint": "biome ci --error-on-warnings",
     "format": "biome check --write",
     "typecheck": "tsc",

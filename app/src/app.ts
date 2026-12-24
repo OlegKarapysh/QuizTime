@@ -34,16 +34,6 @@ export function startApp({ roadmap, root, store, random = Math.random }: AppOpti
     document.title = titleOf(route, roadmap);
     root.replaceChildren(
       h('header', {}, h('a', { href: roadmapLink(roadmap) }, 'QuizTime')),
-      ...(roadmap.preview
-        ? [
-            h(
-              'p',
-              { class: 'preview' },
-              h('strong', {}, 'Local preview.'),
-              ' It includes questions that are not reviewed yet.',
-            ),
-          ]
-        : []),
       pageOf(route),
       h('footer', {}, h('p', {}, 'Your results stay in this browser. Nothing is sent anywhere.')),
     );

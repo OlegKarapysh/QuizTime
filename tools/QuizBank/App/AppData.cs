@@ -5,8 +5,7 @@ using QuizBank.Model;
 
 namespace QuizBank.App;
 
-/// <param name="Preview">True when verified questions are included. The app's Pages build refuses such a file.</param>
-public sealed record AppRoadmap(string Id, string Title, bool Preview, IReadOnlyList<AppNode> Nodes);
+public sealed record AppRoadmap(string Id, string Title, IReadOnlyList<AppNode> Nodes);
 
 public sealed record AppNode(string Id, string Title, string? Parent, IReadOnlyList<AppQuestion> Questions);
 
@@ -29,8 +28,7 @@ public sealed record AppSource(SourceKind Kind, string Title, string Url, string
 
 /// <summary>
 /// The roadmap app's data: a roadmap with its nodes in display order and the questions each node's quiz can use.
-/// Only reviewed questions, because the app is what coworkers see. A preview adds the verified ones, for trying
-/// the app on this machine before questions are reviewed.
+/// Only questions that passed every gate: verified ones, and those Oleh has rated 4-5 since (reviewed).
 /// </summary>
 public static class AppData
 {
@@ -44,13 +42,13 @@ public static class AppData
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public static AppRoadmap Build(Roadmap roadmap, IEnumerable<Question> questions, bool preview)
+    public static AppRoadmap Build(Roadmap roadmap, IEnumerable<Question> questions)
     {
         var byNode = questions
             .Where(q => q.Roadmap == roadmap.Id)
-            .Where(q => q.Status == QuestionStatus.Reviewed || (preview && q.Status == QuestionStatus.Verified))
+            .Where(q => q.Status is QuestionStatus.Verified or QuestionStatus.Reviewed)
             .ToLookup(q => q.Node, ToAppQuestion);
-        return new AppRoadmap(roadmap.Id, roadmap.Title, preview,
+        return new AppRoadmap(roadmap.Id, roadmap.Title,
             [.. roadmap.Nodes.Select(node => new AppNode(node.Id, node.Title, node.Parent, [.. byNode[node.Id]]))]);
     }
 

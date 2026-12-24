@@ -109,14 +109,6 @@ describe('roadmap', () => {
     expect(pageText()).toContain('No quiz is open yet');
     expect(document.querySelectorAll('main a')).toHaveLength(5);
   });
-
-  it('marks a preview, and only a preview', () => {
-    open('', { ...roadmap, preview: true });
-    expect(document.body.textContent).toContain('Local preview');
-
-    open('');
-    expect(document.body.textContent).not.toContain('Local preview');
-  });
 });
 
 describe('addresses', () => {

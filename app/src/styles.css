@@ -34,8 +34,7 @@ body {
 header,
 main,
 footer,
-noscript,
-.preview {
+noscript {
   display: block;
   max-width: 46rem;
   margin-inline: auto;
@@ -201,12 +200,6 @@ nav a + a::before {
   display: inline-block;
   padding-inline: 0.5rem;
   color: var(--muted);
-}
-
-.preview {
-  padding-block: 0.5rem;
-  background: var(--partial);
-  color: var(--paper);
 }
 
 /* The roadmap: each top-level node is a line, and the nodes under it are its stops. */

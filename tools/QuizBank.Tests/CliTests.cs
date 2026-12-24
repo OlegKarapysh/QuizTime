@@ -212,21 +212,8 @@ public sealed class CliTests
         var (exitCode, stdout, _) = await RunAsync("build-app-data", "--root", repo.Root);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal("build-app-data: OK, app/data/reviewed/sample.json: 3 nodes, 0 reviewed questions\n", stdout);
-        Assert.Contains("\"preview\":false", File.ReadAllText(Path.Combine(repo.Root, "app", "data", "reviewed", "sample.json")));
-    }
-
-    [Fact]
-    public async Task Build_app_data_keeps_the_preview_apart()
-    {
-        using var repo = new TestRepo();
-
-        var (exitCode, stdout, _) = await RunAsync("build-app-data", "--root", repo.Root, "--preview");
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal("build-app-data: OK, app/data/preview/sample.json: 3 nodes, 0 verified or reviewed questions (local preview only)\n", stdout);
-        Assert.Contains("\"preview\":true", File.ReadAllText(Path.Combine(repo.Root, "app", "data", "preview", "sample.json")));
-        Assert.False(Directory.Exists(Path.Combine(repo.Root, "app", "data", "reviewed")));
+        Assert.Equal("build-app-data: OK, app/data/sample.json: 3 nodes, 0 verified or reviewed questions\n", stdout);
+        Assert.StartsWith("{\"id\":\"sample\"", File.ReadAllText(Path.Combine(repo.Root, "app", "data", "sample.json")));
     }
 
     [Fact]
@@ -281,7 +268,6 @@ public sealed class CliTests
     [InlineData("recheck-report", "--checks", "checks.txt", "--links", "links.txt", "--run-url", "https://example.com", "csharp-001")]
     [InlineData("run-checks", "--checks", "checks.txt")]
     [InlineData("build-app-data", "csharp-001")]
-    [InlineData("validate", "--preview")]
     public async Task Bad_usage_exits_with_2(params string[] args)
     {
         var (exitCode, _, stderr) = await RunAsync(args);

@@ -5,8 +5,6 @@
 export interface Roadmap {
   id: string;
   title: string;
-  /** True in a local preview, which also holds questions that aren't reviewed yet. */
-  preview: boolean;
   /** In display order. */
   nodes: RoadmapNode[];
 }

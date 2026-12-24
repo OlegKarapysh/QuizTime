@@ -29,10 +29,8 @@ public static class Cli
                           --links <file>      What check-links printed, stderr included.
                           --run-url <url>     The workflow run to link to.
           build-app-data
-                        Write the roadmap app's JSON, one file per roadmap with its reviewed questions,
-                        to app/data/reviewed/.
-                          --preview           Add the verified questions and write to app/data/preview/,
-                                              for trying the app locally. Never deployed.
+                        Write the roadmap app's JSON, one file per roadmap with its verified and reviewed
+                        questions, to app/data/.
 
           run-checks and check-links cover every question, or only:
                           <id>...                   these questions
@@ -45,8 +43,7 @@ public static class Cli
         Exit codes: 0 passed, 1 found errors, 2 bad usage or environment, 130 cancelled (Ctrl+C).
         """;
 
-    private sealed record Options(
-        string Root, string? Denylist, string? ChangedSince, IReadOnlyList<string> Ids, RecheckInput? Recheck, bool Preview);
+    private sealed record Options(string Root, string? Denylist, string? ChangedSince, IReadOnlyList<string> Ids, RecheckInput? Recheck);
 
     /// <summary>What recheck-report reads: the files with the tools' output, and the run they come from.</summary>
     private sealed record RecheckInput(string Checks, string Links, string RunUrl);
@@ -101,7 +98,6 @@ public static class Cli
     private static (Options? Options, string? Error) Parse(string command, string[] rest)
     {
         string? root = null, denylist = null, changedSince = null, checks = null, links = null, runUrl = null;
-        var preview = false;
         var ids = new List<string>();
         for (var i = 0; i < rest.Length; i++)
         {
@@ -132,9 +128,6 @@ public static class Cli
                     if (!hasValue) return (null, "Option '--run-url' requires a value.");
                     runUrl = rest[++i];
                     break;
-                case "--preview" when command == "build-app-data":
-                    preview = true;
-                    break;
                 case var id when command is not ("validate" or "recheck-report" or "build-app-data") && !id.StartsWith('-'):
                     ids.Add(id);
                     break;
@@ -153,7 +146,7 @@ public static class Cli
         if (root is null || !RepoRoot.IsRoot(root))
             return (null, "Could not find the repo root (a directory with schema/question.schema.json). Pass --root.");
 
-        return (new Options(root, denylist, changedSince, ids, recheck, preview), null);
+        return (new Options(root, denylist, changedSince, ids, recheck), null);
     }
 
     private static int Validate(Options options, TextWriter stdout)
@@ -240,19 +233,16 @@ public static class Cli
     private static async Task<int> BuildAppDataAsync(Options options, TextWriter stdout, CancellationToken cancellationToken)
     {
         var report = ValidBank(options.Root);
-        var folder = $"app/data/{(options.Preview ? "preview" : "reviewed")}";
-        var directory = Directory.CreateDirectory(Path.Combine(options.Root, folder)).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(options.Root, "app", "data")).FullName;
         foreach (var file in report.RoadmapFiles)
         {
-            var roadmap = AppData.Build(file.Value, report.QuestionFiles.Select(q => q.Value), options.Preview);
+            var roadmap = AppData.Build(file.Value, report.QuestionFiles.Select(q => q.Value));
             await File.WriteAllTextAsync(Path.Combine(directory, $"{roadmap.Id}.json"), AppData.ToJson(roadmap), cancellationToken);
 
             var questions = roadmap.Nodes.Sum(node => node.Questions.Count);
             await stdout.WriteLineAsync(
-                $"build-app-data: OK, {folder}/{roadmap.Id}.json: {Count(roadmap.Nodes.Count, "node")}, " +
-                (options.Preview
-                    ? $"{Count(questions, "verified or reviewed question")} (local preview only)"
-                    : Count(questions, "reviewed question")));
+                $"build-app-data: OK, app/data/{roadmap.Id}.json: {Count(roadmap.Nodes.Count, "node")}, " +
+                $"{Count(questions, "verified or reviewed question")}");
         }
 
         return 0;
