@@ -19,10 +19,13 @@ export function quizSize(questions: readonly Question[]): number {
  * concept, and so on, so that a short quiz still covers the node and questions on one concept aren't asked in a row.
  */
 export function pickQuestions(questions: readonly Question[], random: Random): Question[] {
-  const byConcept = Map.groupBy(shuffle(questions, random), (question) => question.concept);
+  const byConcept = [...Map.groupBy(shuffle(questions, random), (question) => question.concept).values()];
+  // Every round starts with the concept that has the most questions. In any other order a round could end with the
+  // concept that the next one starts with.
+  byConcept.sort((a, b) => b.length - a.length);
   const rounds: Question[] = [];
   for (let round = 0; rounds.length < questions.length; round++) {
-    for (const group of byConcept.values()) rounds.push(...group.slice(round, round + 1));
+    for (const group of byConcept) rounds.push(...group.slice(round, round + 1));
   }
   return rounds.slice(0, quizSize(questions));
 }
