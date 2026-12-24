@@ -15,6 +15,9 @@ public sealed class LinkCheckerTests : IDisposable
     private readonly TestRepo _repo = new();
     private readonly List<TimeSpan> _delays = [];
 
+    // The waits other than the gap between two requests to one site.
+    private IEnumerable<TimeSpan> RetryWaits => _delays.Where(delay => delay != LinkChecker.RequestGap);
+
     public void Dispose() => _repo.Dispose();
 
     [Fact]
@@ -114,7 +117,7 @@ public sealed class LinkCheckerTests : IDisposable
 
         Assert.Empty(report.Errors);
         Assert.Equal(3, handler.Requests.Count);
-        Assert.Equal([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)], _delays);
+        Assert.Equal([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)], RetryWaits);
     }
 
     [Fact]
@@ -129,7 +132,7 @@ public sealed class LinkCheckerTests : IDisposable
         var report = await CheckAsync(new FakeHandler(_ => responses.Dequeue()));
 
         Assert.Empty(report.Errors);
-        Assert.Equal([TimeSpan.FromSeconds(7), TimeSpan.FromMinutes(1)], _delays);
+        Assert.Equal([TimeSpan.FromSeconds(7), TimeSpan.FromMinutes(1)], RetryWaits);
     }
 
     [Fact]
@@ -141,6 +144,59 @@ public sealed class LinkCheckerTests : IDisposable
 
         Assert.Equal($"'{SampleUrl}' failed 3 times; the last attempt got HTTP 500 Internal Server Error.", Assert.Single(report.Errors).Message);
         Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Requests_to_one_site_are_spaced_out()
+    {
+        const string secondUrl = "https://learn.microsoft.com/dotnet/api/system.string.concat?view=net-10.0";
+        const string otherSiteUrl = "https://www.postgresql.org/docs/16/sql-select.html";
+        AddSource(secondUrl);
+        AddSource(otherSiteUrl);
+        var gap = new TaskCompletionSource();
+        var firstRequests = new CountdownEvent(2);
+        var handler = new FakeHandler(_ =>
+        {
+            if (!firstRequests.IsSet) firstRequests.Signal();
+            return Html(Page);
+        });
+
+        var run = CheckAsync(handler, wait: gap.Task);
+        Assert.True(firstRequests.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        // One request per site goes out at once. The second Learn page waits for the gap, the other site doesn't.
+        Assert.Contains(otherSiteUrl, handler.Requests);
+        Assert.Equal(2, handler.Requests.Count);
+        gap.SetResult();
+        Assert.Empty((await run).Errors);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal([LinkChecker.RequestGap], _delays);
+    }
+
+    [Fact]
+    public async Task Retries_are_spaced_out_too()
+    {
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+
+        await CheckAsync(handler);
+
+        Assert.Equal(9, handler.Requests.Count);
+        Assert.Equal(8, _delays.Count(delay => delay == LinkChecker.RequestGap));
+    }
+
+    [Fact]
+    public async Task Every_request_gets_a_new_connection()
+    {
+        var closes = new List<bool?>();
+        var handler = new FakeHandler(request =>
+        {
+            closes.Add(request.Headers.ConnectionClose);
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        });
+
+        await CheckAsync(handler);
+
+        Assert.Equal(Enumerable.Repeat<bool?>(true, 9), closes);
     }
 
     [Fact]
@@ -156,7 +212,7 @@ public sealed class LinkCheckerTests : IDisposable
         var report = await CheckAsync(handler);
 
         Assert.Empty(report.Errors);
-        Assert.Equal([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromMinutes(1)], _delays);
+        Assert.Equal([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromMinutes(1)], RetryWaits);
         Assert.Equal(4, handler.Requests.Count(url => url == limitedUrl));
         Assert.Single(handler.Requests, SampleUrl);
     }
@@ -245,12 +301,13 @@ public sealed class LinkCheckerTests : IDisposable
             verification:
             """);
 
-    private Task<LinkReport> CheckAsync(HttpMessageHandler handler, TimeSpan? requestTimeout = null)
+    /// <param name="wait">What every wait takes; nothing by default.</param>
+    private Task<LinkReport> CheckAsync(HttpMessageHandler handler, TimeSpan? requestTimeout = null, Task? wait = null)
     {
         var checker = new LinkChecker(handler, (delay, _) =>
         {
-            _delays.Add(delay);
-            return Task.CompletedTask;
+            lock (_delays) _delays.Add(delay);
+            return wait ?? Task.CompletedTask;
         }, requestTimeout);
         return checker.CheckAsync(_repo.Questions(), TestContext.Current.CancellationToken);
     }

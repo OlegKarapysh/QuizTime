@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -13,15 +14,22 @@ public sealed record LinkReport(IReadOnlyList<Diagnostic> Errors, int Links, int
 
 /// <summary>
 /// Opens every source link of the given questions and checks that the page loads and, when the link has an
-/// anchor, that the page has an element with that id. Each page is fetched once. Timeouts, 429 and 5xx are
-/// retried with backoff; any other failure, a 404 included, fails at once. Pages that still get 429 are tried
-/// again after a pause, in at most <see cref="MaxRounds"/> rounds.
+/// anchor, that the page has an element with that id. Each page is fetched once, and requests to one site are at
+/// least <see cref="RequestGap"/> apart. Timeouts, 429 and 5xx are retried with backoff; any other failure, a 404
+/// included, fails at once. Pages that still get 429 are tried again after a pause, in at most
+/// <see cref="MaxRounds"/> rounds.
 /// </summary>
 public sealed partial class LinkChecker
 {
     public const int MaxAttempts = 3;
     public const int MaxRounds = 3;
     public const string UserAgent = "QuizTime-check-links/1.0 (+https://github.com/OlegKarapysh/QuizTime)";
+
+    /// <summary>
+    /// The least time between two requests to one site. Learn starts to answer 429 after about 85 requests at full
+    /// speed, and doesn't say what its limit is or how long to wait.
+    /// </summary>
+    public static readonly TimeSpan RequestGap = TimeSpan.FromSeconds(1);
 
     private const int Parallelism = 4;
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(2);
@@ -31,8 +39,9 @@ public sealed partial class LinkChecker
     private readonly HttpMessageInvoker _http;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly TimeSpan _requestTimeout;
+    private readonly ConcurrentDictionary<string, SiteTurns> _turnsBySite = new();
 
-    /// <param name="delay">Waits between retries; tests pass one that doesn't sleep.</param>
+    /// <param name="delay">Waits between requests and retries; tests pass one that doesn't sleep.</param>
     /// <param name="requestTimeout">How long one request may take; 30 seconds by default.</param>
     public LinkChecker(HttpMessageHandler handler, Func<TimeSpan, CancellationToken, Task>? delay = null, TimeSpan? requestTimeout = null)
     {
@@ -94,6 +103,7 @@ public sealed partial class LinkChecker
             string transient;
             var rateLimited = false;
             TimeSpan? retryAfter = null;
+            await WaitForTurnAsync(new Uri(url).Host, cancellationToken);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_requestTimeout);
             try
@@ -101,6 +111,8 @@ public sealed partial class LinkChecker
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
                 request.Headers.UserAgent.ParseAdd(UserAgent);
                 request.Headers.Accept.ParseAdd("text/html");
+                // Learn goes on refusing a connection it has answered with 429. A new one sometimes gets through sooner.
+                request.Headers.ConnectionClose = true;
                 using var response = await _http.SendAsync(request, timeout.Token);
 
                 if (response.IsSuccessStatusCode)
@@ -133,6 +145,29 @@ public sealed partial class LinkChecker
 
             // 2 s, then 4 s, unless the server says how long to wait.
             await _delay(retryAfter ?? FirstRetryDelay * Math.Pow(2, attempt - 1), cancellationToken);
+        }
+    }
+
+    private sealed class SiteTurns
+    {
+        public SemaphoreSlim Gate { get; } = new(1);
+        public bool HadRequest { get; set; }
+    }
+
+    // Counts the gap from when the site's next request asks for its turn, not from the last request. That can wait
+    // a little longer than needed, but it takes no clock, so tests see the same waits every time.
+    private async Task WaitForTurnAsync(string site, CancellationToken cancellationToken)
+    {
+        var turns = _turnsBySite.GetOrAdd(site, _ => new SiteTurns());
+        await turns.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (turns.HadRequest) await _delay(RequestGap, cancellationToken);
+            turns.HadRequest = true;
+        }
+        finally
+        {
+            turns.Gate.Release();
         }
     }
 

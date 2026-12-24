@@ -93,4 +93,5 @@ Say in the PR what you ran and what you couldn't run (for example, Docker unavai
 ## Flaky checks
 
 - A flaky check is a bug. Don't re-run until green. Find the nondeterminism (time, ordering, network) and remove it.
-- The link checker retries transient errors (timeouts, 429, 5xx) with backoff before failing. Pages a site still refuses with 429 get two more rounds, each after a one-minute pause, because a rate limit outlasts the backoff. A 404 or a missing anchor fails at once.
+- The link checker sends at most one request per second to each site, so a full run takes about as many seconds as the bank cites Learn pages. Learn answers 429 (Too Many Requests) after about 85 requests at full speed. It sends no `Retry-After` and doesn't say what the limit is, so the gap is a margin that worked on GitHub's runners, not a documented value.
+- The link checker retries transient errors (timeouts, 429, 5xx) with backoff before failing. Pages a site still refuses with 429 get two more rounds, each after a one-minute pause, because a rate limit outlasts the backoff. Every request opens a new connection: Learn goes on refusing one it has answered with 429, while a new one sometimes gets through sooner. A page that never opens still fails the run. A 404 or a missing anchor fails at once.
