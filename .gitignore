@@ -69,3 +69,9 @@ private/
 # Claude Code: personal settings and app-managed worktrees
 .claude/settings.local.json
 .claude/worktrees/
+
+# Roadmap app: packages, the JSON tools/build-app-data writes, and builds
+app/node_modules/
+app/data/
+app/dist/
+app/dist-preview/
