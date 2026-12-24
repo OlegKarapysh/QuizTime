@@ -61,7 +61,7 @@ explanation:
 
     The tempting option b assumes EF Core inspects the object at run time and
     keeps composing. It can't: once a sequence is typed `IEnumerable<T>`, as
-    with `AsEnumerable()`, everything after it is client evaluation. Return
+    with `AsEnumerable()`, the operators called on it run in memory. Return
     `IQueryable<Order>` from `OpenOrders`, and the `ORDER BY` and `LIMIT` go to
     PostgreSQL.
 
@@ -85,5 +85,7 @@ sources:
 verification:
   method: run
   check: checks/ef-querying-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds; b, c, d refuted; all three sources confirmed. Nit: the AsEnumerable remark covers an analogous case, the EF page the exact one." }
 
-status: draft
+status: verified

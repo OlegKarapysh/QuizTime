@@ -60,11 +60,11 @@ answer: a
 
 explanation:
   takeaway: >-
-    Two sibling collection `Include`s in one query join both tables, so each
-    order returns lines × payments rows. Use `AsSplitQuery()` to load each
+    Two sibling collection `Include`s in one query join both tables, so every
+    line pairs with every payment of its order. `AsSplitQuery()` loads each
     collection with its own query.
   details: |
-    EF Core loads related collections with JOINs in a single query unless
+    EF Core loads included collections with JOINs in a single query unless
     splitting is configured. Here that's one `SELECT` from `Orders` with a `LEFT
     JOIN` to the lines and another to the payments. Both joins hang off the
     order, so for one order every line pairs with every payment: 50 × 4 = 200
@@ -74,9 +74,9 @@ explanation:
 
     The tempting option d adds the collections, as a UNION would; joins
     multiply them. Option b is what `AsSplitQuery()` sends, but it isn't the
-    default. Option c describes lazy loading, which `Include` avoids. EF Core
-    logs a warning when a query loads several collections in single-query mode,
-    pointing at this cost.
+    default. Option c describes lazy loading, which `Include` avoids. With
+    no splitting behavior configured, EF Core logs a warning about this cost
+    when a query loads several collections.
 
 sources:
   - kind: proof
@@ -98,5 +98,7 @@ sources:
 verification:
   method: run
   check: checks/ef-loading-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds, check re-run; b, c, d refuted; all three sources confirmed. Nit: the UNION analogy for option d is loose." }
 
-status: draft
+status: verified
