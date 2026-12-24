@@ -8,7 +8,7 @@ One public question bank will serve both Oleh's daily .NET quiz and the in-house
 
 The bar: no question reaches anyone unverified. Every marked answer is checked by running code where possible, by a blind solver, by an adversarial reviewer, and against sources that were opened and confirmed.
 
-What exists today:
+What existed when this plan was written:
 
 - **Daily quiz page:** a published claude.ai artifact ([link](https://claude.ai/artifact/4brvLXqnEXrgiXN4rsR2xs)) that keeps results in its own database. It shows 6 single-choice questions a day across six areas: C# language features; ASP.NET Core / APIs; EF Core & PostgreSQL; Async, DI & architecture; Security; Observability.
 - **Roadmap drafts** from the claude.ai chat "Skill assessment quizzes for role roadmaps" (Oct 16): a JSON Schema for YAML question files, a mirror of 41 of the 96 nodes of the .NET Developer roadmap, and a 9-question pilot for the Middlewares node. Not reviewed yet; no repo.
@@ -70,7 +70,7 @@ One public repo holds the bank, the checks, the tooling, the skill and the roadm
 └─ private/                             # git-ignored: weekly exports, name denylist
 ```
 
-Tools are one .NET 10 console app, `tools/QuizBank`, with a wrapper script per tool (`tools/validate`, …), so CI needs only the .NET SDK the checks already use. The roadmap app in `app/` is TypeScript. Shared schema definitions (areas, slugs, dates, versions) live in `schema/common.schema.json`. Checks are C# file-based apps run with `dotnet run check.cs`, or SQL scripts. If the Oct 16 draft files can still be downloaded from that chat, start from them; otherwise recreate them from this plan.
+Tools are one .NET 10 console app, `tools/QuizBank`, with a wrapper script per tool (`tools/validate`, …), so CI needs only the .NET SDK the checks already use. The roadmap app in `app/` is TypeScript. Shared schema definitions (areas, slugs, dates, versions) live in `schema/common.schema.json`. Checks are C# file-based apps run with `dotnet run check.cs`, or SQL scripts.
 
 ## Question and concept schema
 

@@ -12,6 +12,8 @@ tools/run-checks --root calibration
 tools/solver-input --root calibration middlewares-901
 ```
 
+On a checkout without symlinks (git's default on Windows), git writes those three folders as small text files holding the path, and the tools follow them.
+
 Ids here use sequence numbers from 901. Bank questions stay below that, so the two never collide.
 
 ## Planted faults
