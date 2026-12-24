@@ -10,8 +10,8 @@ export function roadmapPage(roadmap: Roadmap, store: ResultStore): HTMLElement {
   const open = roadmap.nodes.filter((node) => quizSize(node.questions) > 0).length;
   const count =
     open === 0
-      ? 'No quiz is open yet. A quiz opens once it has at least 3 reviewed questions.'
-      : `${open} of ${roadmap.nodes.length} quizzes ${open === 1 ? 'is' : 'are'} open. The others open once they have at least 3 reviewed questions.`;
+      ? 'No quiz is open yet. A quiz opens once it has at least 3 verified questions.'
+      : `${open} of ${roadmap.nodes.length} quizzes ${open === 1 ? 'is' : 'are'} open. The others open once they have at least 3 verified questions.`;
 
   return h(
     'main',

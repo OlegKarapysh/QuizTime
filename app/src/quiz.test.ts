@@ -14,7 +14,7 @@ describe('quizSize', () => {
     { available: 8, size: 8 },
     { available: 15, size: 15 },
     { available: 16, size: 15 },
-  ])('makes a quiz of $size from $available reviewed questions', ({ available, size }) => {
+  ])('makes a quiz of $size from $available questions', ({ available, size }) => {
     expect(quizSize(questions(available))).toBe(size);
   });
 });

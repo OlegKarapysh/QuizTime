@@ -68,7 +68,7 @@ function intro(node: RoadmapNode, start: () => void, taken: boolean): HTMLElemen
         'p',
         { class: 'soon' },
         h('strong', {}, 'Coming soon.'),
-        ' This quiz opens once it has at least 3 reviewed questions.',
+        ' This quiz opens once it has at least 3 verified questions.',
       ),
     ];
   }
