@@ -16,3 +16,12 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+
+  # The roadmap app's build, lint and test tools. It ships no packages.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
