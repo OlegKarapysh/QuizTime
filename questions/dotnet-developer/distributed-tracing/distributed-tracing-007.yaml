@@ -1,0 +1,97 @@
+id: distributed-tracing-007
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: start-activity-null-without-listener
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop import job on .NET 10 is a console program that uses the
+  OpenTelemetry .NET 1.21 packages. This is the whole program, with usings
+  omitted. The exporter adds every span it receives to `exported`. Which
+  spans are in that list when the program ends?
+
+code:
+  lang: csharp
+  text: |
+    var exported = new List<Activity>();
+    var source = new ActivitySource("Shop.Import");
+
+    var settings = source.StartActivity("LoadSettings");
+    // ... load the settings, the ones for tracing too ...
+
+    using (Sdk.CreateTracerProviderBuilder()
+        .AddSource("Shop.Import")
+        .AddInMemoryExporter(exported)
+        .Build())
+    {
+        settings?.Dispose();
+
+        using var import = source.StartActivity("ImportRows");
+        // ... import the rows ...
+    }
+
+    using (source.StartActivity("SendReport"))
+    {
+        // ... email the report ...
+    }
+
+options:
+  - { id: a, text: "`LoadSettings` and `ImportRows`, the two that end while the provider is alive" }
+  - { id: b, text: "`LoadSettings`, `ImportRows` and `SendReport`, as `AddSource` covers them all" }
+  - { id: c, text: "`ImportRows` only, the one that starts while the tracer provider is alive" }
+  - { id: d, text: "None of them, as the source was created before the tracer provider was" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `StartActivity` asks the listeners registered at that moment. With none, it
+    returns `null`, and there's no span to export later. Build the tracer
+    provider first and dispose it last.
+  details: |
+    The tracer provider listens to `Shop.Import` from `Build` until it's
+    disposed. `LoadSettings` starts before that and `SendReport` after it, so
+    both times `StartActivity` finds no listener and returns `null`. Nothing
+    fails: `settings?.Dispose()` does nothing, and `using` accepts `null`.
+
+    It's tempting to count `LoadSettings`, because spans are exported when they
+    end and this one seems to end while the provider is alive. But no activity
+    was created, so there's nothing to end.
+
+    Creating the source early is fine: a new listener is also attached to
+    sources that already exist, which is why `ImportRows` is exported.
+
+    To trace all three steps, build the provider before the first one and
+    dispose it after the last.
+
+sources:
+  - kind: proof
+    title: "Add distributed tracing instrumentation: Activity, Notes"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-instrumentation-walkthroughs#notes
+    look_for: "If there are no registered listeners or there are listeners that are not interested, StartActivity() will return null and avoid creating the Activity object."
+    checked: 2026-12-25
+  - kind: proof
+    title: "dotnet/runtime v10.0.0: ActivitySource.AddActivityListener and DetachListener"
+    url: https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/ActivitySource.cs#L347-L379
+    look_for: "AddActivityListener goes through the active sources and adds the listener to those it should listen to; DetachListener removes it from all of them."
+    checked: 2026-12-25
+  - kind: proof
+    title: "opentelemetry-dotnet core-1.21.0: TracerProviderSdk constructor"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.21.0/src/OpenTelemetry/Trace/TracerProviderSdk.cs#L252-L253
+    look_for: "The provider's constructor registers its own ActivityListener with ActivitySource.AddActivityListener."
+    checked: 2026-12-25
+  - kind: proof
+    title: "opentelemetry-dotnet core-1.21.0: TracerProviderSdk.Dispose"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.21.0/src/OpenTelemetry/Trace/TracerProviderSdk.cs#L405-L463
+    look_for: "Disposing the provider disposes its ActivityListener, so it no longer listens to any source."
+    checked: 2026-12-25
+
+verification:
+  method: run
+  check: checks/distributed-tracing-007/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds, check re-run; a, b, d refuted; all four sources confirmed. Nit: that a disposed listener stops listening is proven by the ActivitySource source." }
+
+status: verified

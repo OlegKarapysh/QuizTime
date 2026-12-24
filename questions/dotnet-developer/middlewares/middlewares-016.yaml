@@ -1,0 +1,81 @@
+id: middlewares-016
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-order-wraps-later
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 measures how long requests take. The fragment
+  starts after `var app = builder.Build();`, `clock` is a `TimeProvider`, and
+  the comments say how long each call takes. Everything else takes next to no
+  time. A client sends `GET /orders`. What time does the `Console.WriteLine`
+  call print?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        await tenants.LoadAsync(context); // 300 ms
+        await next(context);
+        await audit.SaveAsync(context); // 200 ms
+    });
+
+    app.Use(async (context, next) =>
+    {
+        var start = clock.GetTimestamp();
+        await next(context);
+        Console.WriteLine($"Took {clock.GetElapsedTime(start).TotalMilliseconds} ms");
+    });
+
+    app.MapGet("/orders", async () => await orders.ListAsync()); // 40 ms
+
+options:
+  - { id: a, text: "About 40 ms: only the endpoint runs inside its `next` call" }
+  - { id: b, text: "About 240 ms: it covers the endpoint and all work after it" }
+  - { id: c, text: "About 340 ms: it covers the endpoint and all work before it" }
+  - { id: d, text: "About 540 ms: it covers everything the request goes through" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A timer around `next` measures what runs during that call: here, just the
+    endpoint. What an earlier middleware does before or after its own `next`
+    call isn't included.
+  details: |
+    The first middleware wraps the second one, which wraps the endpoint. The
+    tenant lookup is done before the timing middleware is even called, and the
+    audit write starts only after the timing middleware has printed its line
+    and returned. Between `GetTimestamp` and `GetElapsedTime` only the
+    endpoint runs, so it prints about 40 ms, while the whole pipeline takes
+    about 540 ms.
+
+    The tempting 540 ms assumes that a middleware around `next` times the
+    whole request. It times only its own `next` call. The 340 ms answer counts
+    the tenant lookup, which was over before the clock started, and 240 ms
+    counts the audit write, which hasn't started when the line is printed.
+
+    To time everything in this pipeline, add the timing middleware first.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
+    look_for: "The order that middleware appears in Program defines the order in which middleware are invoked on a request, with the reverse order for the response."
+    checked: 2026-12-24
+  - kind: proof
+    title: "ASP.NET Core middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "The pipeline is a sequence of request delegates, called one after the other; each delegate can perform operations before and after the next delegate."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/middlewares-016/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Round 3 pass after the takeaway dropped two false general rules and the stem named the Console.WriteLine output. Nit: 'what time' could say 'what duration'." }
+
+status: verified

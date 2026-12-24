@@ -1,0 +1,80 @@
+id: csharp-014
+roadmap: dotnet-developer
+node: csharp
+concept: record-with-shallow-copy
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop cart editor keeps an undo history of `Cart` records. After
+  `Add("mug")`, `Add("pen")` and `Undo()`, `Current.Items` still holds both
+  items. Which single change, with the rest of the code left as it is, makes
+  `Undo` bring back the cart with only `mug`?
+
+code:
+  lang: csharp
+  text: |
+    public sealed class CartEditor
+    {
+        private readonly Stack<Cart> _history = new();
+
+        public Cart Current { get; private set; } = new("Ada", []);
+
+        public void Add(string sku)
+        {
+            _history.Push(Current with { });
+            Current.Items.Add(sku);
+        }
+
+        public void Undo() => Current = _history.Pop();
+    }
+
+    public record Cart(string Customer, List<string> Items);
+
+options:
+  - { id: a, text: "In `Add`, push the record itself instead of a copy: `_history.Push(Current);`" }
+  - { id: b, text: "Turn `Cart` into a value type: `public readonly record struct Cart(...)`, same members" }
+  - { id: c, text: "In `Add`, replace the last line: `Current = Current with { Items = [.. Current.Items, sku] };`" }
+  - { id: d, text: "In `Add`, set the list in the pushed copy: `_history.Push(Current with { Items = Current.Items });`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `with` copies references, not the objects behind them. A snapshot that
+    shares a mutable list with the live record changes along with it.
+  details: |
+    `Current with { }` makes a new `Cart`, but its `Items` refers to the same
+    `List<string>`. Every cart in the history shares that one list, so adding
+    `pen` changes all of them, and `Undo` brings back a cart that has it too.
+
+    Building a new list on each `Add` leaves the old one alone: the pushed
+    cart keeps the list with only `mug`, and `Current` gets a new list with
+    both items.
+
+    Setting `Items = Current.Items` in the copy is tempting because it names
+    the member, but it copies the same reference `with { }` already copied. A
+    record struct is copied on every push, and that copy is just as shallow.
+    Pushing `Current` itself shares even the record. Copying the list into the
+    pushed cart, `Items = [.. Current.Items]`, would work as well.
+
+sources:
+  - kind: proof
+    title: "Records: Nondestructive mutation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record#nondestructive-mutation
+    look_for: "The result of a with expression is a shallow copy: for a reference property only the reference is copied, so the original record and the copy refer to the same instance."
+    checked: 2026-12-24
+  - kind: proof
+    title: "The with expression"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/with-expression
+    look_for: "For a reference-type member, copying copies only the reference to that member instance; both the copy and the original operand access the same reference-type instance."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/csharp-014/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Round 2 pass after the takeaway dropped a false 'only if' rule and the options got one shape. Nit: `with` copies value-type members by value." }
+
+status: verified

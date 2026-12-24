@@ -1,0 +1,88 @@
+id: csharp-013
+roadmap: dotnet-developer
+node: csharp
+concept: operator-binding-static
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders service compares order lines held as tuples. What does this
+  complete program print? Each option lists the three printed lines in order.
+
+code:
+  lang: csharp
+  text: |
+    int n = 7;
+    string listed = "SKU-7";
+    string scanned = "SKU-" + n;
+
+    (int Qty, string Sku) line = (2, listed);
+    (int Qty, object Sku) boxed = (2, scanned);
+
+    Console.WriteLine(line == (2, scanned));
+    Console.WriteLine(line == boxed);
+    Console.WriteLine(boxed.Equals((2, (object)listed)));
+
+options:
+  - { id: a, text: "True, True, True" }
+  - { id: b, text: "True, False, True" }
+  - { id: c, text: "True, False, False" }
+  - { id: d, text: "False, False, True" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Tuple `==` applies `==` to each element pair, chosen from the elements'
+    compile-time types, so `string` against `object` compares references.
+    Tuple `Equals` uses each element's own `Equals`.
+  details: |
+    `scanned` is built at run time, so it's a different string object from the
+    literal `listed`, with the same characters.
+
+    Tuple `==` compares element pairs with `==`, and each pair's operator is
+    bound at compile time. In `line == (2, scanned)` both `Sku` elements are
+    `string`, so string's `==` compares characters: `True`.
+
+    In `line == boxed` one `Sku` element is typed `object`, so no string
+    operator applies and the predefined reference equality is used: two
+    different objects, `False`. Unlike a plain `string == object`, the
+    compiler gives no reference-comparison warning inside tuple `==`.
+
+    `boxed.Equals(...)` is `ValueTuple.Equals`, which compares each element
+    with the default equality comparer. That calls the virtual `Equals`, so
+    the strings compare by value: `True`.
+
+    The tempting `True, True, True` assumes tuple `==` follows the run-time
+    type of each element, the way `Equals` does.
+
+sources:
+  - kind: proof
+    title: "C# specification §12.15.11: Tuple equality operators"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#121511-tuple-equality-operators
+    look_for: "Tuple == is applied pairwise to the elements in lexical order; for each pair of elements the same equality operator applies, as an ordinary == between the two elements."
+    checked: 2026-12-06
+  - kind: proof
+    title: "C# specification §12.15.7: Reference type equality operators"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12157-reference-type-equality-operators
+    look_for: "The example's s == t prints True, but s == (object)t prints False: string's == doesn't apply when either operand's binding-time type is object."
+    checked: 2026-12-06
+  - kind: proof
+    title: "ValueTuple<T1,T2>.Equals(ValueTuple<T1,T2>)"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.valuetuple-2.equals?view=net-10.0#system-valuetuple-2-equals(system-valuetuple((-0-1)))
+    look_for: "other is equal when its components are equal to the current instance's, as determined by the default equality comparer for each component."
+    checked: 2026-12-06
+  - kind: further
+    title: "Tuple types: Tuple equality"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/value-tuples#tuple-equality
+    look_for: "The == and != operators compare members of the left operand with the corresponding members of the right operand, in element order."
+    checked: 2026-12-06
+
+verification:
+  method: run
+  check: checks/csharp-013/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
+  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 (fixed a false compiler-warning sentence, the takeaway scope and two sources): ran the snippet; all four sources confirmed; no findings." }
+
+status: verified

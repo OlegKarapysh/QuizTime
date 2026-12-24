@@ -1,0 +1,94 @@
+id: distributed-tracing-006
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: activity-current-async-local
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders worker on .NET 10 starts one of its spans in an async helper. What
+  does this program print? `using System.Diagnostics;` is omitted. Each option
+  lists the three printed lines in order.
+
+code:
+  lang: csharp
+  text: |
+    var source = new ActivitySource("Shop.Orders");
+    using var listener = new ActivityListener
+    {
+        ShouldListenTo = s => s.Name == "Shop.Orders",
+        Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    };
+    ActivitySource.AddActivityListener(listener);
+
+    using var order = source.StartActivity("Order");
+
+    using var reserve = await BeginStepAsync("Reserve");
+    Console.WriteLine(Activity.Current?.OperationName);
+
+    using var charge = source.StartActivity("Charge");
+    Console.WriteLine(Activity.Current?.OperationName);
+    Console.WriteLine(charge?.Parent?.OperationName);
+
+    async Task<Activity?> BeginStepAsync(string name)
+    {
+        var step = source.StartActivity(name);
+        await Task.Delay(1); // stands in for saving the step
+        return step;
+    }
+
+options:
+  - { id: a, text: "Reserve, Charge, Reserve" }
+  - { id: b, text: "Order, Charge, Order" }
+  - { id: c, text: "Reserve, Charge, Order" }
+  - { id: d, text: "Order, Charge, Reserve" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A change to `Activity.Current` inside an async method doesn't flow back to
+    its caller. After awaiting a helper that starts a span, the caller's
+    current span is unchanged.
+  details: |
+    `Activity.Current` is stored in an `AsyncLocal`, which is part of the
+    `ExecutionContext`. When an async method is called, the runtime saves the
+    caller's context and restores it when the call returns, so changes made
+    inside don't leak out. `Reserve` is current inside `BeginStepAsync`, but
+    back in the caller the current span is still `Order`. That holds even
+    though `StartActivity` runs before the first `await`, on the caller's
+    thread.
+
+    `Charge` is started in the caller itself, so it becomes current there. Its
+    parent is the span that was current when it started, `Order`, so `Reserve`
+    and `Charge` end up as siblings.
+
+    The tempting `Reserve, Charge, Reserve` is what a synchronous helper would
+    give. To nest `Charge` under `Reserve`, start both in the same method, or
+    pass `reserve.Context` as the parent.
+
+sources:
+  - kind: proof
+    title: "dotnet/runtime v10.0.0: AsyncMethodBuilderCore.Start"
+    url: https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/AsyncMethodBuilderCore.cs#L30-L53
+    look_for: "Start stores the current ExecutionContext and restores it after the state machine's first MoveNext, to undo any context changes so that they won't \"leak\" out of the first await."
+    checked: 2026-12-24
+  - kind: proof
+    title: "dotnet/runtime release/10.0: Activity.cs, the Activity.Current backing field"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/Activity.cs#L65
+    look_for: "Activity.Current is backed by a static AsyncLocal<Activity?> field, s_current."
+    checked: 2026-12-24
+  - kind: proof
+    title: "Distributed tracing concepts: Start and stop Activities"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-concepts#start-and-stop-activities
+    look_for: "If Activity A is current and code starts Activity B, B becomes the current activity and by default treats A as its parent."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/distributed-tracing-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-24 }
+  audit: { verdict: pass, date: 2026-12-24, notes: "Answer b holds, check re-run; a, c, d refuted; all three sources confirmed. Nits: pin the Activity.cs link to a tag; one clause on the caller's own await." }
+
+status: verified

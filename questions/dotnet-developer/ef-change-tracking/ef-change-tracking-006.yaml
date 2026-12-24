@@ -1,0 +1,84 @@
+id: ef-change-tracking-006
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: ef-update-detached-marks-all-modified
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API renames product 7, which is stored as `Mug` with a stock of 12.
+  `db` is the request's `ShopContext` (EF Core 10, Npgsql 10, PostgreSQL 16).
+  `SellAsync` stands in for another request that sells 3 items at that moment:
+  through its own context, it subtracts 3 from the stock in the database. What
+  does row 7 hold in the end? (Usings and `ShopContext` are omitted.)
+
+code:
+  lang: csharp
+  text: |
+    var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == 7);
+
+    await SellAsync(productId: 7, quantity: 3);
+
+    product.Name = "Travel mug";
+    db.Products.Update(product);
+    await db.SaveChangesAsync();
+
+    class Product
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int Stock { get; set; }
+    }
+
+options:
+  - { id: a, text: "`Travel mug` with a stock of 9: only the changed name is written" }
+  - { id: b, text: "`Travel mug` with a stock of 12: the old stock is written back too" }
+  - { id: c, text: "`Mug` with a stock of 9: changes to an untracked product aren't saved" }
+  - { id: d, text: "`Mug` with a stock of 9: the save throws, since the row has changed" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `Update` on an entity the context isn't tracking marks every property but
+    the key modified, so stale values you never touched overwrite what other
+    requests saved meanwhile.
+  details: |
+    `AsNoTracking` returns a product the context doesn't track, so EF Core has
+    no snapshot of what it loaded. `Update` starts tracking it as `Modified`
+    with every property but the key marked, because EF Core can't tell which
+    ones you changed. `SaveChangesAsync` sends `UPDATE "Products" SET "Name" = @p0,
+    "Stock" = @p1 WHERE "Id" = @p2`, and the stock it sends is the 12 read
+    before the sale. The sale is lost without an error.
+
+    The tempting stock of 9 is what you'd get without `AsNoTracking` and
+    `Update`: a tracked product has a snapshot, only `Name` differs from it,
+    and only `Name` is sent. Nothing throws, because the `WHERE` clause holds
+    only the key. A concurrency token mapped on `Product`, such as `xmin`,
+    would add its loaded value to the `WHERE` and make the save fail.
+
+sources:
+  - kind: proof
+    title: "Identity Resolution in EF Core: Call Update"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/identity-resolution#call-update
+    look_for: "When Update is called on an entity that didn't come from a query on this context, all property values will be updated in the database, regardless of whether they have actually changed or not."
+    checked: 2026-12-24
+  - kind: proof
+    title: "Tracking vs. No-Tracking Queries: No-tracking queries"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/tracking#no-tracking-queries
+    look_for: "No-tracking queries don't set up the change tracking information, and suit results that are only read, not updated."
+    checked: 2026-12-24
+  - kind: further
+    title: "Handling Concurrency Conflicts: Optimistic concurrency"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/concurrency#optimistic-concurrency
+    look_for: "With a property configured as a concurrency token, the save fails if the data has changed since it was queried."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds; a, c, d refuted; the xmin sentence and all three sources confirmed. Nit: the stem could list db and SellAsync as omitted too." }
+
+status: verified

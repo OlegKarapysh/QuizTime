@@ -1,0 +1,82 @@
+id: routing-004
+roadmap: dotnet-developer
+node: routing
+concept: routing-select-then-execute
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop site on ASP.NET Core 10 renamed its basket page, and old links still
+  point to `/basket`. The fragment starts after `var app = builder.Build();`,
+  and the app calls neither `UseRouting` nor `UseEndpoints`. A client sends
+  `GET /basket`. What does it get back?
+
+code:
+  lang: csharp
+  text: |
+    app.Use(async (context, next) =>
+    {
+        // Old links still use the old name
+        if (context.Request.Path == "/basket")
+            context.Request.Path = "/cart";
+
+        await next(context);
+    });
+
+    app.MapGet("/cart", () => "cart");
+    app.MapGet("/{page}", (string page) => $"page {page}");
+
+options:
+  - { id: a, text: "`cart`: the endpoint is chosen at the end, from the new path" }
+  - { id: b, text: "`page cart`: `/{page}` was chosen first, then bound to the new path" }
+  - { id: c, text: "`page basket`: `/{page}` was chosen before the path changed" }
+  - { id: d, text: "An empty 404: the chosen endpoint doesn't match the new path" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Routing picks the endpoint and its route values once, before the middleware
+    in Program.cs unless you call `UseRouting` yourself. Changing the path
+    after that doesn't change the match.
+  details: |
+    The app doesn't call `UseRouting`, so WebApplication adds it before the
+    middleware from Program.cs. Routing therefore sees `/basket`. Only
+    `/{page}` matches, so that endpoint and the route value `page = basket`
+    are stored on the `HttpContext`. The rewrite then changes
+    `Request.Path`, but nothing matches the path again: at the end of the
+    pipeline the selected endpoint runs with the route values it was given,
+    and returns `page basket`.
+
+    The tempting `cart` assumes the endpoint is chosen where it runs. Without
+    the `/{page}` route the request wouldn't reach `/cart` either: no endpoint
+    would be selected, and the client would get a 404.
+
+    To make the rewrite count, call `app.UseRouting()` after it, so that
+    matching happens on the new path.
+
+sources:
+  - kind: proof
+    title: "Routing in ASP.NET Core: Routing basics"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#routing-basics
+    look_for: "UseRouting selects the best match and UseEndpoints runs the delegate of the selected endpoint; without an explicit call to UseRouting, the custom middleware runs after the route matching middleware."
+    checked: 2026-12-24
+  - kind: proof
+    title: "Routing in ASP.NET Core: URL matching"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#url-matching
+    look_for: "When a routing middleware executes, it sets an Endpoint and route values on the HttpContext; after all of the middleware is executed, the selected endpoint's delegate is invoked."
+    checked: 2026-12-24
+  - kind: proof
+    title: "ASP.NET Core middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseRouting is added if user code didn't already call it and endpoints are configured; user configured middleware and endpoints are added between UseRouting and UseEndpoints."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/routing-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-24 }
+  audit: { verdict: pass, date: 2026-12-24, notes: "Answer c holds, check re-run; a, b, d refuted; all three sources confirmed. Nit: the details could say why b is wrong." }
+
+status: verified
