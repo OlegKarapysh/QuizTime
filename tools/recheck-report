@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Turns the saved output of tools/run-checks and tools/check-links (stderr included) into the text of the
+# weekly re-check's issue. weekly-recheck.yml runs it after a failure:
+#   tools/recheck-report --checks <file> --links <file> --run-url <url>
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec dotnet run --project "$root/tools/QuizBank" --verbosity quiet -- recheck-report --root "$root" "$@"

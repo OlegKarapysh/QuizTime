@@ -20,11 +20,12 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 | `schema/*.schema.json` | JSON Schemas for roadmaps, concepts and questions, plus shared definitions | now |
 | `roadmaps/`, `concepts/`, `questions/` | The bank | now |
 | `checks/<id>/check.cs`, `check.sql` | Runnable proof for one question | now |
-| `tools/QuizBank/` | The tools: one .NET 10 console app, one command per tool (`Validation/`, `Checks/`, `Links/`, `Solving/`) | now |
+| `tools/QuizBank/` | The tools: one .NET 10 console app, one command per tool (`Validation/`, `Checks/`, `Links/`, `Solving/`, `Recheck/`) | now |
 | `tools/QuizBank.Tests/` | xunit v3 tests for the tools | now |
-| `tools/validate`, `tools/run-checks`, `tools/check-links`, `tools/solver-input` | Wrapper scripts, one per tool | now |
+| `tools/validate`, `tools/run-checks`, `tools/check-links`, `tools/solver-input`, `tools/recheck-report` | Wrapper scripts, one per tool | now |
 | `tools/verify`, `tools/format` | Dev scripts | now |
 | `.github/workflows/ci.yml` | CI on PRs and `main`: `tools/verify`, run-checks and check-links, actionlint | now |
+| `.github/workflows/weekly-recheck.yml` | Every check and link once a week; a failure opens an issue listing the questions to quarantine | now |
 | `.claude/` | Claude Code settings, hooks and the `small-commits` skill | now |
 | `.claude/skills/write-quiz-batch/`, `.claude/agents/` | Batch skill (gates 3-5, calibration), blind-solver, adversarial-reviewer | now |
 | `calibration/` | Questions with planted faults for gate calibration; a bank root of its own (`--root calibration`), never in the pool | now |
@@ -35,7 +36,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 Needs the .NET 10 SDK, and Docker for database checks. Once per clone, enable the pre-commit hook: `git config core.hooksPath .githooks`. It runs gate 1 on the staged files, not the working tree.
 
-This table is the canonical command list. Other docs show a subset and link here. `tools/validate`, `tools/run-checks`, `tools/check-links` and `tools/solver-input` print every option with `--help`.
+This table is the canonical command list. Other docs show a subset and link here. `tools/validate`, `tools/run-checks`, `tools/check-links`, `tools/solver-input` and `tools/recheck-report` print every option with `--help`.
 
 | Command | What it does |
 | --- | --- |
@@ -47,6 +48,7 @@ This table is the canonical command list. Other docs show a subset and link here
 | `tools/run-checks <id>...` | Only these questions |
 | `tools/check-links` | Open every source link and check its page and anchor (network). Takes ids or `--changed-since` too. |
 | `tools/solver-input <id>...` | Gate 3: print what the blind solver may see of a question (no answer, explanation or sources) |
+| `tools/recheck-report --checks <file> --links <file> --run-url <url>` | Turn the saved output of run-checks and check-links into the weekly re-check's issue text. `weekly-recheck.yml` runs it. |
 | `tools/validate --root calibration` | Any tool on the calibration questions instead of the bank (run from the repo root) |
 | `dotnet test --solution QuizTime.slnx` | All tool tests. Database tests skip without Docker. |
 | `dotnet test --project tools/QuizBank.Tests --filter-method "*Unknown_node_is_reported"` | One test |

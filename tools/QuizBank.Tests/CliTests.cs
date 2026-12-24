@@ -213,6 +213,7 @@ public sealed class CliTests
     [InlineData("run-checks", "-h")]
     [InlineData("check-links", "--help")]
     [InlineData("solver-input", "--help")]
+    [InlineData("recheck-report", "--help")]
     public async Task Help_prints_usage_and_exits_with_0(params string[] args)
     {
         var (exitCode, stdout, stderr) = await RunAsync(args);
@@ -234,6 +235,10 @@ public sealed class CliTests
     [InlineData("run-checks", "--changed-since")]
     [InlineData("solver-input")]
     [InlineData("solver-input", "--changed-since", "main")]
+    [InlineData("recheck-report")]
+    [InlineData("recheck-report", "--checks", "checks.txt", "--links", "links.txt")]
+    [InlineData("recheck-report", "--checks", "checks.txt", "--links", "links.txt", "--run-url", "https://example.com", "csharp-001")]
+    [InlineData("run-checks", "--checks", "checks.txt")]
     public async Task Bad_usage_exits_with_2(params string[] args)
     {
         var (exitCode, _, stderr) = await RunAsync(args);
@@ -249,6 +254,10 @@ public sealed class CliTests
     [InlineData("Option '--denylist' requires a value.", "validate", "--denylist", "")]
     [InlineData("Option '--changed-since' requires a value.", "run-checks", "--changed-since")]
     [InlineData("Option '--changed-since' requires a value.", "run-checks", "--changed-since", "")]
+    [InlineData("Option '--checks' requires a value.", "recheck-report", "--checks", "")]
+    [InlineData("Option '--links' requires a value.", "recheck-report", "--links", "")]
+    [InlineData("Option '--run-url' requires a value.", "recheck-report", "--run-url", "")]
+    [InlineData("Pass --checks, --links and --run-url.", "recheck-report", "--checks", "checks.txt")]
     public async Task Missing_or_empty_option_value_reports_which_option_needs_one(string expectedError, params string[] args)
     {
         var (exitCode, _, stderr) = await RunAsync(args);

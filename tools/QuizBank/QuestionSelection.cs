@@ -51,7 +51,8 @@ public static class QuestionSelection
         && !file.EndsWith(".md", StringComparison.Ordinal)
         && !NoEffectOnChecks.Any(folder => file.StartsWith(folder, StringComparison.Ordinal));
 
-    private static string? IdOf(string file) => file.Split('/') switch
+    /// <summary>The id of the question a question file or a file in checks/&lt;id&gt;/ belongs to; null for any other file.</summary>
+    public static string? IdOf(string file) => file.Split('/') switch
     {
         ["questions", .., var name] when name.EndsWith(".yaml", StringComparison.Ordinal) => name[..^".yaml".Length],
         ["checks", var id, _, ..] => id,

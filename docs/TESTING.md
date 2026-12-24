@@ -3,7 +3,7 @@
 Two different things have to be correct here, and they're verified in different ways:
 
 - **Code:** the tools, the check harness and the app. Verified by tests, the compiler (warnings are errors) and formatting checks.
-- **Content:** each question's marked answer. Verified by the five gates in the PLAN.md section "Verification pipeline". A weekly re-check after merge is planned (`weekly-recheck.yml`, not built yet).
+- **Content:** each question's marked answer. Verified by the five gates in the PLAN.md section "Verification pipeline". After merge, `weekly-recheck.yml` runs every check and link again once a week.
 
 A bug in the code weakens the content without anyone noticing: a validator that misses a rule lets bad questions through. So tool tests are held to a higher bar than usual. Every rule must be shown to fire.
 
@@ -16,8 +16,8 @@ A bug in the code weakens the content without anyone noticing: a validator that 
 | Gate 1: schemas and cross-references | `tools/validate` | ✓ | ✓ | ✓ | | now |
 | actionlint | `tools/verify` if installed | | ✓ | ✓ | | now |
 | Gate 1: lint rules (option lengths, pinned docs, check snippets, denylist) | `tools/validate` | ✓ | ✓, without denylist | ✓, without denylist | | now |
-| Gate 2: run checks | `tools/run-checks` | | changed questions | all | planned | now |
-| Link check | `tools/check-links` | | changed questions | all | planned | now |
+| Gate 2: run checks | `tools/run-checks` | | changed questions | all | all | now |
+| Link check | `tools/check-links` | | changed questions | all | all | now |
 | Gate 1 on the calibration questions | `tools/verify` | | ✓ | ✓ | | now |
 | Gates 3–5: blind solve, audit, fix loop | write-quiz-batch skill | | | | | now |
 | Gate calibration | write-quiz-batch skill | | | | | now |
@@ -74,7 +74,7 @@ Re-run calibration whenever `SKILL.md`, a subagent prompt or the model behind a 
 | A tool | Run it on the real bank and read the output. For a new rule, show it firing in its test. |
 | A question or check | Run `tools/validate`, `tools/run-checks <id>` and `tools/check-links <id>`, prove the check can fail, then run gates 3–4 through the skill. |
 | A schema | Run `tools/validate` on the whole bank, and add tests for the constraint in both directions. |
-| A workflow | Push the branch and watch the run with `gh run watch`. A workflow isn't verified until it has run. |
+| A workflow | Push the branch and watch the run with `gh run watch`. A workflow isn't verified until it has run. `weekly-recheck.yml` only runs from `main`: run its scripts locally, and say in the PR that the first real run is still to come. |
 | A skill or subagent prompt | Run gate calibration. |
 | The app | Build the JSON, open the page in a browser, take one node quiz end to end, reload, and confirm the result persisted. |
 | Docs only | Check that every command and path you mention exists. |
@@ -84,7 +84,10 @@ Say in the PR what you ran and what you couldn't run (for example, Docker unavai
 ## CI
 
 - **`ci.yml`** (now): on PRs, pushes to `main` and manual runs. The `verify` job runs `tools/verify` on the SDK from `global.json`, with `QUIZTIME_REQUIRE_DOCKER=1`. The `checks` job runs `tools/run-checks` and `tools/check-links`: on PRs with `--changed-since` the PR's base commit, on `main` and manual runs for every question. run-checks starts its own `postgres:16.15` container, so CI and local runs use the same server; the link check runs even when a check failed. A `workflows` job runs actionlint. A new push to a PR cancels the PR's older run; runs on `main` always finish.
-- **`weekly-recheck.yml`** isn't built yet, and PLAN.md doesn't tie it to a milestone. It runs every check and link and, on failure, opens an issue listing the questions to quarantine.
+- **`weekly-recheck.yml`** (now): Mondays at 05:17 UTC and on manual runs, always on `main`. It runs `tools/run-checks` and `tools/check-links` for every question. When either fails, it opens an issue labelled `weekly-recheck`, or adds a comment to the one that's still open. It never edits questions: whoever handles the issue confirms each failure, then fixes or quarantines the question.
+  - `tools/recheck-report` writes the issue text from what the two tools printed. It lists a question for quarantine only when its check failed or its link is broken. A tool that printed no summary line didn't finish (Docker or the build failed, or it timed out), so it lists no questions. A page that stayed unreachable (429, 5xx, no answer), a lost database connection or an unreachable NuGet feed is listed under "Not checked".
+  - Exit codes can't make that distinction: a rate-limited page exits with 1, and so does a tool that doesn't build. If you reword a summary line or one of those messages, `RecheckReportTests` fails until `ToolOutput` matches again.
+  - Scheduled and manual runs need the workflow file on `main`, so a change to it only runs for real after the merge. GitHub turns scheduled workflows off in a public repo after 60 days without activity.
 - **Milestone 5** adds `pages.yml`: build JSON from reviewed questions and deploy the app.
 
 ## Flaky checks

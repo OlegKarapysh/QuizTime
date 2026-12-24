@@ -1,0 +1,96 @@
+name: Weekly re-check
+
+on:
+  schedule:
+    # Mondays at 05:17 UTC. Not on the hour, when GitHub is busiest and scheduled runs start late.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, so two runs can't both open an issue.
+concurrency:
+  group: weekly-recheck
+
+defaults:
+  run:
+    # Naming bash turns on pipefail, so tee doesn't hide a tool's failure.
+    shell: bash
+
+env:
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  recheck:
+    name: Run checks, check links
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # main even when a manual run was started from another branch: the issue is about the pool.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The steps have limits of their own, so a tool that hangs still leaves time for the report.
+      - name: Run checks
+        timeout-minutes: 25
+        run: tools/run-checks 2>&1 | tee "$RUNNER_TEMP/run-checks.txt"
+
+      - name: Check links
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: tools/check-links 2>&1 | tee "$RUNNER_TEMP/check-links.txt"
+
+      # Tells failed questions from environment problems by what the tools printed. Their exit codes don't:
+      # a page that refuses requests exits with 1, and so does a tool that doesn't build.
+      - name: Write the report
+        id: report
+        if: ${{ failure() }}
+        run: |
+          tools/recheck-report --checks "$RUNNER_TEMP/run-checks.txt" --links "$RUNNER_TEMP/check-links.txt" \
+            --run-url "$RUN_URL" > "$RUNNER_TEMP/report.md"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && steps.report.outcome == 'success' }}
+        with:
+          name: report
+          path: ${{ runner.temp }}/report.md
+
+  # A job of its own, so the token that can write issues never reaches the checks' code.
+  issue:
+    name: Open or update the issue
+    needs: recheck
+    # Not failure(): a job that hits its time limit may count as cancelled instead of failed.
+    if: ${{ !cancelled() && needs.recheck.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # There is no report when the re-check job died early, for example because the tools didn't build.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: report
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ ! -f report.md ]]; then
+            echo "The weekly re-check failed before it could write a report, so no question was shown to be wrong: [open the run]($RUN_URL)." > report.md
+          fi
+
+          gh label create weekly-recheck --force --color d93f0b --description "Opened by the weekly re-check when a check or link fails"
+          issue="$(gh issue list --label weekly-recheck --state open --limit 1 --json number --jq '.[].number')"
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --body-file report.md
+          else
+            gh issue create --title "Weekly re-check failed" --label weekly-recheck --body-file report.md
+          fi
