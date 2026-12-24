@@ -1,0 +1,28 @@
+{
+  "name": "quiztime-roadmap-app",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "dev": "vite --mode preview",
+    "build": "vite build",
+    "serve": "vite preview",
+    "build:preview": "vite build --mode preview",
+    "serve:preview": "vite preview --mode preview",
+    "lint": "biome ci --error-on-warnings",
+    "format": "biome check --write",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.8",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
