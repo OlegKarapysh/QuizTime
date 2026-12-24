@@ -81,13 +81,13 @@ sources:
   - kind: proof
     title: "Advanced Performance Topics: Managing state in pooled contexts"
     url: https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics#managing-state-in-pooled-contexts
-    look_for: "Context pooling reuses the same context instance across multiple requests (or DI scopes), so special care must be taken when the context involves state that may change between requests, such as a tenant ID."
-    checked: 2026-12-05
+    look_for: "The same instance is reused across multiple requests (or DI scopes). This means that special care must be taken when the context involves any state that may change between requests."
+    checked: 2026-12-25
   - kind: proof
     title: "Advanced Performance Topics: DbContext pooling"
     url: https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics#dbcontext-pooling
     look_for: "When you dispose your context, EF Core resets its state and stores it in an internal pool; when a new instance is next requested, that pooled instance is returned instead of setting up a new one."
-    checked: 2026-12-05
+    checked: 2026-12-25
   - kind: further
     title: "Global Query Filters: Using context data - multi-tenancy"
     url: https://learn.microsoft.com/en-us/ef/core/querying/filters#using-context-data---multi-tenancy
@@ -97,5 +97,7 @@ sources:
 verification:
   method: run
   check: checks/ef-core-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds; b, c, d refuted by the controls; all three sources confirmed. Nit: the details could say why d is wrong." }
 
-status: draft
+status: verified

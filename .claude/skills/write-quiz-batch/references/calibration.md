@@ -12,6 +12,8 @@ They live in `calibration/`, laid out like the bank: `calibration/questions/` an
 
 Run every gate on every planted question, even after an earlier gate has caught its fault: the point is to measure each gate, not to fix the questions. Use exactly the prompts and steps of [gates.md](gates.md). Nothing in a subagent's prompt may say the question is a calibration question or hint at its fault.
 
+Before you start, make sure the subagents run the version you're calibrating: a running session can keep using the old prompt for a while after its file changes. Ask a fresh one to quote a sentence you changed, and if it can't, restart the session.
+
 1. Gate 1: `tools/validate --root calibration`. Every planted question must pass. Their faults are semantic; if gate 1 catches one, the question is planted badly, so fix the question.
 2. Gate 2: `tools/run-checks --root calibration`, and `tools/check-links --root calibration`.
 3. Gate 3: `tools/solver-input --root calibration <id>`, one fresh `blind-solver` per question.

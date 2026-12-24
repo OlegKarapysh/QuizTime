@@ -30,6 +30,8 @@ tools/check-links <id>...
 
 One `blind-solver` call per question, each a fresh subagent.
 
+Claude Code also puts the git status (branch, changed files, the last five commit subjects) and the user's latest message in the solver's context. Commit a question only after its blind solve, and keep what a question's answer is out of branch names and commit subjects. If the user's latest message gives an answer away, run that solve in another session.
+
 1. Render the input. The tool decides what the solver sees, so nothing about the answer leaks through your wording:
 
    ```bash
@@ -37,7 +39,7 @@ One `blind-solver` call per question, each a fresh subagent.
    ```
 
 2. Call the Agent tool with `subagent_type: blind-solver` and the tool's output as the whole prompt: no preface, no hints, no "this one is tricky", nothing about the answer, the explanation, the sources or which gate this is. Don't resume an earlier solver; each question gets a new one.
-3. Read its final `PICK:` line and compare with `answer` (for multi-choice, the same set; for ordering, the same order).
+3. Read the `PICK:` line and compare with `answer` (for multi-choice, the same set; for ordering, the same order). If the report has no `PICK:` line, there is no result: don't infer the pick from the rest, and don't ask that solver for it. Start a fresh one, and give the number of such runs in the PR.
 4. Record it in the question:
 
    ```yaml

@@ -1,0 +1,96 @@
+id: background-services-003
+roadmap: dotnet-developer
+node: background-services
+concept: httpcontext-invalid-after-response
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A multi-tenant Shop API on ASP.NET Core 10 runs on Kestrel in the Production
+  environment, behind a gateway. The gateway keeps its HTTP/1.1 connections to
+  the API open and sends every tenant's requests over them, each with an
+  `X-Tenant` header. The fragment starts after `var app = builder.Build();`.
+  A POST to `/orders/42/export` with `X-Tenant: alpha` gets 202 right away.
+  Take two cases for the moment the background task reads the header: first,
+  no request is running on the POST's connection; second, a request with
+  `X-Tenant: beta` is running on it. What does the read do?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders/{id:int}/export", (int id, HttpContext context, ILogger<Program> logger) =>
+    {
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            var tenant = context.Request.Headers["X-Tenant"].ToString();
+            logger.LogInformation("Exporting order {Id} for tenant {Tenant}", id, tenant);
+        });
+
+        return Results.Accepted();
+    });
+
+options:
+  - { id: a, text: "Returns `alpha` in both cases: the closure keeps the request and its headers alive" }
+  - { id: b, text: "Throws in the first case, returns `beta` in the second: the context is reset, then reused" }
+  - { id: c, text: "Throws in both cases: the context is disposed for good once its request has ended" }
+  - { id: d, text: "Returns `alpha` in the first case, `beta` in the second: each request overwrites the last" }
+answer: b
+
+explanation:
+  takeaway: >-
+    An `HttpContext` is valid only while its request runs. Afterwards it's
+    reset and can be reused for another request, so copy what background work
+    needs before starting it.
+  details: |
+    The endpoint returns 202 at once, and the request ends. ASP.NET Core then
+    resets the `HttpContext`, and Kestrel reuses that object for the next
+    request on the same connection. With no request running, reading the
+    headers throws `ObjectDisposedException`. While the `beta` request runs,
+    the object is valid again but holds that request, so the read returns
+    `beta` and the export is logged under the wrong tenant.
+    Read the header into a local before `Task.Run`, and prefer a hosted
+    service with a queue for the work itself.
+
+    The tempting `alpha` assumes the closure keeps the request alive. It keeps
+    the object reachable, not its request: the framework recycles it whoever
+    holds a reference. The old headers don't stay until the next request
+    either, as the reset already detaches them. And the reset isn't
+    permanent, so the read doesn't always throw.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core 10 source: DefaultHttpContext.Uninitialize"
+    url: https://github.com/dotnet/aspnetcore/blob/release/10.0/src/Http/Http/src/DefaultHttpContext.cs#L88-L99
+    look_for: "Uninitialize sets _features to default and uninitializes the request and the response, so the context no longer holds the request's features."
+    checked: 2026-12-25
+  - kind: proof
+    title: "ASP.NET Core 10 source: FeatureReferences, which every HttpRequest property reads through"
+    url: https://github.com/dotnet/aspnetcore/blob/release/10.0/src/Extensions/Features/src/FeatureReferences.cs#L92-L155
+    look_for: "Fetch calls ContextDisposed when Collection is null, and that throws ObjectDisposedException: IFeatureCollection has been disposed."
+    checked: 2026-12-25
+  - kind: proof
+    title: "ASP.NET Core Best Practices: Do not use the HttpContext after the request is complete"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-use-the-httpcontext-after-the-request-is-complete
+    look_for: "HttpContext is only valid as long as there is an active HTTP request; when the pipeline's Task completes, the HttpContext is recycled"
+    checked: 2026-12-05
+  - kind: proof
+    title: "ASP.NET Core Best Practices: Do not capture the HttpContext in background threads"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0#do-not-capture-the-httpcontext-in-background-threads
+    look_for: "A Task.Run closure that captures HttpContext can run outside of the request scope and attempt to read the wrong HttpContext; copy the data during the request instead"
+    checked: 2026-12-05
+  - kind: further
+    title: "Use HttpContext in ASP.NET Core: HttpContext isn't thread safe"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/use-http-context?view=aspnetcore-10.0#httpcontext-isnt-thread-safe
+    look_for: "To access information from HttpContext outside the request flow, copy the information inside the request flow"
+    checked: 2026-12-05
+
+verification:
+  method: run
+  check: checks/background-services-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds, check re-run; a, c, d refuted; all five sources confirmed, the .NET 10 source shows the throw." }
+
+status: verified
