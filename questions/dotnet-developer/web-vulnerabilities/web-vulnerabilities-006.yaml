@@ -1,0 +1,83 @@
+id: web-vulnerabilities-006
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: open-redirect-backslash
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  After an open redirect was reported, the Shop's sign-in redirect on ASP.NET
+  Core 10 got the check below. The site runs at `https://shop.example.com`, and
+  the fragment starts after `var app = builder.Build();`. Which `returnUrl`, as
+  the endpoint receives it, still sends the user's browser to a host the Shop
+  doesn't control?
+
+code:
+  lang: csharp
+  text: |
+    var site = new Uri("https://shop.example.com");
+
+    app.MapGet("/signin-complete", (string returnUrl) =>
+    {
+        // Only URLs that resolve to our own host; anything else goes home
+        if (!Uri.TryCreate(site, returnUrl, out var target) || target.Host != site.Host)
+        {
+            return Results.Redirect("/");
+        }
+
+        return Results.Redirect(returnUrl);
+    });
+
+options:
+  - { id: a, text: "`//evil.example/account/sign-in`" }
+  - { id: b, text: "`/orders/..//evil.example/sign-in`" }
+  - { id: c, text: "`https://shop.example.com@evil.example`" }
+  - { id: d, text: "`/\\evil.example/account/sign-in`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Browsers read `/\host` as `//host`, but `System.Uri` reads it as a path.
+    Redirect to the parsed URL you checked, not to the original string.
+  details: |
+    The check and the browser parse the same string differently. `System.Uri`
+    reads `/\evil.example/account/sign-in` as a path, so the resolved host is
+    `shop.example.com` and the check passes. The endpoint then sends the
+    original string, and browsers treat `\` like `/` in https URLs, so
+    `evil.example` becomes the host.
+
+    `//evil.example/...` is the tempting one, but `Uri` sees its host as a
+    browser does, so the check sends it home. The same goes for
+    `https://shop.example.com@evil.example`, where `shop.example.com` is only
+    user info. `/orders/..//evil.example/sign-in` passes the check and is
+    harmless: it's already a path, so the browser stays on the Shop.
+
+    Redirect to `target.AbsoluteUri` instead of `returnUrl`, or use
+    `Results.LocalRedirect`, which rejects values that start with `//` or `/\`.
+
+sources:
+  - kind: proof
+    title: "WHATWG URL Standard: relative slash state"
+    url: https://url.spec.whatwg.org/#relative-slash-state
+    look_for: "If url is special and c is U+002F (/) or U+005C (\\), set state to special authority ignore slashes state: after a leading slash, a backslash leads into the host just like a second slash."
+    checked: 2026-12-24
+  - kind: proof
+    title: "Prevent open redirect attacks in ASP.NET Core: Validate return URLs in Blazor apps"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0#validate-return-urls-in-blazor-apps
+    look_for: "Check the resolved URI rather than the original string, because string checks are easy to bypass, and use the validated absolute URI."
+    checked: 2026-12-24
+  - kind: further
+    title: "dotnet/aspnetcore v10.0.0: SharedUrlHelper.IsLocalUrl"
+    url: https://github.com/dotnet/aspnetcore/blob/v10.0.0/src/Shared/ResultsHelpers/SharedUrlHelper.cs#L33-L59
+    look_for: "The guard behind Results.LocalRedirect allows \"/\" or \"/foo\" but not \"//\" or \"/\\\"."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-006/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer d holds on every platform; a, b, c refuted against the Uri source and the URL standard; all three sources confirmed. Nit: b's reason is thin." }
+
+status: verified
