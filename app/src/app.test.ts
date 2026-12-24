@@ -1,0 +1,321 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startApp } from './app';
+import type { Roadmap } from './bank';
+import { fixedRandom, multi, ordering, question, roadmap, single } from './fixtures';
+import { ResultStore } from './results';
+
+let stop = () => {};
+
+/** Opens the page as a browser would: a new document at this address, with whatever localStorage already holds. */
+function open(hash: string, data: Roadmap = roadmap, storage: () => Storage = () => localStorage) {
+  stop();
+  document.body.innerHTML = '<div id="app"></div>';
+  history.replaceState(null, '', `/QuizTime/${hash}`);
+  stop = startApp({
+    roadmap: data,
+    root: element('#app'),
+    store: new ResultStore(data.id, storage),
+    random: fixedRandom(),
+  });
+}
+
+/** Follows a link the way a click does. jsdom fires hashchange in a later task, so the tests send it themselves. */
+function follow(link: HTMLAnchorElement) {
+  history.pushState(null, '', link.href);
+  dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+function element<T extends HTMLElement = HTMLElement>(selector: string, within: ParentNode = document): T {
+  const found = within.querySelector<T>(selector);
+  if (!found) throw new Error(`No ${selector} in: ${document.body.textContent}`);
+  return found;
+}
+
+function byText<T extends HTMLElement = HTMLElement>(selector: string, text: string): T {
+  const found = [...document.querySelectorAll<T>(selector)].find((e) => e.textContent.includes(text));
+  if (!found) throw new Error(`No ${selector} with "${text}" in: ${document.body.textContent}`);
+  return found;
+}
+
+const click = (text: string) => byText<HTMLButtonElement>('button', text).click();
+const pick = (text: string) => element<HTMLInputElement>('input', byText('label', text)).click();
+const pageText = () => element('main').textContent;
+
+/** The question on screen, found by its stem. */
+const current = (questions = [single, multi, ordering]) => {
+  const shown = questions.find((q) => pageText().includes(q.stem));
+  if (!shown) throw new Error(`No known question in: ${pageText()}`);
+  return shown;
+};
+
+/** Moves options up until the order on screen is the answer. */
+function putInOrder(answer: string[]) {
+  answer.forEach((id, target) => {
+    const text = ordering.options.find((option) => option.id === id)?.text ?? '';
+    const position = () =>
+      [...document.querySelectorAll('.ordering li')].findIndex((li) => li.textContent.includes(text));
+    while (position() > target) element<HTMLButtonElement>(`button[aria-label="Move up: ${text}"]`).click();
+  });
+}
+
+/** Takes the Shop quiz: the single-choice question wrong, the multi-choice one half right, the ordering one right. */
+function takeQuiz() {
+  click('Start quiz');
+  for (let i = 0; i < 3; i++) {
+    const shown = current();
+    if (shown === single) pick('First option of shop-001');
+    if (shown === multi) pick('First option of shop-002');
+    if (shown === ordering) putInOrder(ordering.answer);
+    click('Check answer');
+    click(i < 2 ? 'Next question' : 'See your result');
+  }
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  // jsdom has no layout, so nothing to scroll.
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+});
+afterEach(() => {
+  stop();
+  stop = () => {};
+  vi.restoreAllMocks();
+});
+
+describe('roadmap', () => {
+  it('links every node, nested under its parent', () => {
+    open('');
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('main a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(roadmap.nodes.map((node) => `#/dotnet-developer/${node.id}`));
+    const orders = byText('main a', 'Orders').parentElement ?? document;
+    expect(element(':scope > ul a', orders).getAttribute('href')).toBe('#/dotnet-developer/refunds');
+  });
+
+  it('says which quizzes are open and which are coming soon', () => {
+    open('');
+
+    expect(byText('main a', 'Shop').textContent).toContain('3 questions');
+    // Two questions are one too few.
+    expect(byText('main a', 'Orders').textContent).toContain('Coming soon');
+    expect(byText('main a', 'Billing').textContent).toContain('Coming soon');
+    expect(pageText()).toContain('1 of 5 quizzes is open');
+  });
+
+  it('says so when no quiz is open yet', () => {
+    open('', { ...roadmap, nodes: roadmap.nodes.map((node) => ({ ...node, questions: [] })) });
+
+    expect(pageText()).toContain('No quiz is open yet');
+    expect(document.querySelectorAll('main a')).toHaveLength(5);
+  });
+});
+
+describe('addresses', () => {
+  it('opens a node from its deep link', () => {
+    open('#/dotnet-developer/shop');
+
+    expect(element('h1').textContent).toBe('Shop');
+    expect(document.title).toBe('Shop · QuizTime');
+    expect(byText('button', 'Start quiz')).toBeTruthy();
+  });
+
+  it('shows a coming soon node without a quiz to start', () => {
+    open('#/dotnet-developer/orders');
+
+    expect(element('h1').textContent).toBe('Orders');
+    expect(pageText()).toContain('Coming soon');
+    expect(document.querySelectorAll('button')).toHaveLength(0);
+    // The nodes under it are still reachable.
+    expect(byText('main a', 'Refunds')).toBeTruthy();
+  });
+
+  it('leads back to the roadmap from an address that does not exist', () => {
+    open('#/dotnet-developer/nope');
+
+    expect(element('h1').textContent).toBe('Nothing here');
+    follow(element<HTMLAnchorElement>('main a'));
+    expect(element('h1').textContent).toBe('Sample roadmap');
+  });
+
+  it('moves focus with the page', () => {
+    open('');
+    follow(byText<HTMLAnchorElement>('main a', 'Shop'));
+    expect(document.activeElement).toBe(element('h1'));
+
+    follow(element<HTMLAnchorElement>('nav a'));
+    expect(document.activeElement).toBe(byText('main a', 'Shop'));
+  });
+});
+
+describe('quiz', () => {
+  beforeEach(() => open('#/dotnet-developer/shop'));
+
+  it('shows what a question is about before it is answered, and nothing of the answer', () => {
+    click('Start quiz');
+    const shown = current();
+
+    expect(pageText()).toContain('Question 1 of 3');
+    expect(pageText()).toContain('C# language features');
+    expect(pageText()).toContain('Intermediate');
+    expect(pageText()).toContain('.NET 10.0');
+    expect(pageText()).not.toContain(shown.explanation.takeaway);
+    expect(pageText()).not.toContain(shown.explanation.details);
+    expect(document.querySelectorAll('a[href^="https://docs.example"]')).toHaveLength(0);
+  });
+
+  it('asks for an answer before it checks one', () => {
+    click('Start quiz');
+    while (current() === ordering) {
+      click('Check answer');
+      click('Next question');
+    }
+    click('Check answer');
+
+    expect(element('[role=alert]').textContent).toContain('Pick');
+    expect(pageText()).not.toContain('Takeaway');
+
+    pick('First option');
+    expect(element('[role=alert]').textContent).toBe('');
+  });
+
+  it('shows the marked answer, your pick, the takeaway and the sources after a wrong answer', () => {
+    click('Start quiz');
+    while (current() !== single) {
+      if (current() === multi) pick('First option of shop-002');
+      click('Check answer');
+      click('Next question');
+    }
+    pick('First option of shop-001');
+    click('Check answer');
+
+    expect(document.activeElement?.textContent).toBe('Not correct');
+    expect(byText('li', 'First option of shop-001').textContent).toContain('Your pick');
+    expect(byText('li', 'Second option of shop-001').textContent).toContain('Correct answer');
+    expect(pageText()).toContain('Takeaway of shop-001');
+    expect(byText<HTMLAnchorElement>('a', 'Docs for shop-001').href).toBe('https://docs.example/shop-001');
+    expect(document.querySelectorAll('input')).toHaveLength(0);
+  });
+
+  it('ends with the score and each gap with its sources', () => {
+    takeQuiz();
+
+    expect(pageText()).toContain('1.5 of 3');
+    expect(pageText()).toContain('50%');
+    const gaps = [...document.querySelectorAll('.gap')];
+    expect(gaps.map((gap) => gap.querySelector('.takeaway')?.textContent).sort()).toEqual([
+      'Takeaway of shop-001',
+      'Takeaway of shop-002',
+    ]);
+    const links = gaps.map((gap) => gap.querySelector('a')?.getAttribute('href')).sort();
+    expect(links).toEqual(['https://docs.example/shop-001', 'https://docs.example/shop-002']);
+    expect(pageText()).not.toContain('Takeaway of shop-003');
+  });
+
+  it('says so when there are no gaps', () => {
+    click('Start quiz');
+    for (let i = 0; i < 3; i++) {
+      const shown = current();
+      if (shown === ordering) putInOrder(ordering.answer);
+      else for (const id of shown.answer) pick(shown.options.find((option) => option.id === id)?.text ?? '');
+      click('Check answer');
+      expect(document.activeElement?.textContent).toBe('Correct');
+      click(i < 2 ? 'Next question' : 'See your result');
+    }
+
+    expect(pageText()).toContain('3 of 3');
+    expect(pageText()).toContain('No gaps');
+  });
+
+  it('keeps focus on the option that moves', () => {
+    click('Start quiz');
+    while (current() !== ordering) {
+      pick('First option');
+      click('Check answer');
+      click('Next question');
+    }
+    const last = element('.ordering li:last-child');
+    const up = element<HTMLButtonElement>('button[aria-label^="Move up"]', last);
+    up.focus();
+    up.click();
+
+    expect(document.activeElement).toBe(up);
+    expect(document.querySelector('.ordering li:nth-child(3)')).toBe(last);
+
+    // At the top it can't move up any more, so focus goes to the button that still works.
+    up.click();
+    up.click();
+    expect(document.activeElement).toBe(element('button[aria-label^="Move down"]', last));
+  });
+});
+
+describe('results', () => {
+  it('survive a reload, on the roadmap and on the node', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+
+    open('');
+    expect(byText('main a', 'Shop').textContent).toContain('1.5 of 3');
+    expect(byText('main a', 'Shop').textContent).toContain('2 gaps');
+
+    open('#/dotnet-developer/shop');
+    expect(pageText()).toContain('Your last result');
+    expect(document.querySelectorAll('.gap')).toHaveLength(2);
+    expect(byText('button', 'Take the quiz again')).toBeTruthy();
+  });
+
+  it('stay visible after a node goes back to coming soon, without removed questions', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+    const smaller = {
+      ...roadmap,
+      nodes: roadmap.nodes.map((n) => (n.id === 'shop' ? { ...n, questions: [single] } : n)),
+    };
+
+    open('#/dotnet-developer/shop', smaller);
+
+    expect(pageText()).toContain('Coming soon');
+    expect(pageText()).toContain('0 of 1');
+    expect(pageText()).toContain('2 questions from this quiz have left the bank');
+  });
+
+  it('are shown with a warning when the browser blocks storage', () => {
+    open('#/dotnet-developer/shop', roadmap, () => {
+      throw new DOMException('Denied', 'SecurityError');
+    });
+    takeQuiz();
+
+    expect(pageText()).toContain('1.5 of 3');
+    expect(element('[role=alert]').textContent).toContain("couldn't save");
+  });
+});
+
+it('shows hostile text from the bank as text', () => {
+  const hostile = '<img src=x onerror="alert(1)">';
+  const bad = question('shop-009', {
+    stem: hostile,
+    code: { lang: 'csharp', text: `var html = "${hostile}";` },
+    options: ['a', 'b', 'c', 'd'].map((id) => ({ id, text: `${id} ${hostile}` })),
+    explanation: { takeaway: hostile, details: hostile },
+    sources: [
+      { kind: 'proof', title: hostile, url: 'https://docs.example/x', lookFor: hostile },
+      { kind: 'further', title: 'Not a web page', url: 'javascript:alert(1)', lookFor: 'x' },
+    ],
+  });
+  const nodes = [
+    { id: 'shop', title: hostile, questions: [bad, { ...bad, id: 'shop-010' }, { ...bad, id: 'shop-011' }] },
+  ];
+  open('#/dotnet-developer/shop', { ...roadmap, title: hostile, nodes });
+
+  click('Start quiz');
+  for (let i = 0; i < 3; i++) {
+    pick(`a ${hostile}`);
+    click('Check answer');
+    expect(document.querySelectorAll('img')).toHaveLength(0);
+    click(i < 2 ? 'Next question' : 'See your result');
+  }
+
+  expect(document.querySelectorAll('img')).toHaveLength(0);
+  expect(pageText()).toContain(hostile);
+  expect(document.querySelectorAll('a[href^="javascript"]')).toHaveLength(0);
+});

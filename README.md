@@ -17,11 +17,10 @@ The full plan, decisions and milestones are in [docs/PLAN.md](docs/PLAN.md).
 | `checks/<id>/check.cs` | Runnable check for a question (a .NET 10 file-based app), or `check.sql` |
 | `schema/*.schema.json` | JSON Schemas for the three file kinds, plus shared definitions |
 | `tools/` | `QuizBank` (.NET 10 console app), its tests, and one wrapper script per tool |
+| `app/` | The roadmap app: a quiz per roadmap node, as a static site on GitHub Pages |
 | `calibration/` | Questions with planted faults for gate calibration; a bank root of its own, never in the pool |
 | `.claude/` | Claude Code settings, the batch skill and its blind-solver and adversarial-reviewer subagents |
 | `private/` | Git-ignored: weekly exports and the name denylist |
-
-Still to come: the roadmap app in `app/` (milestone 5).
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md), with the style in
 [docs/CODE_STYLE.md](docs/CODE_STYLE.md) and the testing strategy in
@@ -89,6 +88,28 @@ adversarial reviewer that opens every source. Questions with planted faults in
 tools/solver-input middlewares-001
 ```
 
+## Try the roadmap app
+
+The app shows the roadmap with one quiz per node and ends each quiz with your gaps and what to
+read for them. Results stay in your browser. `pages.yml` deploys it from `main` with the
+`verified` and `reviewed` questions, and a node with fewer than 3 of those shows "coming soon".
+
+To run it locally (needs Node 22):
+
+```bash
+tools/build-app-data
+```
+
+```bash
+npm --prefix app ci
+```
+
+```bash
+npm --prefix app run dev
+```
+
+Then open <http://localhost:5173/QuizTime/>.
+
 ## Test the tools
 
 ```bash
@@ -97,8 +118,8 @@ dotnet test --solution QuizTime.slnx
 
 ## Before you commit
 
-`tools/verify` runs what CI's verify job runs: format check, build and tests, validate, and
-actionlint when it's installed (CI always runs it). If you changed questions or checks, also
+`tools/verify` runs what CI's verify job runs: format check, build and tests, validate, the
+app's checks, and actionlint when it's installed (CI always runs it). If you changed questions or checks, also
 run `tools/run-checks --changed-since main`. Enable the pre-commit hook once per clone; it
 runs `tools/validate` on the staged files of every commit:
 

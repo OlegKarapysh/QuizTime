@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Applies the formatting tools/verify checks: the tool projects, then the checks and calibration checks (file-based apps).
+# Applies the formatting tools/verify checks: the tool projects, then the checks and calibration checks
+# (file-based apps), then the roadmap app, where it also applies the linter's safe fixes.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
@@ -7,3 +8,5 @@ cd "$root"
 dotnet format QuizTime.slnx
 dotnet format whitespace checks --folder
 dotnet format whitespace calibration/checks --folder
+[[ app/node_modules/.package-lock.json -nt app/package-lock.json ]] || npm --prefix app ci
+npm --prefix app run format

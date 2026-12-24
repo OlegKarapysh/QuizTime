@@ -1,3 +1,4 @@
+using QuizBank.App;
 using QuizBank.Checks;
 using QuizBank.Links;
 using QuizBank.Model;
@@ -27,6 +28,9 @@ public static class Cli
                           --checks <file>     What run-checks printed, stderr included.
                           --links <file>      What check-links printed, stderr included.
                           --run-url <url>     The workflow run to link to.
+          build-app-data
+                        Write the roadmap app's JSON, one file per roadmap with its verified and reviewed
+                        questions, to app/data/.
 
           run-checks and check-links cover every question, or only:
                           <id>...                   these questions
@@ -55,7 +59,7 @@ public static class Cli
             return 0;
         }
 
-        if (args is not [("validate" or "run-checks" or "check-links" or "solver-input" or "recheck-report") and var command, .. var rest])
+        if (args is not [("validate" or "run-checks" or "check-links" or "solver-input" or "recheck-report" or "build-app-data") and var command, .. var rest])
             return UsageError(stderr, args is [] ? null : $"Unknown command '{args[0]}'.");
 
         if (rest.Any(arg => arg is "-h" or "--help"))
@@ -75,6 +79,7 @@ public static class Cli
                 "run-checks" => await RunChecksAsync(options, stdout, stderr, cancellationToken),
                 "solver-input" => await SolverInputAsync(options, stdout, cancellationToken),
                 "recheck-report" => await RecheckReportAsync(options, stdout, cancellationToken),
+                "build-app-data" => await BuildAppDataAsync(options, stdout, cancellationToken),
                 _ => await CheckLinksAsync(options, stdout, httpHandler, cancellationToken),
             };
         }
@@ -123,7 +128,7 @@ public static class Cli
                     if (!hasValue) return (null, "Option '--run-url' requires a value.");
                     runUrl = rest[++i];
                     break;
-                case var id when command is not ("validate" or "recheck-report") && !id.StartsWith('-'):
+                case var id when command is not ("validate" or "recheck-report" or "build-app-data") && !id.StartsWith('-'):
                     ids.Add(id);
                     break;
                 default:
@@ -225,6 +230,24 @@ public static class Cli
         return 0;
     }
 
+    private static async Task<int> BuildAppDataAsync(Options options, TextWriter stdout, CancellationToken cancellationToken)
+    {
+        var report = ValidBank(options.Root);
+        var directory = Directory.CreateDirectory(Path.Combine(options.Root, "app", "data")).FullName;
+        foreach (var file in report.RoadmapFiles)
+        {
+            var roadmap = AppData.Build(file.Value, report.QuestionFiles.Select(q => q.Value));
+            await File.WriteAllTextAsync(Path.Combine(directory, $"{roadmap.Id}.json"), AppData.ToJson(roadmap), cancellationToken);
+
+            var questions = roadmap.Nodes.Sum(node => node.Questions.Count);
+            await stdout.WriteLineAsync(
+                $"build-app-data: OK, app/data/{roadmap.Id}.json: {Count(roadmap.Nodes.Count, "node")}, " +
+                $"{Count(questions, "verified or reviewed question")}");
+        }
+
+        return 0;
+    }
+
     /// <summary>A tool's saved output; empty when there is no file, because the workflow never got to run the tool.</summary>
     private static Task<string> ReadOutputAsync(string path, CancellationToken cancellationToken) =>
         File.Exists(path) ? File.ReadAllTextAsync(path, cancellationToken) : Task.FromResult("");
@@ -232,10 +255,7 @@ public static class Cli
     /// <summary>The questions a run-checks, check-links or solver-input run covers. The bank must pass validation first.</summary>
     private static async Task<IReadOnlyList<BankFile<Question>>> SelectAsync(Options options, CancellationToken cancellationToken)
     {
-        var report = BankValidator.Validate(options.Root);
-        if (!report.IsValid)
-            throw new EnvironmentException($"tools/validate reports {Count(report.Errors.Count, "error")}; fix them first.");
-
+        var report = ValidBank(options.Root);
         if (options.Ids.Count > 0)
         {
             try
@@ -251,6 +271,15 @@ public static class Cli
         if (options.ChangedSince is null) return report.QuestionFiles;
         var changed = await QuestionSelection.ChangedFilesAsync(options.Root, options.ChangedSince, cancellationToken);
         return QuestionSelection.ByChangedFiles(report.QuestionFiles, changed);
+    }
+
+    /// <summary>The validated bank. The tools that run on top of validation refuse one with errors.</summary>
+    private static ValidationReport ValidBank(string root)
+    {
+        var report = BankValidator.Validate(root);
+        return report.IsValid
+            ? report
+            : throw new EnvironmentException($"tools/validate reports {Count(report.Errors.Count, "error")}; fix them first.");
     }
 
     private static int UsageError(TextWriter stderr, string? message)

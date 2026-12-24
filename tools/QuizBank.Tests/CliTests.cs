@@ -202,6 +202,33 @@ public sealed class CliTests
         Assert.Equal("No question has id 'csharp-404'.\n", stderr);
     }
 
+    // build-app-data
+
+    [Fact]
+    public async Task Build_app_data_writes_one_file_per_roadmap()
+    {
+        using var repo = new TestRepo();
+
+        var (exitCode, stdout, _) = await RunAsync("build-app-data", "--root", repo.Root);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("build-app-data: OK, app/data/sample.json: 3 nodes, 0 verified or reviewed questions\n", stdout);
+        Assert.StartsWith("{\"id\":\"sample\"", File.ReadAllText(Path.Combine(repo.Root, "app", "data", "sample.json")));
+    }
+
+    [Fact]
+    public async Task Build_app_data_refuses_an_invalid_bank()
+    {
+        using var repo = new TestRepo();
+        repo.Replace(TestRepo.QuestionPath, "answer: a", "answer: e");
+
+        var (exitCode, _, stderr) = await RunAsync("build-app-data", "--root", repo.Root);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal("tools/validate reports 1 error; fix them first.\n", stderr);
+        Assert.False(Directory.Exists(Path.Combine(repo.Root, "app")));
+    }
+
     // Usage
 
     [Theory]
@@ -214,6 +241,7 @@ public sealed class CliTests
     [InlineData("check-links", "--help")]
     [InlineData("solver-input", "--help")]
     [InlineData("recheck-report", "--help")]
+    [InlineData("build-app-data", "--help")]
     public async Task Help_prints_usage_and_exits_with_0(params string[] args)
     {
         var (exitCode, stdout, stderr) = await RunAsync(args);
@@ -239,6 +267,7 @@ public sealed class CliTests
     [InlineData("recheck-report", "--checks", "checks.txt", "--links", "links.txt")]
     [InlineData("recheck-report", "--checks", "checks.txt", "--links", "links.txt", "--run-url", "https://example.com", "csharp-001")]
     [InlineData("run-checks", "--checks", "checks.txt")]
+    [InlineData("build-app-data", "csharp-001")]
     public async Task Bad_usage_exits_with_2(params string[] args)
     {
         var (exitCode, _, stderr) = await RunAsync(args);

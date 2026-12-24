@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Everything CI's verify job runs: formatting, build (warnings are errors), tests, and gate 1 on the
-# real bank and the calibration questions. Run before every commit and PR. Stops at the first failure.
+# Everything CI's verify job runs: formatting, build (warnings are errors), tests, gate 1 on the real bank
+# and the calibration questions, and the roadmap app's lint, type check, tests and build. Run before every
+# commit and PR. Stops at the first failure.
 # CI's checks job also runs tools/run-checks and tools/check-links, which need Docker and the network.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,5 +20,11 @@ step "validate"
 tools/validate
 step "validate: calibration"
 tools/validate --root calibration
+step "app: data"
+tools/build-app-data
+step "app: lint, types, tests, build"
+# Installs the packages when they're missing or older than the lock file.
+[[ app/node_modules/.package-lock.json -nt app/package-lock.json ]] || npm --prefix app ci
+npm --prefix app run verify
 step "workflows"
 if command -v actionlint >/dev/null; then actionlint; else echo "skipped: actionlint not installed (brew install actionlint); CI runs it"; fi

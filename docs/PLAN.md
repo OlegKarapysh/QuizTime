@@ -4,7 +4,7 @@ Oct 29, 2026 · @Oleh
 
 ## Goal and context
 
-One public question bank will serve both Oleh's daily .NET quiz and the in-house roadmap skill quizzes. Claude Code writes and verifies questions in weekly batches. Oleh answers and rates 7 a day in claude.ai, and questions he rates 4–5 become the coworker-facing roadmap quizzes.
+One public question bank will serve both Oleh's daily .NET quiz and the in-house roadmap skill quizzes. Claude Code writes and verifies questions in weekly batches. Oleh answers and rates 7 a day in claude.ai, and the same verified questions make up the coworker-facing roadmap quizzes.
 
 The bar: no question reaches anyone unverified. Every marked answer is checked by running code where possible, by a blind solver, by an adversarial reviewer, and against sources that were opened and confirmed.
 
@@ -32,6 +32,7 @@ All of these were settled with Oleh; treat them as requirements, not suggestions
 | Difficulty target | 70–80% first-try accuracy per area. Above 85% for a week → harder; below 60% → easier. |
 | Where the rules live | The question-writing skill and subagents live in the repo. A small daily-picking skill lives on Oleh's claude.ai account. |
 | Roadmap scope | Start with the 41 mirrored nodes. |
+| Roadmap app questions | `verified` and `reviewed` ones, so a node opens as soon as 3 of its questions have passed the gates. The app doesn't wait for Oleh's ratings; a question he rates 1–2 for a wrong or doubly defensible answer is quarantined and leaves the app. (Changed on 2026-12-25; before that, `reviewed` only.) |
 | Past quiz questions | The 66 questions served Oct 16 – Nov 17 are rebuilt into the bank (new ids, .NET 10 targets, full code and options) and pass all five gates like any other. Only question content is carried over, never answers or results. Rebuilt questions are not marked as seen, so they may come back in the daily quiz. |
 
 ## Architecture and who builds what
@@ -41,7 +42,7 @@ Questions flow one way into a verified pool, and Oleh's results flow back once a
 - **Weekly lane (Claude Code):** the batch skill writes questions, runs gates 1–5 and opens a PR; merged questions join the verified pool in the repo.
 - **Daily lane (claude.ai):** the daily run picks 7 questions from the pool and publishes them to the quiz page, where Oleh answers and rates them.
 - **Back to the repo:** a weekly export of answers, ratings and the concept schedule lands in `private/` and steers the next batch.
-- **Roadmap app:** reads only `reviewed` questions from the repo.
+- **Roadmap app:** reads the `verified` and `reviewed` questions from the repo.
 
 Claude Code builds the weekly lane and the roadmap app. The daily run and the quiz page are built in a claude.ai chat.
 
@@ -283,13 +284,13 @@ One JSON file a week carries Oleh's answers, ratings and concept schedule into t
 
 ## Roadmap quiz app
 
-A static app in `app/`, deployed to GitHub Pages, lets coworkers self-assess per roadmap node using only `reviewed` questions.
+A static app in `app/`, deployed to GitHub Pages, lets coworkers self-assess per roadmap node using `verified` and `reviewed` questions.
 
-- Shows the roadmap tree (the 41 mirrored nodes). Each node has a quiz of 3–15 questions depending on its depth; a node with fewer than 3 reviewed questions shows "coming soon".
+- Shows the roadmap tree (the 41 mirrored nodes). Each node has a quiz of 3–15 questions depending on its depth; a node with fewer than 3 of those questions shows "coming soon".
 - Results stay in the browser's localStorage only. No backend, accounts or tracking.
 - After a quiz, gaps are listed with the questions' sources, so each gap links to its reading.
 - Each node has a stable deep link (`#/dotnet-developer/<node-id>`), so the in-house roadmap app can link in later.
-- A build step in `pages.yml` converts reviewed YAML questions into JSON for the app.
+- A build step in `pages.yml` converts those YAML questions into JSON for the app.
 
 ## CI workflows
 
@@ -298,7 +299,7 @@ Three GitHub Actions workflows, all using the .NET 10 SDK (`actions/setup-dotnet
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `ci.yml` | Pull request, push to `main`, manual | Validate and lint; run checks for changed questions (all of them on `main`); check links |
-| `pages.yml` | Push to `main` | Build JSON from reviewed questions; deploy the roadmap app |
+| `pages.yml` | Push to `main` | Build JSON from verified and reviewed questions; deploy the roadmap app |
 | `weekly-recheck.yml` | Weekly schedule | Run every check and link; on failure, open an issue listing the questions to quarantine |
 
 CI can't see `private/`, so the denylist check runs locally in the skill and again in the PR author's pre-commit step.

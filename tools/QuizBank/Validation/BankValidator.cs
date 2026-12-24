@@ -5,7 +5,8 @@ using QuizBank.Yaml;
 
 namespace QuizBank.Validation;
 
-/// <param name="QuestionFiles">The question files that passed their schema, for the tools that run on top of validation.</param>
+/// <param name="RoadmapFiles">The roadmap files that passed their schema, for the tools that run on top of validation.</param>
+/// <param name="QuestionFiles">The question files that passed their schema, for the same tools.</param>
 /// <param name="DenylistChecked">False when there was no denylist to check names against (CI has no private/).</param>
 public sealed record ValidationReport(
     IReadOnlyList<Diagnostic> Errors,
@@ -13,6 +14,7 @@ public sealed record ValidationReport(
     int Nodes,
     int Concepts,
     int Questions,
+    IReadOnlyList<BankFile<Roadmap>> RoadmapFiles,
     IReadOnlyList<BankFile<Question>> QuestionFiles,
     bool DenylistChecked)
 {
@@ -71,7 +73,7 @@ public sealed partial class BankValidator
             .ThenBy(e => e.Column ?? 0)
             .ToList();
         return new ValidationReport(errors, roadmaps.Count, nodesByRoadmap.Values.Sum(n => n.Count), concepts.Count,
-            questionFiles.Count, questions, _denylist is not null);
+            questionFiles.Count, roadmaps, questions, _denylist is not null);
     }
 
     private sealed record ConceptEntry(Concept Concept, string File);

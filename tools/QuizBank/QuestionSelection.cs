@@ -9,8 +9,8 @@ public static class QuestionSelection
 {
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
 
-    // The rest of the bank, docs, the tool tests, calibration, .claude/ and .githooks/ can't change what a check prints.
-    private static readonly string[] NoEffectOnChecks = ["questions/", "concepts/", "roadmaps/", "schema/", "docs/", "tools/QuizBank.Tests/", "calibration/", ".claude/", ".githooks/"];
+    // The rest of the bank, docs, the tool tests, calibration, the app, .claude/ and .githooks/ can't change what a check prints.
+    private static readonly string[] NoEffectOnChecks = ["questions/", "concepts/", "roadmaps/", "schema/", "docs/", "tools/QuizBank.Tests/", "calibration/", "app/", ".claude/", ".githooks/"];
 
     /// <summary>The questions with these ids. Throws <see cref="ArgumentException"/> naming the first unknown id.</summary>
     public static IReadOnlyList<BankFile<Question>> ByIds(IReadOnlyList<BankFile<Question>> questions, IReadOnlyList<string> ids)
@@ -24,7 +24,7 @@ public static class QuestionSelection
     /// <summary>
     /// The questions whose question file or checks/&lt;id&gt;/ folder changed. Any other change can change every result
     /// (the tools, global.json, build files the checks inherit, CI), so it selects every question, unless it is to the
-    /// rest of the bank, the docs, Markdown files, the tool tests, the calibration questions, .claude/ or .githooks/.
+    /// rest of the bank, the docs, Markdown files, the tool tests, the calibration questions, the app, .claude/ or .githooks/.
     /// </summary>
     public static IReadOnlyList<BankFile<Question>> ByChangedFiles(IReadOnlyList<BankFile<Question>> questions, IEnumerable<string> changedFiles)
     {
