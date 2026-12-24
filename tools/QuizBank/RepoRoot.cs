@@ -25,9 +25,19 @@ public static class RepoRoot
         var path = Path.Combine(root, folder);
         if (Directory.Exists(path) || !File.Exists(path)) return path;
 
-        // Git writes a symlink as a single relative path; only follow small single-line relative targets.
-        if (new FileInfo(path).Length > 1024) return path;
-        var target = File.ReadAllText(path).Trim();
+        string target;
+        try
+        {
+            // Git writes a symlink as a single relative path; only follow small single-line relative targets.
+            if (new FileInfo(path).Length > 1024) return path;
+            target = File.ReadAllText(path).Trim();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Find looks in every parent folder, so this can be an unrelated file that happens to have the name.
+            return path;
+        }
+
         if (target.Length == 0 || target.IndexOfAny(['\0', '\n', '\r']) >= 0 || Path.IsPathRooted(target)) return path;
 
         var resolved = Path.GetFullPath(target, Path.GetFullPath(root));

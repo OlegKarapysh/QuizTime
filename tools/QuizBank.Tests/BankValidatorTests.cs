@@ -61,14 +61,35 @@ public sealed class BankValidatorTests : IDisposable
     [Fact]
     public void RepoRoot_resolves_symlink_pointers_from_relative_paths()
     {
-        var mirror = Path.Combine(_repo.Root, "mirror");
-        Directory.CreateDirectory(mirror);
-        File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
+        // Next to the test assembly, not in the temp folder: on Windows that can be on another drive, and no
+        // relative path leads from one drive to another.
+        var bank = Path.Combine(AppContext.BaseDirectory, $"relative-root-{Guid.NewGuid():N}");
+        try
+        {
+            var schema = Directory.CreateDirectory(Path.Combine(bank, "schema")).FullName;
+            File.WriteAllText(Path.Combine(schema, "question.schema.json"), "{}");
+            var mirror = Directory.CreateDirectory(Path.Combine(bank, "mirror")).FullName;
+            File.WriteAllText(Path.Combine(mirror, "schema"), "../schema");
 
-        var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), mirror);
-        Assert.False(Path.IsPathRooted(relative));
-        Assert.True(RepoRoot.IsRoot(relative));
-        Assert.Equal(Path.Combine(_repo.Root, "schema"), RepoRoot.ResolveDirectory(relative, "schema"));
+            var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), mirror);
+            Assert.False(Path.IsPathRooted(relative));
+            Assert.True(RepoRoot.IsRoot(relative));
+            Assert.Equal(schema, RepoRoot.ResolveDirectory(relative, "schema"));
+        }
+        finally
+        {
+            Directory.Delete(bank, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RepoRoot_skips_an_unreadable_file_where_a_pointer_could_be()
+    {
+        // Find looks in every parent folder, so it can meet an unrelated file named schema that it can't open.
+        var nested = Directory.CreateDirectory(Path.Combine(_repo.Root, "nested")).FullName;
+        using var locked = new FileStream(Path.Combine(nested, "schema"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(_repo.Root, RepoRoot.Find(nested));
     }
 
     [Theory]
