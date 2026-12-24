@@ -49,7 +49,7 @@ explanation:
 
     The tempting "no SQL is sent" mixes this up with `Find`/`FindAsync`, which
     do check the change tracker first and skip the query when the entity is
-    tracked. A LINQ query always goes to the database.
+    tracked. A LINQ query on a `DbSet` always goes to the database.
 
     To see current data, query with `AsNoTracking()`, call
     `db.Entry(order).ReloadAsync()`, or use a short-lived context per unit of
@@ -75,5 +75,7 @@ sources:
 verification:
   method: run
   check: checks/ef-change-tracking-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds; a, b, d refuted; all three sources confirmed." }
 
-status: draft
+status: verified

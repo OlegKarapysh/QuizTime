@@ -9,9 +9,9 @@ targets: { dotnet: "10.0", postgres: "16" }
 
 stem: |
   A Shop admin screen on PostgreSQL 16 pages through orders 10 at a time with
-  the queries below. One bulk import stored 100 orders (ids 1 to 100) with the
-  same `created_at`. Nothing writes to the table while someone pages, yet order
-  1 shows up on both pages and order 11 on neither. Why?
+  the queries below. The table holds the 100 orders of one bulk import (ids 1
+  to 100), all with the same `created_at`. Nothing writes to it while someone
+  pages, yet order 1 shows up on both pages and order 11 on neither. Why?
 
 code:
   lang: sql
@@ -64,5 +64,7 @@ sources:
 verification:
   method: sql
   check: checks/sql-basics-001/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds, check re-run; b, c, d refuted; both sources confirmed. Nit: the details could quote the docs on plans and row orders." }
 
-status: draft
+status: verified

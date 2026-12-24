@@ -50,13 +50,14 @@ options:
   - { id: a, text: "Both rows commit; after a transient error, only the failed `SaveChangesAsync` is retried." }
   - { id: b, text: "Both rows commit; after a transient error, the strategy reruns the whole transaction." }
   - { id: c, text: "The first `SaveChangesAsync` throws `InvalidOperationException`; nothing is saved." }
-  - { id: d, text: "Both rows commit; the strategy turns retries off while your own transaction is open." }
+  - { id: d, text: "`BeginTransactionAsync` throws `InvalidOperationException`; nothing is saved." }
 answer: c
 
 explanation:
   takeaway: >-
-    A retrying execution strategy refuses a transaction you begin yourself. Run
-    the whole unit, transaction included, inside
+    With a retrying execution strategy, the first query or save inside a
+    transaction you begin yourself throws. Run the whole unit, transaction
+    included, inside
     `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`.
   details: |
     With retries on, every query and every `SaveChangesAsync` runs as its own
@@ -70,9 +71,11 @@ explanation:
 
     The tempting option a describes retrying a single `SaveChangesAsync` inside
     the transaction. After a dropped connection the earlier work is gone, so
-    that retry would commit half a checkout; EF Core refuses up front instead.
-    The strategy doesn't rerun the block on its own (b) or quietly switch off
-    (d): you pass it the block as a delegate, and it reruns that delegate.
+    that retry could save the payment without its order; EF Core refuses up
+    front instead.
+    The strategy doesn't rerun the block on its own (b): you pass it the block
+    as a delegate, and it reruns that. `BeginTransactionAsync` itself succeeds
+    (d), because the check comes when an operation runs.
 
 sources:
   - kind: proof
@@ -84,5 +87,7 @@ sources:
 verification:
   method: run
   check: checks/transactions-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds; a, b, d refuted; source confirmed, the check proves which call throws. Nit: the takeaway could say a transaction begun outside the strategy." }
 
-status: draft
+status: verified

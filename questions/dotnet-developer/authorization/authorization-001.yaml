@@ -50,10 +50,10 @@ explanation:
     failure is 403 Forbidden, not 401.
 
     The tempting answer treats the action's attribute as an override of the
-    controller's. Authorization attributes don't override each other: they
-    only add requirements, and the comma list inside one attribute is the only
-    place where roles combine with "or". To open approvals to Support, move the
-    Finance requirement off the controller and onto the actions that need it.
+    controller's. `[Authorize]` attributes don't override each other: they only
+    add requirements. Roles combine with "or" inside one attribute's comma
+    list, not across attributes. To open approvals to Support, move the Finance
+    requirement off the controller and onto the actions that need it.
 
 sources:
   - kind: proof
@@ -70,5 +70,7 @@ sources:
 verification:
   method: run
   check: checks/authorization-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds, check re-run; a, c, d refuted; both sources confirmed. Nit: the proof look_for merges two passages." }
 
-status: draft
+status: verified

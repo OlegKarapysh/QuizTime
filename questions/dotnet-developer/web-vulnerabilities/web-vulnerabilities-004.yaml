@@ -93,5 +93,7 @@ sources:
 verification:
   method: run
   check: checks/web-vulnerabilities-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds, check re-run; b, c, d refuted; all four sources confirmed. Nit: option c is a weak distractor." }
 
-status: draft
+status: verified

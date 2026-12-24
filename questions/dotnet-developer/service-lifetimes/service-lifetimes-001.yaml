@@ -85,5 +85,7 @@ sources:
 verification:
   method: run
   check: checks/service-lifetimes-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds; b, c, d refuted; all three sources confirmed. Nit: the takeaway could say the scope it was resolved from." }
 
-status: draft
+status: verified

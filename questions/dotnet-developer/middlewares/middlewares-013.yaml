@@ -12,7 +12,7 @@ stem: |
   `builder.Services.AddProblemDetails()`. Its pipeline is below; the fragment
   starts after `var app = builder.Build();`. The tenant database is down, so
   `ResolveTenantAsync` (not shown) throws. A client sends `GET /orders`. What
-  does the request log print?
+  does the `Console.WriteLine` call print?
 
 code:
   lang: csharp
@@ -48,13 +48,13 @@ answer: b
 
 explanation:
   takeaway: >-
-    A middleware added after the exception handler sits inside it. It sees the
-    exception on its way out before the handler sets 500, so it logs the
-    default 200.
+    A middleware added after the exception handler runs inside it. An exception
+    passes through it before the handler sets 500, so here `StatusCode` is
+    still the default 200.
   details: |
-    Middleware wraps everything added after it. The tenant middleware throws
-    inside the log middleware, which runs inside the exception handler. The
-    exception unwinds outward: the log middleware's `finally` runs first,
+    The tenant middleware runs inside the log middleware, which runs inside the
+    exception handler. When the tenant middleware throws, the exception unwinds
+    outward: the log middleware's `finally` runs first,
     while `StatusCode` still holds the default 200. Only then does
     `UseExceptionHandler` catch it and write a 500 ProblemDetails response.
 
@@ -84,5 +84,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-013/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds, check re-run; a, c, d refuted; all three sources confirmed. Nit: the wording of option d is vague about the re-run." }
 
-status: draft
+status: verified

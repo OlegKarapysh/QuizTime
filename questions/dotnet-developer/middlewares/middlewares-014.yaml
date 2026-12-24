@@ -36,9 +36,9 @@ answer: c
 
 explanation:
   takeaway: >-
-    Once the status line and headers are sent, nothing can turn the response
-    into an error. An exception after that point makes the server close the
-    connection.
+    Once the headers are sent, the response can't become a 500. An exception
+    that reaches Kestrel after that aborts the response; over HTTP/1.1 it
+    closes the connection.
   details: |
     The endpoint writes the JSON array, which sends the 200 status line and
     headers with the first chunk. Back in the timing middleware, setting
@@ -73,5 +73,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-014/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds, re-run with keep-alive too; a, b, d refuted; all three sources confirmed. Nit: before the end could be more exact." }
 
-status: draft
+status: verified

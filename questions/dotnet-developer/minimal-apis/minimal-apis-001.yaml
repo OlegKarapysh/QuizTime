@@ -31,9 +31,9 @@ answer: b
 
 explanation:
   takeaway: >-
-    In minimal APIs, `int?` makes a parameter optional only when the value is
-    missing. A present value that fails `TryParse` is a binding failure: 400,
-    and the handler is skipped.
+    With `int?`, a missing value becomes null. A value that's present but
+    doesn't parse is a binding failure: minimal APIs return 400 and skip the
+    handler.
   details: |
     The binding code tries to parse the query value with `int.TryParse`. For
     `/orders` with no `page`, the nullable parameter gets null and the handler
@@ -42,8 +42,8 @@ explanation:
     the handler, and nothing is printed.
 
     The tempting `Page 1` treats a bad value like a missing one. Nullability
-    covers only absence; a value that can't be parsed is an error, whatever the
-    parameter's type. It isn't a 404 either: `page` comes from the query
+    covers only absence; a value that can't be parsed is an error, even for a
+    nullable parameter. It isn't a 404 either: `page` comes from the query
     string, which plays no part in route matching, and the parse uses
     `TryParse`, which returns false instead of throwing.
 
@@ -62,5 +62,7 @@ sources:
 verification:
   method: run
   check: checks/minimal-apis-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds, check re-run; a, c, d refuted; both sources confirmed. Nit: neither page mentions the empty 400 body." }
 
-status: draft
+status: verified

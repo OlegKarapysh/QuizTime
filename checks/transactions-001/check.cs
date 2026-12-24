@@ -3,8 +3,9 @@
 
 // Check for transactions-001 (marked answer: c).
 // Runs the question's fragment unchanged with EF Core 10 and Npgsql 10 against the PostgreSQL 16 database in
-// QUIZTIME_PG, on a ShopContext built with UseNpgsql(..., o => o.EnableRetryOnFailure()). Options a, b and d say
-// both rows commit; c says the first SaveChangesAsync throws InvalidOperationException and nothing commits. An
+// QUIZTIME_PG, on a ShopContext built with UseNpgsql(..., o => o.EnableRetryOnFailure()). Options a and b say both
+// rows commit; c says the first SaveChangesAsync throws InvalidOperationException and nothing commits; d says
+// BeginTransactionAsync throws it, before any SaveChangesAsync starts. An
 // exception escaping the fragment is judged in the unhandled-exception handler, which also counts the saved rows
 // and how many SaveChangesAsync calls started. Passes only if exactly one option matches and it is the marked one.
 
@@ -21,7 +22,7 @@ var options = new Dictionary<string, Func<bool>>
     ["b"] = () => thrown is null && rows == 2,
     ["c"] = () => thrown is InvalidOperationException e
         && e.Message.Contains("does not support user-initiated transactions") && savesStarted == 1 && rows == 0,
-    ["d"] = () => thrown is null && rows == 2,
+    ["d"] = () => thrown is InvalidOperationException && savesStarted == 0 && rows == 0,
 };
 
 var connectionString = Environment.GetEnvironmentVariable("QUIZTIME_PG")
