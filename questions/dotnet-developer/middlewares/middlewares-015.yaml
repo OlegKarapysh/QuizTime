@@ -49,8 +49,8 @@ answer: b
 explanation:
   takeaway: >-
     `EnableBuffering` makes the request body rewindable, but it doesn't rewind
-    it. After reading, set `Request.Body.Position = 0` or the endpoint starts
-    at the end.
+    it. After reading, set `Request.Body.Position = 0`, or the endpoint starts
+    where your read stopped.
   details: |
     `EnableBuffering` swaps `Request.Body` for a seekable stream that keeps
     what it reads. The middleware then reads it to the end, and the position
@@ -84,5 +84,7 @@ sources:
 verification:
   method: run
   check: checks/middlewares-015/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds, check re-run, also in Development; a, c, d refuted; all three sources confirmed. Nit: no source mentions an empty body." }
 
-status: draft
+status: verified
