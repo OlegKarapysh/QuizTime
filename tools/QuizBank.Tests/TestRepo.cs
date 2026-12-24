@@ -99,6 +99,20 @@ internal sealed class TestRepo : IDisposable
         return report.QuestionFiles;
     }
 
+    /// <summary>
+    /// Asserts an error in <paramref name="file"/> that contains <paramref name="message"/>, located on the line holding
+    /// <paramref name="lineText"/> (or with no line when <paramref name="lineText"/> is null).
+    /// </summary>
+    public void AssertError(string file, string? lineText, string message, int lineOffset = 0)
+    {
+        var report = Validate();
+        int? line = lineText is null ? null : LineOf(file, lineText) + lineOffset;
+
+        Assert.True(
+            report.Errors.Any(e => e.File == file && e.Line == line && e.Message.Contains(message, StringComparison.Ordinal)),
+            $"Expected {file}:{line} \"{message}\". Got:\n{string.Join("\n", report.Errors)}");
+    }
+
     public void Dispose()
     {
         if (!Directory.Exists(Root)) return;
