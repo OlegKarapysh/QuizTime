@@ -239,6 +239,24 @@ describe('quiz', () => {
     expect(pageText()).toContain('No gaps');
   });
 
+  it('names the option to move without the backticks around its code', () => {
+    const options = ['a', 'b', 'c', 'd'].map((id) => ({ id, text: `Run \`step-${id}\`` }));
+    const steps = { ...ordering, options };
+    open('#/dotnet-developer/shop', {
+      ...roadmap,
+      nodes: [
+        { id: 'shop', title: 'Shop', questions: [steps, { ...steps, id: 'shop-004' }, { ...steps, id: 'shop-005' }] },
+      ],
+    });
+    click('Start quiz');
+
+    const labels = [...document.querySelectorAll('.ordering button')].map((button) =>
+      button.getAttribute('aria-label'),
+    );
+    expect(labels).toHaveLength(8);
+    for (const label of labels) expect(label).toMatch(/^Move (up|down): Run step-[abcd]$/);
+  });
+
   it('keeps focus on the option that moves', () => {
     click('Start quiz');
     while (current() !== ordering) {

@@ -3,7 +3,7 @@ import { h } from '../dom';
 import { type Random, startOrder } from '../quiz';
 import type { StoredAnswer } from '../results';
 import { scoreOf } from '../scoring';
-import { inlineText, richText } from '../text';
+import { inlineText, plainText, richText } from '../text';
 import { answerReview, questionText, sourceList } from './parts';
 
 /**
@@ -116,8 +116,9 @@ function orderingFields(question: Question, random: Random): AnswerFields {
 
   for (const id of startOrder(question, random)) {
     const text = question.options.find((option) => option.id === id)?.text ?? '';
-    const up = h('button', { class: 'move', type: 'button', 'aria-label': `Move up: ${text}` }, '↑');
-    const down = h('button', { class: 'move', type: 'button', 'aria-label': `Move down: ${text}` }, '↓');
+    const name = plainText(text);
+    const up = h('button', { class: 'move', type: 'button', 'aria-label': `Move up: ${name}` }, '↑');
+    const down = h('button', { class: 'move', type: 'button', 'aria-label': `Move down: ${name}` }, '↓');
     const item = h('li', { 'data-id': id }, h('span', { class: 'text' }, ...inlineText(text)), up, down);
     up.addEventListener('click', () => move(item, up, down, () => item.previousElementSibling?.before(item)));
     down.addEventListener('click', () => move(item, down, up, () => item.nextElementSibling?.after(item)));
