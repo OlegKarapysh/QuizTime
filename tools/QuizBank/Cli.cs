@@ -1,6 +1,7 @@
 using QuizBank.Checks;
 using QuizBank.Links;
 using QuizBank.Model;
+using QuizBank.Recheck;
 using QuizBank.Solving;
 using QuizBank.Validation;
 
@@ -20,6 +21,12 @@ public static class Cli
           check-links   Open every source link and check that the page and its anchor exist.
           solver-input  Gate 3: print what the blind solver may see of each question <id>: area, level,
                         targets, stem, code and options. Never the answer, explanation or sources.
+          recheck-report
+                        Turn the saved output of a run-checks and a check-links run into the weekly re-check's
+                        issue text: the questions to quarantine, what wasn't checked, and the error lines.
+                          --checks <file>     What run-checks printed, stderr included.
+                          --links <file>      What check-links printed, stderr included.
+                          --run-url <url>     The workflow run to link to.
 
           run-checks and check-links cover every question, or only:
                           <id>...                   these questions
@@ -32,7 +39,10 @@ public static class Cli
         Exit codes: 0 passed, 1 found errors, 2 bad usage or environment, 130 cancelled (Ctrl+C).
         """;
 
-    private sealed record Options(string Root, string? Denylist, string? ChangedSince, IReadOnlyList<string> Ids);
+    private sealed record Options(string Root, string? Denylist, string? ChangedSince, IReadOnlyList<string> Ids, RecheckInput? Recheck);
+
+    /// <summary>What recheck-report reads: the files with the tools' output, and the run they come from.</summary>
+    private sealed record RecheckInput(string Checks, string Links, string RunUrl);
 
     /// <param name="httpHandler">The link checker's HTTP handler; tests pass a fake one.</param>
     /// <param name="cancellationToken">Cancelled on Ctrl+C. The run stops, cleans up and exits with 130.</param>
@@ -45,7 +55,7 @@ public static class Cli
             return 0;
         }
 
-        if (args is not [("validate" or "run-checks" or "check-links" or "solver-input") and var command, .. var rest])
+        if (args is not [("validate" or "run-checks" or "check-links" or "solver-input" or "recheck-report") and var command, .. var rest])
             return UsageError(stderr, args is [] ? null : $"Unknown command '{args[0]}'.");
 
         if (rest.Any(arg => arg is "-h" or "--help"))
@@ -64,6 +74,7 @@ public static class Cli
                 "validate" => Validate(options, stdout),
                 "run-checks" => await RunChecksAsync(options, stdout, stderr, cancellationToken),
                 "solver-input" => await SolverInputAsync(options, stdout, cancellationToken),
+                "recheck-report" => await RecheckReportAsync(options, stdout, cancellationToken),
                 _ => await CheckLinksAsync(options, stdout, httpHandler, cancellationToken),
             };
         }
@@ -81,7 +92,7 @@ public static class Cli
 
     private static (Options? Options, string? Error) Parse(string command, string[] rest)
     {
-        string? root = null, denylist = null, changedSince = null;
+        string? root = null, denylist = null, changedSince = null, checks = null, links = null, runUrl = null;
         var ids = new List<string>();
         for (var i = 0; i < rest.Length; i++)
         {
@@ -100,7 +111,19 @@ public static class Cli
                     if (!hasValue) return (null, "Option '--changed-since' requires a value.");
                     changedSince = rest[++i];
                     break;
-                case var id when command != "validate" && !id.StartsWith('-'):
+                case "--checks" when command == "recheck-report":
+                    if (!hasValue) return (null, "Option '--checks' requires a value.");
+                    checks = rest[++i];
+                    break;
+                case "--links" when command == "recheck-report":
+                    if (!hasValue) return (null, "Option '--links' requires a value.");
+                    links = rest[++i];
+                    break;
+                case "--run-url" when command == "recheck-report":
+                    if (!hasValue) return (null, "Option '--run-url' requires a value.");
+                    runUrl = rest[++i];
+                    break;
+                case var id when command is not ("validate" or "recheck-report") && !id.StartsWith('-'):
                     ids.Add(id);
                     break;
                 default:
@@ -111,11 +134,14 @@ public static class Cli
         if (changedSince is not null && ids.Count > 0) return (null, "Pass question ids or --changed-since, not both.");
         if (command == "solver-input" && ids.Count == 0) return (null, "Pass the ids of the questions to print.");
 
+        var recheck = checks is not null && links is not null && runUrl is not null ? new RecheckInput(checks, links, runUrl) : null;
+        if (command == "recheck-report" && recheck is null) return (null, "Pass --checks, --links and --run-url.");
+
         root = root is null ? RepoRoot.Find(Directory.GetCurrentDirectory()) : Path.GetFullPath(root);
         if (root is null || !RepoRoot.IsRoot(root))
             return (null, "Could not find the repo root (a directory with schema/question.schema.json). Pass --root.");
 
-        return (new Options(root, denylist, changedSince, ids), null);
+        return (new Options(root, denylist, changedSince, ids, recheck), null);
     }
 
     private static int Validate(Options options, TextWriter stdout)
@@ -181,6 +207,27 @@ public static class Cli
         await stdout.WriteAsync(string.Join("\n", questions.Select(q => SolverInput.Render(q.Value))));
         return 0;
     }
+
+    private static async Task<int> RecheckReportAsync(Options options, TextWriter stdout, CancellationToken cancellationToken)
+    {
+        var input = options.Recheck!;
+        ToolOutput[] outputs =
+        [
+            ToolOutput.Parse("run-checks", await ReadOutputAsync(input.Checks, cancellationToken)),
+            ToolOutput.Parse("check-links", await ReadOutputAsync(input.Links, cancellationToken)),
+        ];
+
+        // An invalid bank stops both tools, and the report has to say so instead of failing too. It names no questions
+        // then, so it needs no statuses, and ids may not be unique.
+        var bank = BankValidator.Validate(options.Root);
+        var statuses = bank.IsValid ? bank.QuestionFiles.ToDictionary(file => file.Value.Id, file => file.Value.Status) : [];
+        await stdout.WriteAsync(RecheckReport.Render(outputs, statuses, input.RunUrl));
+        return 0;
+    }
+
+    /// <summary>A tool's saved output; empty when there is no file, because the workflow never got to run the tool.</summary>
+    private static Task<string> ReadOutputAsync(string path, CancellationToken cancellationToken) =>
+        File.Exists(path) ? File.ReadAllTextAsync(path, cancellationToken) : Task.FromResult("");
 
     /// <summary>The questions a run-checks, check-links or solver-input run covers. The bank must pass validation first.</summary>
     private static async Task<IReadOnlyList<BankFile<Question>>> SelectAsync(Options options, CancellationToken cancellationToken)
