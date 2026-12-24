@@ -48,22 +48,23 @@ answer: b
 
 explanation:
   takeaway: >-
-    A concurrency token's original value goes into the UPDATE's WHERE clause. A
-    stale save matches no row, and EF Core throws DbUpdateConcurrencyException.
+    A concurrency token's original value goes into the UPDATE's `WHERE` clause.
+    A stale save matches no row, and EF Core throws
+    `DbUpdateConcurrencyException`.
   details: |
     With Npgsql, a `uint` property marked `[Timestamp]` maps to PostgreSQL's
     `xmin` system column, which changes whenever the row is updated. EF Core
     reads it with the order and treats it as a concurrency token.
 
     A's save runs `UPDATE "Orders" SET "Status" = @p0 WHERE "Id" = @p1 AND
-    xmin = @p2` with the `xmin` it read, matches the row, and changes `xmin`.
-    B's save sends the same statement with the `xmin` B read, which no longer
-    exists, so it affects 0 rows. EF Core expected 1 and throws
+    xmin = @p2 RETURNING xmin` with the `xmin` it read, matches the row, and
+    changes `xmin`. B's save sends the same statement with the `xmin` B read,
+    which the row no longer has, so it affects 0 rows. EF Core expected 1 and throws
     `DbUpdateConcurrencyException`. The row stays `Shipped`; B must reload,
     merge or report the conflict.
 
     The tempting "returns 0" is how `ExecuteUpdate` behaves. `SaveChanges`
-    checks the affected-row count for every tracked change and throws on a
+    checks the affected-row count of its UPDATEs and DELETEs and throws on a
     mismatch. There's no serialization failure either: under Read Committed
     the UPDATE simply finds no matching row.
 
@@ -82,5 +83,7 @@ sources:
 verification:
   method: run
   check: checks/ef-change-tracking-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer b holds; a, c, d refuted; both sources confirmed. Nit: the ExecuteUpdate remark in the details is terse." }
 
-status: draft
+status: verified
