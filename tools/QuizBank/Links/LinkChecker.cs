@@ -119,7 +119,7 @@ public sealed partial class LinkChecker
                 {
                     return ChangedView(url, response.RequestMessage?.RequestUri) is { } problem
                         ? new PageResult(null, problem)
-                        : new PageResult(await response.Content.ReadAsStringAsync(timeout.Token), null);
+                        : new PageResult(await ReadHtmlAsync(response.Content, timeout.Token), null);
                 }
 
                 var status = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}".TrimEnd();
@@ -145,6 +145,20 @@ public sealed partial class LinkChecker
 
             // 2 s, then 4 s, unless the server says how long to wait.
             await _delay(retryAfter ?? FirstRetryDelay * Math.Pow(2, attempt - 1), cancellationToken);
+        }
+    }
+
+    private static async Task<string> ReadHtmlAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (InvalidOperationException) when (content.Headers.ContentType is { CharSet: not null } type)
+        {
+            // .NET doesn't know the charset the site names, such as the common misspelling utf8. Without one it reads UTF-8.
+            type.CharSet = null;
+            return await content.ReadAsStringAsync(cancellationToken);
         }
     }
 
@@ -199,10 +213,12 @@ public sealed partial class LinkChecker
     private static string? MissingAnchor(string url, string html)
     {
         var parts = url.Split('#', 2);
-        if (parts.Length < 2 || parts[1].Length == 0) return null;
+        if (parts.Length < 2) return null;
 
-        var anchor = Uri.UnescapeDataString(parts[1]);
-        if (!IsCheckable(parts[0], anchor)) return null;
+        // The browser resolves text to highlight (#section:~:text=...) and GitHub's line anchors (#L10-L20); the HTML has neither.
+        var anchor = Uri.UnescapeDataString(parts[1].Split(":~:", 2)[0]);
+        if (anchor.Length == 0) return null;
+        if (parts[0].StartsWith("https://github.com/", StringComparison.Ordinal) && GitHubLineAnchor().IsMatch(anchor)) return null;
 
         // A fragment targets an element's id or an <a name>; data-id, <meta name> and the like don't count.
         var escaped = Regex.Escape(anchor);
@@ -211,11 +227,6 @@ public sealed partial class LinkChecker
             ? null
             : $"Anchor '#{anchor}' is not on '{parts[0]}'; link to a section id that exists on the page.";
     }
-
-    // Text fragments and GitHub's line anchors (#L10-L20) are resolved by the browser, not found in the HTML.
-    private static bool IsCheckable(string pageUrl, string anchor) =>
-        !anchor.StartsWith(":~:", StringComparison.Ordinal) &&
-        !(pageUrl.StartsWith("https://github.com/", StringComparison.Ordinal) && GitHubLineAnchor().IsMatch(anchor));
 
     [GeneratedRegex(@"^L\d+(?:C\d+)?(?:-L\d+(?:C\d+)?)?$")]
     private static partial Regex GitHubLineAnchor();

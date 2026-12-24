@@ -64,6 +64,11 @@ public sealed class LinkCheckerTests : IDisposable
             Assert.Single(report.Errors).Message);
     }
 
+    [Theory]
+    [InlineData("remarks:~:text=Remarks", true)]
+    [InlineData("examples:~:text=Remarks", false)]
+    public Task Text_to_highlight_after_an_anchor_is_not_part_of_it(string anchor, bool found) => AssertAnchorAsync(anchor, found);
+
     [Fact]
     public Task Anchors_are_case_sensitive() => AssertAnchorAsync("Remarks", found: false);
 
@@ -254,6 +259,22 @@ public sealed class LinkCheckerTests : IDisposable
 
         Assert.Equal($"'{SampleUrl}' failed 3 times; the last attempt timed out after 0.1 seconds.", Assert.Single(report.Errors).Message);
         Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Page_with_a_charset_dotnet_does_not_know_is_read()
+    {
+        _repo.Replace(TestRepo.QuestionPath, SampleUrl, SampleUrl + "#remarks");
+        var handler = new FakeHandler(_ =>
+        {
+            var response = Html(Page);
+            response.Content.Headers.ContentType!.CharSet = "utf8";
+            return response;
+        });
+
+        var report = await CheckAsync(handler);
+
+        Assert.Empty(report.Errors);
     }
 
     [Fact]
