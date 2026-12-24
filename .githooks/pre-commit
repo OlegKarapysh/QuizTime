@@ -11,3 +11,5 @@ trap 'rm -rf "$staged"' EXIT
 git checkout-index --all --prefix="$staged/"
 
 "$top/tools/validate" --root "$staged"
+# The calibration questions are public too, and CI can't check them for names either.
+"$top/tools/validate" --root "$staged/calibration"
