@@ -108,6 +108,13 @@ describe('roadmap', () => {
     expect(pageText()).toContain('1 of 5 quizzes is open');
   });
 
+  it('does not speak of other quizzes when all of them are open', () => {
+    const questions = [single, multi, ordering];
+    open('', { ...roadmap, nodes: roadmap.nodes.map((node) => ({ ...node, questions })) });
+
+    expect(element('.count').textContent).toBe('All 5 quizzes are open.');
+  });
+
   it('says so when no quiz is open yet', () => {
     open('', { ...roadmap, nodes: roadmap.nodes.map((node) => ({ ...node, questions: [] })) });
 
