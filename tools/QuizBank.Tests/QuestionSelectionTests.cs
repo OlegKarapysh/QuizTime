@@ -57,13 +57,11 @@ public sealed class QuestionSelectionTests : IDisposable
     [Fact]
     public async Task Changed_files_include_commits_edits_and_untracked_files_since_the_merge_base()
     {
-        await GitAsync("init", "--quiet", "--initial-branch=main");
-        await GitAsync("add", "--all");
-        await GitAsync("commit", "--quiet", "--message=Base");
-        await GitAsync("switch", "--quiet", "--create", "feature");
+        await _repo.CommitAllAsync();
+        await _repo.GitAsync("switch", "--quiet", "--create", "feature");
         _repo.Write("docs/notes.md", "Committed on the branch.\n");
-        await GitAsync("add", "--all");
-        await GitAsync("commit", "--quiet", "--message=Notes");
+        await _repo.GitAsync("add", "--all");
+        await _repo.GitAsync("commit", "--quiet", "--message=Notes");
         _repo.Replace(TestRepo.QuestionPath, "status: draft", "status: draft\n");
         _repo.Write("checks/csharp-002/check.cs", "return 0;\n");
 
@@ -73,23 +71,26 @@ public sealed class QuestionSelectionTests : IDisposable
     }
 
     [Fact]
+    public async Task Moved_file_counts_as_changed_where_it_was_too()
+    {
+        await _repo.CommitAllAsync();
+        _repo.Move(TestRepo.CheckPath, "docs/check.cs");
+        await _repo.GitAsync("add", "--all");
+
+        var changed = await QuestionSelection.ChangedFilesAsync(_repo.Root, "main", TestContext.Current.CancellationToken);
+
+        Assert.Equal([TestRepo.CheckPath, "docs/check.cs"], changed);
+    }
+
+    [Fact]
     public async Task Unknown_git_ref_is_an_environment_error()
     {
-        await GitAsync("init", "--quiet", "--initial-branch=main");
+        await _repo.GitAsync("init", "--quiet", "--initial-branch=main");
 
         var error = await Assert.ThrowsAsync<EnvironmentException>(() =>
             QuestionSelection.ChangedFilesAsync(_repo.Root, "no-such-ref", TestContext.Current.CancellationToken));
 
         Assert.StartsWith("'git diff' failed: ", error.Message);
         Assert.DoesNotContain('\r', error.Message);
-    }
-
-    // The user's global config may sign commits or lack an identity; tests must not depend on it.
-    private async Task GitAsync(params string[] arguments)
-    {
-        string[] config = ["-c", "user.name=Tests", "-c", "user.email=tests@example.com", "-c", "commit.gpgsign=false"];
-        var result = await ProcessRunner.RunAsync("git", [.. config, .. arguments], _repo.Root, TimeSpan.FromMinutes(1),
-            TestContext.Current.CancellationToken);
-        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.Stderr}");
     }
 }

@@ -37,11 +37,11 @@ public static class QuestionSelection
 
     /// <summary>
     /// Files that differ from the merge base with <paramref name="gitRef"/>: committed, staged, unstaged and
-    /// untracked, as paths relative to the root.
+    /// untracked, as paths relative to the root. A moved file counts at both its old and its new path.
     /// </summary>
     public static async Task<IReadOnlyList<string>> ChangedFilesAsync(string root, string gitRef, CancellationToken cancellationToken)
     {
-        var changed = await GitAsync(root, cancellationToken, "diff", "--name-only", "--relative", "--merge-base", gitRef);
+        var changed = await GitAsync(root, cancellationToken, "diff", "--name-only", "--no-renames", "--relative", "--merge-base", gitRef);
         var untracked = await GitAsync(root, cancellationToken, "ls-files", "--others", "--exclude-standard");
         return changed.Concat(untracked).Distinct().Order(StringComparer.Ordinal).ToList();
     }
