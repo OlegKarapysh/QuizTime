@@ -180,4 +180,13 @@ public sealed class ReferenceTests : IDisposable
         Assert.NotEmpty(report.Errors);
         Assert.All(report.Errors, e => Assert.Equal(TestRepo.RoadmapPath, e.File));
     }
+
+    [Fact]
+    public void Duplicate_roadmap_ids_are_reported()
+    {
+        _repo.Write("roadmaps/copy.yaml", File.ReadAllText(Path.Combine(_repo.Root, TestRepo.RoadmapPath)));
+
+        _repo.AssertError("roadmaps/copy.yaml", "id: sample", "Roadmap id 'sample' must match the file name 'copy'.");
+        _repo.AssertError(TestRepo.RoadmapPath, "id: sample", "Duplicate roadmap id 'sample'.");
+    }
 }

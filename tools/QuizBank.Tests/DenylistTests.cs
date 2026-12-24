@@ -101,4 +101,15 @@ public sealed class DenylistTests : IDisposable
 
         Assert.False(report.DenylistChecked);
     }
+
+    [Fact]
+    public void Blank_denylist_lines_match_nothing_but_count()
+    {
+        _repo.Write("private/denylist.txt", "\n   \nContoso\n");
+        Assert.Empty(_repo.Validate().Errors);
+
+        _repo.Replace(TestRepo.QuestionPath, "stem: What does this print?", "stem: What does the Contoso app print?");
+
+        _repo.AssertError(TestRepo.QuestionPath, "stem:", "Matches the name on line 3 of the denylist;");
+    }
 }

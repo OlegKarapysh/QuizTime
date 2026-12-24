@@ -99,4 +99,15 @@ public sealed class VerificationTests : IDisposable
 
         _repo.AssertError("checks/ghost-001", null, "No question has id 'ghost-001'.");
     }
+
+    [Fact]
+    public void Blind_solve_pick_must_be_one_of_the_options()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "  check: checks/csharp-001/check.cs", """
+              check: checks/csharp-001/check.cs
+              blind_solve: { model: other-model, picked: e, agreed: false, date: 2026-10-29 }
+            """.TrimEnd());
+
+        _repo.AssertError(TestRepo.QuestionPath, "blind_solve:", "Blind-solve pick 'e' is not an option id.");
+    }
 }

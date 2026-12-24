@@ -97,4 +97,37 @@ public sealed class CheckSnippetTests : IDisposable
         _repo.AssertError(TestRepo.SqlCheckPath, "SELECT count(id)",
             "the question has 'SELECT count(*) AS n FROM orders;' here, but the check has 'SELECT count(id) AS n FROM orders;'");
     }
+
+    [Fact]
+    public void Code_the_question_does_not_show_is_reported()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "options:", CSharpCode);
+        _repo.Write(TestRepo.CheckPath, CSharpCheck + "\n\nrecord Refund(decimal Total);\n");
+
+        _repo.AssertError(TestRepo.CheckPath, "record Refund",
+            "The snippet differs from the question's code: the check has 'record Refund(decimal Total);' after the question's code ends; " +
+            "copy the code unchanged.");
+    }
+
+    [Fact]
+    public void Sql_check_without_snippet_markers_is_reported()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "options:", "code:\n  lang: sql\n  text: SELECT 1 AS n;\noptions:");
+        _repo.UseSqlCheck("""
+            SELECT 1 AS n;
+            -- --- expected ---
+            -- --- end expected ---
+            """);
+
+        _repo.AssertError(TestRepo.SqlCheckPath, null,
+            "No snippet markers; copy the question's code between '-- --- snippet ---' and '-- --- end snippet ---'.");
+    }
+
+    [Fact]
+    public void Code_in_another_language_is_not_compared()
+    {
+        _repo.Replace(TestRepo.QuestionPath, "options:", "code:\n  lang: json\n  text: '{}'\noptions:");
+
+        Assert.Empty(_repo.Validate().Errors);
+    }
 }

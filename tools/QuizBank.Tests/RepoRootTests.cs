@@ -62,4 +62,11 @@ public sealed class RepoRootTests : IDisposable
         Assert.Equal(pointerFile, RepoRoot.ResolveDirectory(mirror, "schema"));
         Assert.False(RepoRoot.IsRoot(mirror));
     }
+
+    [Fact]
+    public void Root_is_found_from_a_folder_inside_the_repo_and_nowhere_else()
+    {
+        Assert.Equal(_repo.Root, RepoRoot.Find(Path.Combine(_repo.Root, "questions", "sample")));
+        Assert.Null(RepoRoot.Find(Path.GetPathRoot(_repo.Root)!));
+    }
 }
