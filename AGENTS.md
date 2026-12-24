@@ -61,7 +61,7 @@ This table is the canonical command list. Other docs show a subset and link here
 
 ## Hard rules
 
-1. **The repo is public.** No client, project, company or coworker names anywhere: code, questions, commits, PRs, issues. Use neutral names (Shop, Orders, Billing). `private/denylist.txt` enforces this in `tools/validate`, locally and in the pre-commit hook; CI can't see `private/`, and without the file names aren't checked.
+1. **The repo is public.** No client, project, company or coworker names anywhere: code, questions, commits, PRs, issues. Use neutral names (Shop, Orders, Billing). `private/denylist.txt` enforces this in `tools/validate`, locally and in the pre-commit hook; CI can't see `private/`, and without the file names aren't checked. A linked worktree has no `private/`, so the tool reads the main checkout's.
 2. **`private/` never leaves the machine.** Don't commit it, copy from it into tracked files, or quote it in commits, PRs, issues or logs. Oleh's answers and ratings stay private.
 3. **Only gates verify.** Only passing gates set `status: verified`; only Oleh's 4–5 rating sets `reviewed`. Never write a `verification` result you didn't observe.
 4. **Never weaken a check to get green.** That includes tests, validation rules, check assertions, warnings-as-errors and CI steps. Fix the cause, or stop and ask.

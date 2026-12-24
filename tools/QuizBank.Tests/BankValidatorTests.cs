@@ -698,11 +698,43 @@ public sealed class BankValidatorTests : IDisposable
     [InlineData("Contosos", false)]
     [InlineData("contososhop", false)]
     [InlineData("NotContosoLike", true)]
+    [InlineData("interface IContosoClient", true)]
+    [InlineData("CONTOSOOrders", true)]
+    [InlineData("SCONTOSO", false)]
     public void Denylist_matches_whole_words_and_camel_case_parts_in_any_case(string text, bool matches)
     {
         var denylist = Denylist.Parse(["Contoso"]);
 
         Assert.Equal(matches, denylist.Matches(text).Any());
+    }
+
+    [Theory]
+    [InlineData("the Contoso Billing app", true)]
+    [InlineData("built for Contoso\n  Billing", true)]
+    [InlineData("// built for Contoso\n// Billing", true)]
+    [InlineData("contoso-billing", true)]
+    [InlineData("class ContosoBillingClient", true)]
+    [InlineData("Built for Contoso. Billing runs at night.", false)]
+    [InlineData("Contoso billings", false)]
+    public void Denylisted_name_of_two_words_is_found_however_they_are_joined(string text, bool matches)
+    {
+        var denylist = Denylist.Parse(["Contoso Billing"]);
+
+        Assert.Equal(matches, denylist.Matches(text).Any());
+    }
+
+    [Fact]
+    public async Task Linked_worktree_uses_the_denylist_of_the_main_checkout()
+    {
+        await _repo.CommitAllAsync();
+        var worktree = Path.Combine(_repo.Root, ".claude", "worktrees", "feature");
+        await _repo.GitAsync("worktree", "add", "--quiet", "-b", "feature", worktree);
+        _repo.Write("private/denylist.txt", "print\n");
+
+        var report = BankValidator.Validate(worktree);
+
+        Assert.True(report.DenylistChecked);
+        Assert.Contains(report.Errors, e => e.File == TestRepo.QuestionPath && e.Message.StartsWith("Matches the name on line 1"));
     }
 
     [Fact]
