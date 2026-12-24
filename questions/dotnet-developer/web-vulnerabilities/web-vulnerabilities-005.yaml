@@ -1,0 +1,69 @@
+id: web-vulnerabilities-005
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: fromsql-interpolation-parameterized
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API searches products by name with EF Core 10 and Npgsql 10 on
+  PostgreSQL 16. In this fragment `db` is the app's `DbContext`, `Products`
+  maps to the `products` table, and `term` comes straight from the query
+  string. The table holds `Travel mug`, `Mug rack` and `Plate`. What happens
+  when `term` is `mug`?
+
+code:
+  lang: csharp
+  text: |
+    var products = await db.Products
+        .FromSql($"SELECT * FROM products WHERE name ILIKE '%{term}%'")
+        .ToListAsync();
+
+options:
+  - { id: a, text: "It finds both mugs, and it's safe: `FromSql` sends `term` as a parameter" }
+  - { id: b, text: "It finds both mugs, but `term` is pasted into the quotes, so it's injectable" }
+  - { id: c, text: "It finds nothing: the quoted text holds the parameter's name, not `mug`" }
+  - { id: d, text: "It throws: PostgreSQL doesn't allow a parameter inside a quoted string" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `FromSql` writes a parameter name where each hole is, so a hole inside SQL
+    quotes becomes plain text. Put the wildcards in the value, not around the
+    hole.
+  details: |
+    `FromSql` never pastes `term` into the SQL. It puts the value in a
+    `DbParameter` and writes the parameter's name where the hole was, so the
+    SQL says `name ILIKE '%@p0%'`. Everything between single quotes is a string
+    constant, so `@p0` is text there, not a parameter. The query looks for
+    names that contain `@p0` and finds none.
+
+    The tempting first option is right that it's safe: the text of `term`
+    never becomes part of the SQL. But the search is broken for every term.
+    Switching to `FromSqlRaw` with the same interpolated string would find the
+    mugs and make the query injectable.
+
+    Build the pattern first, `var pattern = $"%{term}%";`, and give it a hole
+    of its own without quotes: `name ILIKE {pattern}`.
+
+sources:
+  - kind: proof
+    title: "SQL Queries (EF Core): Passing parameters"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/sql-queries#passing-parameters
+    look_for: "The supplied value is wrapped in a DbParameter and the generated parameter name is inserted where the {0} placeholder was specified, which makes FromSql safe from SQL injection."
+    checked: 2026-12-24
+  - kind: proof
+    title: "PostgreSQL 16: String Constants"
+    url: https://www.postgresql.org/docs/16/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS
+    look_for: "A string constant in SQL is an arbitrary sequence of characters bounded by single quotes."
+    checked: 2026-12-24
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds, check re-run on PostgreSQL 16.15; a, b, d refuted; both sources confirmed. Nit: the first look_for paraphrases the page." }
+
+status: verified
