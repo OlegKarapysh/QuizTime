@@ -41,11 +41,12 @@ answer: a
 
 explanation:
   takeaway: >-
-    Update on an entity the context didn't load marks every property Modified,
-    so SaveChanges writes all columns, including ones the request never set.
+    `Update` on an untracked entity whose key is set marks every other property
+    modified, so `SaveChanges` writes them all, including ones the request
+    never set.
   details: |
-    `Update` starts tracking the new `Customer` in the `Modified` state with
-    every property marked modified. EF Core has no snapshot of the row to
+    Because `Id` is set, `Update` tracks the new `Customer` as `Modified`, with
+    every other property marked modified. EF Core has no snapshot of the row to
     compare with, so it can't tell which values the client meant to change.
     `SaveChangesAsync` sends one statement:
     `UPDATE "Customers" SET "CreditLimit" = @p0, "Email" = @p1, "Name" = @p2,
@@ -63,16 +64,18 @@ sources:
   - kind: proof
     title: "Identity Resolution in EF Core: Call Update"
     url: https://learn.microsoft.com/en-us/ef/core/change-tracking/identity-resolution#call-update
-    look_for: "With context.Update on an entity created from a request, the entity is not queried from the database and all property values will be updated in the database, regardless of whether they have actually changed."
+    look_for: "All property values will be updated in the database, regardless of whether they have actually changed or not."
     checked: 2026-12-05
   - kind: proof
     title: "Explicitly Tracking Entities: Updating existing entities, explicit key values"
     url: https://learn.microsoft.com/en-us/ef/core/change-tracking/explicit-tracking#explicit-key-values-2
-    look_for: "Update behaves like Attach except that entities are put into the Modified state; the example UPDATE sets every non-key column."
+    look_for: "behave exactly as the Attach methods described above, except that entities are put into the Modified instead of the Unchanged state; the example UPDATE sets every non-key column"
     checked: 2026-12-05
 
 verification:
   method: run
   check: checks/ef-change-tracking-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
+  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds; b, c, d refuted; both sources confirmed. Nit: the second source could link the generated key values section, which matches the model." }
 
-status: draft
+status: verified
