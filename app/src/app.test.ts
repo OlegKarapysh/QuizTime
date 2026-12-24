@@ -59,8 +59,8 @@ function putInOrder(answer: string[]) {
   });
 }
 
-/** Takes the Shop quiz: the single-choice question wrong, the multi-choice one half right, the ordering one right. */
-function takeQuiz() {
+/** Answers the Shop quiz: the single-choice question wrong, the multi-choice one half right, the ordering one right. */
+function answerQuiz() {
   click('Start quiz');
   for (let i = 0; i < 3; i++) {
     const shown = current();
@@ -68,8 +68,13 @@ function takeQuiz() {
     if (shown === multi) pick('First option of shop-002');
     if (shown === ordering) putInOrder(ordering.answer);
     click('Check answer');
-    click(i < 2 ? 'Next question' : 'See your result');
+    if (i < 2) click('Next question');
   }
+}
+
+function takeQuiz() {
+  answerQuiz();
+  click('See your result');
 }
 
 beforeEach(() => {
@@ -262,6 +267,15 @@ describe('results', () => {
     expect(pageText()).toContain('Your last result');
     expect(document.querySelectorAll('.gap')).toHaveLength(2);
     expect(byText('button', 'Take the quiz again')).toBeTruthy();
+  });
+
+  it('are kept once the last answer is checked, also if you leave before you open them', () => {
+    open('#/dotnet-developer/shop');
+    answerQuiz();
+
+    open('');
+
+    expect(byText('main a', 'Shop').textContent).toContain('1.5 of 3');
   });
 
   it('stay visible after a node goes back to coming soon, without removed questions', () => {
