@@ -40,6 +40,21 @@ describe('pickQuestions', () => {
     expect(new Set(picked.slice(0, 3).map((q) => q.concept))).toEqual(new Set(['asked-often', 'rare-1', 'rare-2']));
   });
 
+  it('never asks two questions on one concept in a row while another concept has one left', () => {
+    const bank = [
+      question('shop-001', { concept: 'big' }),
+      question('shop-002', { concept: 'big' }),
+      question('shop-003', { concept: 'small-1' }),
+      question('shop-004', { concept: 'small-2' }),
+    ];
+    const random = fixedRandom();
+
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const concepts = pickQuestions(bank, random).map((q) => q.concept);
+      expect(concepts.filter((concept, i) => concept === concepts[i + 1])).toEqual([]);
+    }
+  });
+
   it('changes the order between attempts and leaves the bank alone', () => {
     const bank = questions(8);
     const before = bank.map((q) => q.id);

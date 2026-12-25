@@ -1,9 +1,18 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace QuizBank;
 
-public sealed record ProcessResult(int ExitCode, string Stdout, string Stderr, bool TimedOut);
+public sealed record ProcessResult(int ExitCode, string Stdout, string Stderr, bool TimedOut)
+{
+    public bool Succeeded => ExitCode == 0 && !TimedOut;
+
+    /// <summary>Why the program failed, for an error message.</summary>
+    /// <param name="errorLine">The line of its output that says so; null when it printed none.</param>
+    public string FailureReason(string? errorLine) =>
+        TimedOut ? "it timed out" : errorLine ?? string.Create(CultureInfo.InvariantCulture, $"exit code {ExitCode}");
+}
 
 public static class ProcessRunner
 {

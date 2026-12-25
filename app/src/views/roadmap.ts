@@ -7,12 +7,6 @@ import { plural, scoreText } from './parts';
 
 /** The front page: every node of the roadmap, with what its quiz holds or how the last one went. */
 export function roadmapPage(roadmap: Roadmap, store: ResultStore): HTMLElement {
-  const open = roadmap.nodes.filter((node) => quizSize(node.questions) > 0).length;
-  const count =
-    open === 0
-      ? 'No quiz is open yet. A quiz opens once it has at least 3 verified questions.'
-      : `${open} of ${roadmap.nodes.length} quizzes ${open === 1 ? 'is' : 'are'} open. The others open once they have at least 3 verified questions.`;
-
   return h(
     'main',
     {},
@@ -22,9 +16,16 @@ export function roadmapPage(roadmap: Roadmap, store: ResultStore): HTMLElement {
       { class: 'lead' },
       'Check what you know, one quiz at a time. Each one ends with your gaps and what to read for them.',
     ),
-    h('p', { class: 'count' }, count),
+    h('p', { class: 'count' }, openCount(roadmap)),
     nodeList(roadmap, childrenOf(roadmap), store, 'map'),
   );
+}
+
+function openCount({ nodes }: Roadmap): string {
+  const open = nodes.filter((node) => quizSize(node.questions) > 0).length;
+  if (open === 0) return 'No quiz is open yet. A quiz opens once it has at least 3 verified questions.';
+  if (open === nodes.length) return `All ${open} quizzes are open.`;
+  return `${open} of ${nodes.length} quizzes ${open === 1 ? 'is' : 'are'} open. The others open once they have at least 3 verified questions.`;
 }
 
 /** Links to these nodes, each with the nodes under it. */

@@ -118,4 +118,13 @@ public sealed class YamlJsonTests
 
         Assert.Equal("""{"v":"1e400"}""", JsonSerializer.Serialize(document.Root));
     }
+
+    [Fact]
+    public void Keys_that_are_not_strings_are_rejected_at_their_position()
+    {
+        var error = Assert.Throws<YamlLoadException>(() => YamlJson.Parse("a: 1\n[b, c]: 2\n"));
+
+        Assert.Equal("Mapping keys must be plain strings.", error.Message);
+        Assert.Equal(2, error.Position.Line);
+    }
 }

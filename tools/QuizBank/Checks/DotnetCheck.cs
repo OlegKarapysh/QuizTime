@@ -29,19 +29,19 @@ public static partial class DotnetCheck
 
         if (result.ExitCode == 0)
         {
-            return Lines(result.Stdout).FirstOrDefault(line => line.StartsWith($"PASS {job.Id}:", StringComparison.Ordinal)) is { } pass
+            return Text.Lines(result.Stdout).FirstOrDefault(line => line.StartsWith($"PASS {job.Id}:", StringComparison.Ordinal)) is { } pass
                 ? CheckResult.Pass(job, pass)
                 : CheckResult.Fail(job, Error(job, $"Exited with code 0 but printed no 'PASS {job.Id}:' line."));
         }
 
         // The build prints its errors to stdout.
-        var buildErrors = Lines(result.Stdout).Select(line => BuildError(job, line)).OfType<Diagnostic>().Distinct().ToList();
+        var buildErrors = Text.Lines(result.Stdout).Select(line => BuildError(job, line)).OfType<Diagnostic>().Distinct().ToList();
         if (buildErrors.Count > 0) return CheckResult.Fail(job, buildErrors);
 
-        if (Lines(result.Stderr).Concat(Lines(result.Stdout)).FirstOrDefault(line => line.StartsWith("FAIL ", StringComparison.Ordinal)) is { } fail)
+        if (Text.Lines(result.Stderr).Concat(Text.Lines(result.Stdout)).FirstOrDefault(line => line.StartsWith("FAIL ", StringComparison.Ordinal)) is { } fail)
             return CheckResult.Fail(job, Error(job, fail));
 
-        var reason = Lines(result.Stderr).FirstOrDefault() is { } first ? $": {first}" : ".";
+        var reason = Text.Lines(result.Stderr).FirstOrDefault() is { } first ? $": {first}" : ".";
         return CheckResult.Fail(job, Error(job,
             string.Create(CultureInfo.InvariantCulture, $"Exited with code {result.ExitCode} and printed no FAIL line{reason}")));
     }
@@ -63,9 +63,6 @@ public static partial class DotnetCheck
     }
 
     private static Diagnostic Error(CheckJob job, string message) => new(job.Path, null, null, message);
-
-    private static IEnumerable<string> Lines(string text) =>
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // "/abs/checks/x/check.cs(3,10): error CS1002: ; expected", optionally with end line/column or a
     // project in brackets, or a restore error without a position.

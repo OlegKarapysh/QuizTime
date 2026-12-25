@@ -3,15 +3,18 @@ import { h } from '../dom';
 import { type Random, startOrder } from '../quiz';
 import type { StoredAnswer } from '../results';
 import { scoreOf } from '../scoring';
-import { inlineText, richText } from '../text';
+import { inlineText, plainText, richText } from '../text';
 import { answerReview, questionText, sourceList } from './parts';
 
-/** Asks the questions one by one inside `container`, checking each answer right away, and hands over the picks at the end. */
+/**
+ * Asks the questions one by one inside `container`, checking each answer right away. It hands over the picks as soon as
+ * the last answer is checked, because not everyone opens the result. `onFinish` returns the function that does.
+ */
 export function runQuiz(
   container: HTMLElement,
   questions: readonly Question[],
   random: Random,
-  onFinish: (answers: StoredAnswer[]) => void,
+  onFinish: (answers: StoredAnswer[]) => () => void,
 ): void {
   const answers: StoredAnswer[] = [];
 
@@ -48,7 +51,7 @@ export function runQuiz(
     answers.push({ id: question.id, picked: picks });
     const next = questions[answers.length];
     const button = h('button', { type: 'button' }, next ? 'Next question' : 'See your result');
-    button.addEventListener('click', () => (next ? ask(next) : onFinish(answers)));
+    button.addEventListener('click', next ? () => ask(next) : onFinish(answers));
 
     const score = scoreOf(question, picks);
     const outcome = score === 1 ? 'correct' : score > 0 ? 'partial' : 'wrong';
@@ -113,8 +116,9 @@ function orderingFields(question: Question, random: Random): AnswerFields {
 
   for (const id of startOrder(question, random)) {
     const text = question.options.find((option) => option.id === id)?.text ?? '';
-    const up = h('button', { class: 'move', type: 'button', 'aria-label': `Move up: ${text}` }, '↑');
-    const down = h('button', { class: 'move', type: 'button', 'aria-label': `Move down: ${text}` }, '↓');
+    const name = plainText(text);
+    const up = h('button', { class: 'move', type: 'button', 'aria-label': `Move up: ${name}` }, '↑');
+    const down = h('button', { class: 'move', type: 'button', 'aria-label': `Move down: ${name}` }, '↓');
     const item = h('li', { 'data-id': id }, h('span', { class: 'text' }, ...inlineText(text)), up, down);
     up.addEventListener('click', () => move(item, up, down, () => item.previousElementSibling?.before(item)));
     down.addEventListener('click', () => move(item, down, up, () => item.nextElementSibling?.after(item)));

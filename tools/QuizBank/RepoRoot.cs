@@ -55,4 +55,23 @@ public static class RepoRoot
 
         return Path.Combine(ResolveDirectory(root, relativePath[..separator]), relativePath[(separator + 1)..]);
     }
+
+    /// <summary>
+    /// The main checkout when <paramref name="directory"/> is the top of a linked git worktree, otherwise null. Files that
+    /// git ignores, such as private/, exist only in the main checkout.
+    /// </summary>
+    public static string? MainCheckout(string directory)
+    {
+        // A linked worktree's .git is a file, "gitdir: <main checkout>/.git/worktrees/<name>". The commondir file in that
+        // folder leads to the main checkout's .git (see git's gitrepository-layout).
+        const string prefix = "gitdir: ";
+        var pointer = Path.Combine(directory, ".git");
+        if (!File.Exists(pointer)) return null;
+        var line = File.ReadAllText(pointer).Trim();
+        if (!line.StartsWith(prefix, StringComparison.Ordinal)) return null;
+
+        var gitDirectory = Path.GetFullPath(line[prefix.Length..], Path.GetFullPath(directory));
+        var common = Path.Combine(gitDirectory, "commondir");
+        return File.Exists(common) ? Path.GetDirectoryName(Path.GetFullPath(File.ReadAllText(common).Trim(), gitDirectory)) : null;
+    }
 }

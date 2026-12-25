@@ -1,4 +1,3 @@
-using System.Globalization;
 using QuizBank.Model;
 using QuizBank.Validation;
 
@@ -37,11 +36,11 @@ public static class QuestionSelection
 
     /// <summary>
     /// Files that differ from the merge base with <paramref name="gitRef"/>: committed, staged, unstaged and
-    /// untracked, as paths relative to the root.
+    /// untracked, as paths relative to the root. A moved file counts at both its old and its new path.
     /// </summary>
     public static async Task<IReadOnlyList<string>> ChangedFilesAsync(string root, string gitRef, CancellationToken cancellationToken)
     {
-        var changed = await GitAsync(root, cancellationToken, "diff", "--name-only", "--relative", "--merge-base", gitRef);
+        var changed = await GitAsync(root, cancellationToken, "diff", "--name-only", "--no-renames", "--relative", "--merge-base", gitRef);
         var untracked = await GitAsync(root, cancellationToken, "ls-files", "--others", "--exclude-standard");
         return changed.Concat(untracked).Distinct().Order(StringComparer.Ordinal).ToList();
     }
@@ -62,15 +61,8 @@ public static class QuestionSelection
     private static async Task<IEnumerable<string>> GitAsync(string root, CancellationToken cancellationToken, params string[] arguments)
     {
         var result = await ProcessRunner.RunAsync("git", arguments, root, GitTimeout, cancellationToken);
-        if (result.ExitCode != 0 || result.TimedOut)
-        {
-            var reason = result.TimedOut
-                ? "it timed out"
-                : result.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
-                  ?? string.Create(CultureInfo.InvariantCulture, $"exit code {result.ExitCode}");
-            throw new EnvironmentException($"'git {arguments[0]}' failed: {reason}");
-        }
-
-        return result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return result.Succeeded
+            ? Text.Lines(result.Stdout)
+            : throw new EnvironmentException($"'git {arguments[0]}' failed: {result.FailureReason(Text.Lines(result.Stderr).FirstOrDefault())}");
     }
 }

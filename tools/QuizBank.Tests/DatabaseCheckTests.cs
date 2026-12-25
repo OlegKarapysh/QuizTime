@@ -77,6 +77,27 @@ public sealed class DatabaseCheckTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task Output_that_ends_before_the_expected_block_fails()
+    {
+        _repo.UseSqlCheck(Orders + """
+            SELECT id FROM orders WHERE id = 1;
+
+            -- --- expected ---
+            -- id
+            -- 1
+            -- 2
+            -- --- end expected ---
+            """);
+
+        var result = await RunAsync();
+
+        Assert.Equal(
+            $"{TestRepo.SqlCheckPath}:{_repo.LineOf(TestRepo.SqlCheckPath, "-- 2")}:1: FAIL csharp-001: " +
+            "the expected block says '2' here, but the output ended. The full output follows.",
+            Assert.Single(result.Errors).ToString());
+    }
+
+    [Fact]
     public async Task Values_print_in_postgres_text_format()
     {
         _repo.UseSqlCheck("""
@@ -104,6 +125,51 @@ public sealed class DatabaseCheckTests(PostgresFixture postgres) : IClassFixture
             """);
 
         Assert.True((await RunAsync()).Passed);
+    }
+
+    [Fact]
+    public async Task Line_breaks_in_an_error_print_as_in_a_value()
+    {
+        _repo.UseSqlCheck("""
+            SELECT E'a\nb' AS value;
+            DO $$ BEGIN RAISE EXCEPTION E'first\nsecond'; END $$;
+
+            -- --- expected ---
+            -- value
+            -- a\nb
+            --
+            -- ERROR P0001: first\nsecond
+            -- --- end expected ---
+            """);
+
+        var result = await RunAsync();
+
+        Assert.True(result.Passed, string.Join("\n", result.Errors.Concat<object>(result.Output)));
+    }
+
+    [Fact]
+    public async Task Statement_that_takes_too_long_fails_the_check_at_its_line()
+    {
+        // Not as a lost connection: the weekly re-check would then say that the question wasn't checked.
+        var job = new CheckJob("csharp-001", CheckKind.Sql, TestRepo.SqlCheckPath, NeedsDatabase: true);
+        _repo.UseSqlCheck("SELECT 1 AS one;\nSELECT pg_sleep(30);\n-- --- expected ---\n-- --- end expected ---\n");
+
+        var result = await SqlCheck.RunAsync(
+            job, _repo.Root, postgres.Server.ConnectionString, TestContext.Current.CancellationToken, statementTimeout: TimeSpan.FromSeconds(1));
+
+        Assert.Equal($"{TestRepo.SqlCheckPath}:2:1: The statement did not finish in 1 seconds.", Assert.Single(result.Errors).ToString());
+    }
+
+    [Theory]
+    [InlineData("COPY (SELECT 1) TO STDOUT;")]
+    [InlineData("COPY orders FROM STDIN;")]
+    public async Task Copy_fails_its_own_check_and_not_the_run(string copy)
+    {
+        _repo.UseSqlCheck($"{Orders}{copy}\n-- --- expected ---\n-- --- end expected ---\n");
+
+        var result = await RunAsync();
+
+        Assert.Equal($"{TestRepo.SqlCheckPath}:3:1: A check can't run COPY; use INSERT or SELECT.", Assert.Single(result.Errors).ToString());
     }
 
     [Fact]

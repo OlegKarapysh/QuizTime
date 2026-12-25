@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app';
-import type { Roadmap } from './bank';
+import type { Question, Roadmap } from './bank';
 import { fixedRandom, multi, ordering, question, roadmap, single } from './fixtures';
 import { ResultStore } from './results';
 
@@ -59,8 +59,15 @@ function putInOrder(answer: string[]) {
   });
 }
 
-/** Takes the Shop quiz: the single-choice question wrong, the multi-choice one half right, the ordering one right. */
-function takeQuiz() {
+/** Fills in the right answer of the question on screen. */
+function answerRight() {
+  const shown = current();
+  if (shown === ordering) putInOrder(ordering.answer);
+  else for (const id of shown.answer) pick(shown.options.find((option) => option.id === id)?.text ?? '');
+}
+
+/** Answers the Shop quiz: the single-choice question wrong, the multi-choice one half right, the ordering one right. */
+function answerQuiz() {
   click('Start quiz');
   for (let i = 0; i < 3; i++) {
     const shown = current();
@@ -68,8 +75,20 @@ function takeQuiz() {
     if (shown === multi) pick('First option of shop-002');
     if (shown === ordering) putInOrder(ordering.answer);
     click('Check answer');
-    click(i < 2 ? 'Next question' : 'See your result');
+    if (i < 2) click('Next question');
   }
+}
+
+/** Starts a quiz that asks this question first: a quiz needs three, and all of them are copies of it. */
+function openQuizOf(shown: Question) {
+  const questions = [shown, { ...shown, id: `${shown.id}-copy` }, { ...shown, id: `${shown.id}-copy-2` }];
+  open('#/dotnet-developer/shop', { ...roadmap, nodes: [{ id: 'shop', title: 'Shop', questions }] });
+  click('Start quiz');
+}
+
+function takeQuiz() {
+  answerQuiz();
+  click('See your result');
 }
 
 beforeEach(() => {
@@ -101,6 +120,13 @@ describe('roadmap', () => {
     expect(byText('main a', 'Orders').textContent).toContain('Coming soon');
     expect(byText('main a', 'Billing').textContent).toContain('Coming soon');
     expect(pageText()).toContain('1 of 5 quizzes is open');
+  });
+
+  it('does not speak of other quizzes when all of them are open', () => {
+    const questions = [single, multi, ordering];
+    open('', { ...roadmap, nodes: roadmap.nodes.map((node) => ({ ...node, questions })) });
+
+    expect(element('.count').textContent).toBe('All 5 quizzes are open.');
   });
 
   it('says so when no quiz is open yet', () => {
@@ -179,6 +205,40 @@ describe('quiz', () => {
     expect(element('[role=alert]').textContent).toBe('');
   });
 
+  it('says how many questions it picks when the node has more', () => {
+    const questions = Array.from({ length: 20 }, (_, i) => question(`shop-${i + 1}`));
+    open('#/dotnet-developer/shop', { ...roadmap, nodes: [{ id: 'shop', title: 'Shop', questions }] });
+
+    expect(pageText()).toContain('15 questions out of 20, picked again for each attempt');
+    click('Start quiz');
+    expect(pageText()).toContain('Question 1 of 15');
+  });
+
+  it('asks for at least one option of a multi-choice question', () => {
+    openQuizOf(multi);
+    click('Check answer');
+
+    expect(element('[role=alert]').textContent).toBe('Pick at least one option first.');
+  });
+
+  it('shows where you put each option of an ordering question, and where it belongs', () => {
+    openQuizOf(ordering);
+    putInOrder(['c', 'a', 'd', 'b']);
+    // From c, a, d, b to c, d, a, b.
+    element<HTMLButtonElement>('button[aria-label="Move down: First option of shop-003"]').click();
+    expect(element('[role=status]').textContent).toBe('Now at 3 of 4');
+    click('Check answer');
+
+    const rows = [...document.querySelectorAll('.review li')].map((row) => row.textContent);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain('Third option of shop-003');
+    expect(rows[0]).toContain('Right place');
+    expect(rows[1]).toContain('First option of shop-003');
+    expect(rows[1]).toContain('You put this at 3');
+    expect(rows[2]).toContain('You put this at 2');
+    expect(rows[3]).toContain('Right place');
+  });
+
   it('shows the marked answer, your pick, the takeaway and the sources after a wrong answer', () => {
     click('Start quiz');
     while (current() !== single) {
@@ -215,9 +275,7 @@ describe('quiz', () => {
   it('says so when there are no gaps', () => {
     click('Start quiz');
     for (let i = 0; i < 3; i++) {
-      const shown = current();
-      if (shown === ordering) putInOrder(ordering.answer);
-      else for (const id of shown.answer) pick(shown.options.find((option) => option.id === id)?.text ?? '');
+      answerRight();
       click('Check answer');
       expect(document.activeElement?.textContent).toBe('Correct');
       click(i < 2 ? 'Next question' : 'See your result');
@@ -225,6 +283,24 @@ describe('quiz', () => {
 
     expect(pageText()).toContain('3 of 3');
     expect(pageText()).toContain('No gaps');
+  });
+
+  it('names the option to move without the backticks around its code', () => {
+    const options = ['a', 'b', 'c', 'd'].map((id) => ({ id, text: `Run \`step-${id}\`` }));
+    const steps = { ...ordering, options };
+    open('#/dotnet-developer/shop', {
+      ...roadmap,
+      nodes: [
+        { id: 'shop', title: 'Shop', questions: [steps, { ...steps, id: 'shop-004' }, { ...steps, id: 'shop-005' }] },
+      ],
+    });
+    click('Start quiz');
+
+    const labels = [...document.querySelectorAll('.ordering button')].map((button) =>
+      button.getAttribute('aria-label'),
+    );
+    expect(labels).toHaveLength(8);
+    for (const label of labels) expect(label).toMatch(/^Move (up|down): Run step-[abcd]$/);
   });
 
   it('keeps focus on the option that moves', () => {
@@ -264,6 +340,15 @@ describe('results', () => {
     expect(byText('button', 'Take the quiz again')).toBeTruthy();
   });
 
+  it('are kept once the last answer is checked, also if you leave before you open them', () => {
+    open('#/dotnet-developer/shop');
+    answerQuiz();
+
+    open('');
+
+    expect(byText('main a', 'Shop').textContent).toContain('1.5 of 3');
+  });
+
   it('stay visible after a node goes back to coming soon, without removed questions', () => {
     open('#/dotnet-developer/shop');
     takeQuiz();
@@ -277,6 +362,32 @@ describe('results', () => {
     expect(pageText()).toContain('Coming soon');
     expect(pageText()).toContain('0 of 1');
     expect(pageText()).toContain('2 questions from this quiz have left the bank');
+  });
+
+  it('are replaced when you take the quiz again', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+
+    click('Take the quiz again');
+    for (let i = 0; i < 3; i++) {
+      answerRight();
+      click('Check answer');
+      if (i < 2) click('Next question');
+    }
+
+    open('');
+    expect(byText('main a', 'Shop').textContent).toContain('3 of 3, no gaps');
+  });
+
+  it('say so when one question has left the bank', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+    open('#/dotnet-developer/shop', {
+      ...roadmap,
+      nodes: roadmap.nodes.map((n) => (n.id === 'shop' ? { ...n, questions: [single, multi] } : n)),
+    });
+
+    expect(pageText()).toContain('1 question from this quiz has left the bank since, so it no longer counts.');
   });
 
   it('are shown with a warning when the browser blocks storage', () => {

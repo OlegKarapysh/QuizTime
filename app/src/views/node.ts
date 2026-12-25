@@ -1,7 +1,7 @@
 import { childrenOf, type Roadmap, type RoadmapNode } from '../bank';
 import { h } from '../dom';
 import { pickQuestions, quizSize, type Random } from '../quiz';
-import { type ResultStore, type StoredAnswer, summarize } from '../results';
+import { type ResultStore, type StoredAnswer, type StoredResult, summarize } from '../results';
 import { nodeLink, roadmapLink } from '../router';
 import { plural } from './parts';
 import { runQuiz } from './quiz';
@@ -31,9 +31,14 @@ export function nodePage(roadmap: Roadmap, node: RoadmapNode, store: ResultStore
     runQuiz(content, pickQuestions(node.questions, random), random, finish);
   }
 
-  function finish(answers: StoredAnswer[]): void {
+  /** Keeps the result and returns the function that shows it. */
+  function finish(answers: StoredAnswer[]): () => void {
     const result = { finishedAt: new Date().toISOString(), answers };
     const saved = store.save(node.id, result);
+    return () => showResult(result, saved);
+  }
+
+  function showResult(result: StoredResult, saved: boolean): void {
     const summary = summarize(result, node.questions);
     if (!summary) return;
 

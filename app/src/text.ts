@@ -24,6 +24,13 @@ export function richText(text: string): HTMLElement[] {
     });
 }
 
+/** One line of text without markup, for the labels that only assistive technology reads. */
+export function plainText(text: string): string {
+  return inlineText(text)
+    .map((part) => (typeof part === 'string' ? part : part.textContent))
+    .join('');
+}
+
 /** One line of text, with `code` in backticks. */
 export function inlineText(text: string): (Node | string)[] {
   // Splitting on a captured group puts what was between backticks at the odd positions.

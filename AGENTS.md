@@ -8,7 +8,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 [docs/PLAN.md](docs/PLAN.md) is the source of truth for what to build. Its "Decisions locked in" table holds requirements, not suggestions: ask Oleh before changing one.
 
-**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job), 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration) and 4 (the first weekly batch: 38 new questions rebuilt from past quizzes, plus the first week's review questions) are done. Milestone 5 (the roadmap app) is built but not done: its acceptance check is a node quiz taken on the live site, which needs GitHub Pages turned on. Update this line when a milestone's acceptance check passes.
+**Status:** milestones 1 (repo skeleton, `tools/validate`), 2 (lint rules, run-checks, link checker, the checks CI job), 3 (the write-quiz-batch skill, blind-solver and adversarial-reviewer, gate calibration), 4 (the first weekly batch: 38 new questions rebuilt from past quizzes, plus the first week's review questions) and 5 (the roadmap app, live at <https://olegkarapysh.github.io/QuizTime/>) are done. Update this line when a milestone's acceptance check passes.
 
 ## Repo map
 
@@ -61,7 +61,7 @@ This table is the canonical command list. Other docs show a subset and link here
 
 ## Hard rules
 
-1. **The repo is public.** No client, project, company or coworker names anywhere: code, questions, commits, PRs, issues. Use neutral names (Shop, Orders, Billing). `private/denylist.txt` enforces this in `tools/validate`, locally and in the pre-commit hook; CI can't see `private/`, and without the file names aren't checked.
+1. **The repo is public.** No client, project, company or coworker names anywhere: code, questions, commits, PRs, issues. Use neutral names (Shop, Orders, Billing). `private/denylist.txt` enforces this in `tools/validate`, locally and in the pre-commit hook; CI can't see `private/`, and without the file names aren't checked. A linked worktree has no `private/`, so the tool reads the main checkout's.
 2. **`private/` never leaves the machine.** Don't commit it, copy from it into tracked files, or quote it in commits, PRs, issues or logs. Oleh's answers and ratings stay private.
 3. **Only gates verify.** Only passing gates set `status: verified`; only Oleh's 4–5 rating sets `reviewed`. Never write a `verification` result you didn't observe.
 4. **Never weaken a check to get green.** That includes tests, validation rules, check assertions, warnings-as-errors and CI steps. Fix the cause, or stop and ask.

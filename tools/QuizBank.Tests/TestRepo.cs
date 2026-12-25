@@ -72,6 +72,23 @@ internal sealed class TestRepo : IDisposable
         Write(SqlCheckPath, script);
     }
 
+    /// <summary>Runs git in the repo. The user's global config may sign commits or lack an identity; tests must not depend on it.</summary>
+    public async Task GitAsync(params string[] arguments)
+    {
+        string[] config = ["-c", "user.name=Tests", "-c", "user.email=tests@example.com", "-c", "commit.gpgsign=false"];
+        var result = await ProcessRunner.RunAsync("git", [.. config, .. arguments], Root, TimeSpan.FromMinutes(1),
+            TestContext.Current.CancellationToken);
+        Assert.True(result.ExitCode == 0, $"git {string.Join(' ', arguments)} failed: {result.Stderr}");
+    }
+
+    /// <summary>Makes the repo a git repository on branch main, with everything in it committed.</summary>
+    public async Task CommitAllAsync()
+    {
+        await GitAsync("init", "--quiet", "--initial-branch=main");
+        await GitAsync("add", "--all");
+        await GitAsync("commit", "--quiet", "--message=Base");
+    }
+
     public ValidationReport Validate() => BankValidator.Validate(Root);
 
     /// <summary>The bank's questions, which must be valid.</summary>
@@ -80,6 +97,20 @@ internal sealed class TestRepo : IDisposable
         var report = Validate();
         Assert.Empty(report.Errors);
         return report.QuestionFiles;
+    }
+
+    /// <summary>
+    /// Asserts an error in <paramref name="file"/> that contains <paramref name="message"/>, located on the line holding
+    /// <paramref name="lineText"/> (or with no line when <paramref name="lineText"/> is null).
+    /// </summary>
+    public void AssertError(string file, string? lineText, string message, int lineOffset = 0)
+    {
+        var report = Validate();
+        int? line = lineText is null ? null : LineOf(file, lineText) + lineOffset;
+
+        Assert.True(
+            report.Errors.Any(e => e.File == file && e.Line == line && e.Message.Contains(message, StringComparison.Ordinal)),
+            $"Expected {file}:{line} \"{message}\". Got:\n{string.Join("\n", report.Errors)}");
     }
 
     public void Dispose()
