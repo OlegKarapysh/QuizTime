@@ -35,7 +35,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 ## Commands
 
-Needs the .NET 10 SDK, Node 22 for the app, and Docker for database checks. Once per clone, enable the pre-commit hook: `git config core.hooksPath .githooks`. It runs gate 1 on the staged files, not the working tree.
+Needs the .NET 10 SDK, Node 26 for the app, and Docker for database checks. Once per clone, enable the pre-commit hook: `git config core.hooksPath .githooks`. It runs gate 1 on the staged files, not the working tree.
 
 This table is the canonical command list. Other docs show a subset and link here. `tools/validate`, `tools/run-checks`, `tools/check-links`, `tools/solver-input`, `tools/recheck-report` and `tools/build-app-data` print every option with `--help`.
 
