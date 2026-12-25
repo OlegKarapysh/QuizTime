@@ -1,4 +1,4 @@
-#:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.2
+#:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.4
 #:property PublishAot=false
 
 // Check for transactions-001 (marked answer: c).

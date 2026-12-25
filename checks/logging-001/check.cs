@@ -1,4 +1,4 @@
-#:package Microsoft.Extensions.Logging@10.0.15
+#:package Microsoft.Extensions.Logging@10.0.16
 
 // Check for logging-001 (marked answer: c).
 // Runs the question's ShippingService unchanged twice:

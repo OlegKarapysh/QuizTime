@@ -1,5 +1,5 @@
 #:sdk Microsoft.NET.Sdk.Web
-#:package Microsoft.AspNetCore.Authentication.JwtBearer@10.0.12
+#:package Microsoft.AspNetCore.Authentication.JwtBearer@10.0.16
 #:property PublishAot=false
 
 // Check for authentication-001 (marked answer: b).

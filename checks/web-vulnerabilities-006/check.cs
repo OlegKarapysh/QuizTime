@@ -1,5 +1,5 @@
 #:sdk Microsoft.NET.Sdk.Web
-#:package AngleSharp@1.11.0
+#:package AngleSharp@1.11.3
 #:property PublishAot=false
 
 // Check for web-vulnerabilities-006 (marked answer: d).
