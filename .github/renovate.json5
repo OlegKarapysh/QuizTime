@@ -1,0 +1,76 @@
+// Renovate keeps every pinned version current. How it works here: docs/CODE_STYLE.md, "Dependencies".
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+  semanticCommits: "disabled",
+  timezone: "Europe/Kyiv",
+  schedule: ["before 6am on monday"],
+  prHourlyLimit: 0,
+
+  // Leaves time for a broken or malicious release to be pulled.
+  minimumReleaseAge: "3 days",
+
+  // Renovate merges by itself, and only when every CI job is green. GitHub's own auto-merge
+  // would wait for required checks only.
+  platformAutomerge: false,
+
+  // Refreshes the packages that the app's packages bring in.
+  lockFileMaintenance: { enabled: true, automerge: true, schedule: ["before 6am on monday"] },
+
+  // Reads the `#:package` lines of the checks. These add to the default project files.
+  nuget: {
+    managerFilePatterns: ["/^checks/.+/check\\.cs$/", "/^calibration/checks/.+/check\\.cs$/"],
+  },
+
+  // The PostgreSQL image of the database checks, and every place that names it.
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: [
+        "/^tools/QuizBank/Checks/PostgresServer\\.cs$/",
+        "/^tools/QuizBank\\.Tests/PostgresServerTests\\.cs$/",
+        "/^\\.github/workflows/ci\\.yml$/",
+        "/^AGENTS\\.md$/",
+        "/^docs/TESTING\\.md$/",
+      ],
+      matchStrings: ["(?<depName>postgres):(?<currentValue>\\d+\\.\\d+)"],
+      datasourceTemplate: "docker",
+    },
+  ],
+
+  packageRules: [
+    // One PR per kind of dependency. Major versions get a PR each, and wait for a person.
+    {
+      matchManagers: ["nuget"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "NuGet packages",
+      automerge: true,
+    },
+    {
+      matchManagers: ["npm"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "npm packages",
+      automerge: true,
+    },
+    {
+      matchManagers: ["github-actions", "custom.regex"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "actions and images",
+      automerge: true,
+    },
+
+    // The bank covers .NET 10 and PostgreSQL 16. Raise these limits when it moves on.
+    {
+      matchManagers: ["nuget"],
+      matchPackageNames: ["Npgsql", "Npgsql.**", "Microsoft.AspNetCore.**", "Microsoft.EntityFrameworkCore**", "Microsoft.Extensions.**"],
+      allowedVersions: "<11.0.0",
+    },
+    { matchPackageNames: ["postgres"], allowedVersions: "<17" },
+
+    // The oldest SDK that works, not the one in use: rollForward already picks the newest 10.0.
+    { matchPackageNames: ["dotnet-sdk"], enabled: false },
+
+    // Node's typings must match its major version, so they move together.
+    { matchPackageNames: ["node", "@types/node"], matchUpdateTypes: ["major"], groupName: "Node" },
+  ],
+}
