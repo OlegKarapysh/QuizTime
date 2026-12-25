@@ -27,6 +27,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 | `.github/workflows/ci.yml` | CI on PRs and `main`: `tools/verify`, run-checks and check-links, actionlint | now |
 | `.github/workflows/weekly-recheck.yml` | Every check and link once a week; a failure opens an issue listing the questions to quarantine | now |
 | `.github/workflows/pages.yml` | On push to `main`: build the app with the verified and reviewed questions and deploy it to GitHub Pages | now |
+| `.github/renovate.json5` | Renovate: weekly update PRs for every pinned version; minor and patch ones merge when CI is green | now |
 | `.claude/` | Claude Code settings, hooks, the app's launch config and the `small-commits` skill | now |
 | `.claude/skills/write-quiz-batch/`, `.claude/agents/` | Batch skill (gates 3-5, calibration), blind-solver, adversarial-reviewer | now |
 | `calibration/` | Questions with planted faults for gate calibration; a bank root of its own (`--root calibration`), never in the pool | now |

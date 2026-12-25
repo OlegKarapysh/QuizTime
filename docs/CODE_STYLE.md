@@ -114,9 +114,19 @@ What makes a good question (no trivia, option lengths, explanations, sources) is
 - `#/<roadmap>/<node-id>` addresses are permanent. Other sites link to them.
 - Everything works with the keyboard and at phone width. When a page or question changes, focus moves to its heading. Never show correct and wrong by colour alone.
 
+## Dependencies
+
+[Renovate](https://docs.renovatebot.com/) keeps every pinned version current, set up in `.github/renovate.json5`: NuGet (the tools and the checks' `#:package` lines), npm, actions, Node and the PostgreSQL image.
+
+- It opens PRs on Mondays, for releases at least 3 days old. Minor and patch updates merge by themselves once every CI job is green. Major versions wait for a person.
+- Pin exact versions, so an update is always a PR that CI has tested.
+- Microsoft and Npgsql packages stay on 10.x and PostgreSQL on 16, because the bank covers those. Raise the limits in the config when the bank moves on.
+- A new Node major also needs `engines` in `app/package.json`, README.md and AGENTS.md changed by hand.
+- An update that fails CI may mean a question's answer changed. Fix the cause; never loosen the check to merge it.
+
 ## GitHub Actions
 
-- Pin actions to a major version (`actions/checkout@v7`); Dependabot proposes bumps. Pin `docker://` steps to an exact image version and bump them by hand; don't count on Dependabot for those.
+- Pin actions to a major version (`actions/checkout@v7`); pin `docker://` steps to an exact image version. Renovate proposes bumps for both.
 - Least-privilege `permissions:`, `contents: read` unless a job writes.
 - Every job has `timeout-minutes`.
 - actionlint runs in CI, and in `tools/verify` when it's installed.
