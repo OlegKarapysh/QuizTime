@@ -94,7 +94,7 @@ The app shows the roadmap with one quiz per node and ends each quiz with your ga
 read for them. Results stay in your browser. `pages.yml` deploys it from `main` with the
 `verified` and `reviewed` questions, and a node with fewer than 3 of those shows "coming soon".
 
-To run it locally (needs Node 22):
+To run it locally (needs Node 26):
 
 ```bash
 tools/build-app-data
