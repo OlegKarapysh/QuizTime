@@ -1,5 +1,5 @@
 #:sdk Microsoft.NET.Sdk.Web
-#:package OpenTelemetry.Extensions.Hosting@1.21.0
+#:package OpenTelemetry.Extensions.Hosting@1.22.0
 
 // Check for logging-002 (marked answer: d).
 // Run 1: the question's Program.cs fragment unchanged on Kestrel (Production, a loopback port). The JSON

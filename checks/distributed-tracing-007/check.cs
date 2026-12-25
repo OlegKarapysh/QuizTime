@@ -1,5 +1,5 @@
-#:package OpenTelemetry@1.21.0
-#:package OpenTelemetry.Exporter.InMemory@1.21.0
+#:package OpenTelemetry@1.22.0
+#:package OpenTelemetry.Exporter.InMemory@1.22.0
 
 // Check for distributed-tracing-007 (marked answer: c).
 // Runs the question's program unchanged and compares the exported spans with the ones each option names. Passes only

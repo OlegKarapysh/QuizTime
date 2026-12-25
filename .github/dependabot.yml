@@ -16,6 +16,10 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+    # The bank covers .NET 10, so Npgsql stays on 10.x until it moves to a newer .NET.
+    ignore:
+      - dependency-name: "Npgsql"
+        update-types: ["version-update:semver-major"]
 
   # The roadmap app's build, lint and test tools. It ships no packages.
   - package-ecosystem: npm

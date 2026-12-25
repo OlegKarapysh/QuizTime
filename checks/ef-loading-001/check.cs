@@ -1,4 +1,4 @@
-#:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.2
+#:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.4
 #:property PublishAot=false
 
 // Check for ef-loading-001 (marked answer: a).

@@ -1,4 +1,4 @@
-#:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.2
+#:package Npgsql.EntityFrameworkCore.PostgreSQL@10.0.4
 #:property PublishAot=false
 
 // Check for postgresql-004 (marked answer: b).

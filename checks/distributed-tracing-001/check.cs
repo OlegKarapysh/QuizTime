@@ -1,9 +1,9 @@
 #:sdk Microsoft.NET.Sdk.Web
-#:package OpenTelemetry.Extensions.Hosting@1.21.0
-#:package OpenTelemetry.Instrumentation.AspNetCore@1.21.0
-#:package OpenTelemetry.Instrumentation.Http@1.21.0
-#:package OpenTelemetry.Exporter.Console@1.21.0
-#:package OpenTelemetry.Exporter.InMemory@1.21.0
+#:package OpenTelemetry.Extensions.Hosting@1.22.0
+#:package OpenTelemetry.Instrumentation.AspNetCore@1.22.0
+#:package OpenTelemetry.Instrumentation.Http@1.22.0
+#:package OpenTelemetry.Exporter.Console@1.22.0
+#:package OpenTelemetry.Exporter.InMemory@1.22.0
 
 // Check for distributed-tracing-001 (marked answer: c).
 // Runs the question's Program.cs fragment unchanged on Kestrel (Production, a loopback port), with an
