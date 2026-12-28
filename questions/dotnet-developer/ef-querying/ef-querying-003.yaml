@@ -1,0 +1,81 @@
+id: ef-querying-003
+roadmap: dotnet-developer
+node: ef-querying
+concept: untranslatable-filter-throws
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0" }
+
+stem: |
+  A Shop job on EF Core 10 with the Npgsql provider uses two methods of its own, `Label`
+  and `IsLate`, in queries. `Orders` has a few rows, and `Id`, `Status` and `Due` are
+  mapped columns. What happens when the job runs each of the two queries once?
+
+code:
+  lang: csharp
+  text: |
+    // query 1
+    Task<List<string>> LabelsAsync() => db.Orders
+        .Where(o => o.Status == "Open")
+        .Select(o => OrderRules.Label(o.Id, o.Due))
+        .ToListAsync();
+
+    // query 2
+    Task<List<Order>> LateAsync() => db.Orders
+        .Where(o => OrderRules.IsLate(o.Due))
+        .ToListAsync();
+
+    static class OrderRules
+    {
+        public static string Label(int id, DateOnly due) => $"#{id}, due {due:yyyy-MM-dd}";
+        public static bool IsLate(DateOnly due) => due < new DateOnly(2026, 12, 1);
+    }
+
+options:
+  - { id: a, text: "Both return their results: EF Core loads the rows and calls the methods in memory" }
+  - { id: b, text: "Both throw an exception: EF Core can translate neither of the two methods to SQL" }
+  - { id: c, text: "Query 1 throws, query 2 works: a `Where` can run in memory, a `Select` list can't" }
+  - { id: d, text: "Query 1 works, query 2 throws: only the final `Select` may call a method like this" }
+answer: d
+
+explanation:
+  takeaway: >-
+    EF Core runs a method it can't translate on row values only in the final `Select`. In
+    a `Where` the query throws, because filtering in memory would load every row.
+  details: |
+    EF Core can't look inside `Label` or `IsLate`, so neither becomes SQL.
+
+    In query 1 that's fine. The filter on `Status` runs in the database, and `Label` is
+    called in memory for each row that comes back. It changes how a row looks, not which
+    rows are read.
+
+    In query 2 the method decides which rows to read. To call it, EF Core would have to
+    load the whole table without telling you, so it throws an `InvalidOperationException`
+    that says the expression could not be translated. The tempting answer a describes EF
+    Core before 3.0.
+
+    Write the condition in the query, `o.Due < cutoff`, and it becomes SQL. A method that
+    takes nothing from the row, as in `o.Due < Cutoff()`, works too: EF Core calls it
+    first and uses the result in the SQL. If you do want to filter in memory, say so with
+    `AsAsyncEnumerable()`.
+
+sources:
+  - kind: proof
+    title: "EF Core: Client vs. Server Evaluation, Client evaluation in the top-level projection"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/client-eval#client-evaluation-in-the-top-level-projection
+    look_for: "A helper method that can't be translated into SQL is called on the client in the top-level projection, while all other aspects of the query are evaluated in the database."
+    checked: 2026-12-28
+  - kind: proof
+    title: "EF Core: Client vs. Server Evaluation, Unsupported client evaluation"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/client-eval#unsupported-client-evaluation
+    look_for: "With the helper method in a where filter, all the data would have to be pulled into memory, so EF Core blocks such client evaluation and throws a runtime exception."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/ef-querying-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second audit after the takeaway fix: query rules worked out by hand and matched to the check and its two controls; both sections of the EF Core page state the claims." }
+
+status: verified

@@ -1,0 +1,89 @@
+id: ef-loading-003
+roadmap: dotnet-developer
+node: ef-loading
+concept: navigation-empty-unless-loaded
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0" }
+
+stem: |
+  Order 42 in a Shop database has two lines: 2 items at 50 and 2 items at 25. `db` is a
+  new `ShopContext` (EF Core 10, Npgsql 10) that maps `Lines` as a one-to-many navigation.
+  Lazy loading and auto-includes aren't configured. What does this fragment print?
+
+code:
+  lang: csharp
+  text: |
+    var order = await db.Orders.SingleAsync(o => o.Id == 42);
+    var first = order.Lines.Sum(l => l.Price * l.Quantity);
+
+    var second = await db.Orders
+        .Where(o => o.Id == 42)
+        .Select(o => o.Lines.Sum(l => l.Price * l.Quantity))
+        .SingleAsync();
+
+    Console.WriteLine($"{first:0} and {second:0}");
+
+    class Order
+    {
+        public int Id { get; set; }
+        public List<OrderLine> Lines { get; } = [];
+    }
+
+    class OrderLine
+    {
+        public int Id { get; set; }
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
+    }
+
+options:
+  - { id: a, text: "`0 and 150`: only the second query reads the order's lines" }
+  - { id: b, text: "`150 and 150`: each of the two queries reads the order's lines" }
+  - { id: c, text: "`0 and 0`: without `Include`, neither query reads the lines" }
+  - { id: d, text: "Nothing: the first `Sum` throws, because `Lines` is still null" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Without `Include`, the query doesn't load `Lines`, and the list stays empty without an
+    error. A `Select` that uses a navigation reads it in SQL and needs no `Include`.
+  details: |
+    The first query reads only the row from `Orders`. `Lines` keeps the empty list it was
+    created with, and the sum of an empty list is 0. Nothing in the code or in the result
+    says that the lines were never loaded, so the bug looks like an order without lines.
+
+    In the second query `o.Lines` is part of the expression that EF Core translates. The
+    sum runs in PostgreSQL over the order's lines, and one number comes back. That's why
+    the tempting answer c is wrong: `Include` fills navigations of the entities a query
+    returns, and this query returns a number.
+
+    To fix the first part, add `.Include(o => o.Lines)`, or use the projection if you only
+    need the total. Lines that `db` already tracks would also appear in `order.Lines`,
+    which can hide the bug in a test.
+
+sources:
+  - kind: proof
+    title: "EF Core: Eager Loading of Related Data"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/related-data/eager#eager-loading
+    look_for: "Include specifies the related data to be included in query results. Without it, a navigation may still be populated if the related entities were previously loaded into the context."
+    checked: 2026-12-28
+  - kind: proof
+    title: "EF Core: Changing Foreign Keys and Navigations, Fixup to locally tracked entities"
+    url: https://learn.microsoft.com/en-us/ef/core/change-tracking/relationship-changes#fixup-to-locally-tracked-entities
+    look_for: "After a query for blogs only, the Posts collection navigations are empty because no associated entities are being tracked by the context."
+    checked: 2026-12-28
+  - kind: proof
+    title: "EF Core: Efficient Querying, Beware of lazy loading"
+    url: https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying#beware-of-lazy-loading
+    look_for: "The last example loads each blog's posts through a projection, with Select and without Include, in a single query."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/ef-loading-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second audit after the takeaway fix: both queries worked out by hand and matched to the check and its two controls; all three sources support the claims." }
+
+status: verified
