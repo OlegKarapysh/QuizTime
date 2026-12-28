@@ -4,6 +4,7 @@
 // Check for ef-change-tracking-007 (marked answer: a, d).
 // Runs the question's statements unchanged against PostgreSQL 16 (QUIZTIME_PG). An interceptor records the number of
 // rows that the ExecuteUpdate changed, and right before SaveChanges a second connection counts the rows in the table.
+// If the last statement throws, the handler for unhandled exceptions decides.
 
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,8 @@ await using (var setup = new ShopContext(plain))
 }
 
 var bulk = new BulkRows();
-await using var db = new ShopContext(new DbContextOptionsBuilder<ShopContext>().UseNpgsql(connectionString).AddInterceptors(bulk).Options);
+// Not disposed: the handler below still reads its change tracker after the exception.
+var db = new ShopContext(new DbContextOptionsBuilder<ShopContext>().UseNpgsql(connectionString).AddInterceptors(bulk).Options);
 var storedBeforeSave = -1;
 db.SavingChanges += (_, _) =>
 {
@@ -30,10 +32,9 @@ db.SavingChanges += (_, _) =>
     storedBeforeSave = other.Orders.Count();
 };
 
-var saved = "no error";
-try
-{
-    // --- snippet statements ---
+AppDomain.CurrentDomain.UnhandledException += (_, e) => Environment.Exit(Report(e.ExceptionObject.GetType().Name));
+
+// --- snippet statements ---
 var order = await db.Orders.SingleAsync(o => o.Id == 42);
 order.Total = 120;
 
@@ -45,32 +46,32 @@ await db.Orders.Where(o => o.Id == 42).ExecuteDeleteAsync();
 
 await db.SaveChangesAsync();
 // --- end snippet statements ---
-}
-catch (DbUpdateConcurrencyException)
-{
-    saved = nameof(DbUpdateConcurrencyException);
-}
 
-var tracked = db.ChangeTracker.Entries().Count();
-var observed = $"ExecuteUpdate changed {bulk.Updated} rows; rows stored before SaveChanges {storedBeforeSave}; tracked entities {tracked}; SaveChanges: {saved}";
-var options = new Dictionary<string, bool>
-{
-    ["a"] = bulk.Updated == 0,
-    ["b"] = bulk.Updated == 1,
-    ["c"] = storedBeforeSave == 1,
-    ["d"] = saved == nameof(DbUpdateConcurrencyException),
-    ["e"] = saved == "no error" && tracked == 0,
-};
-var matching = options.Where(o => o.Value).Select(o => o.Key).ToArray();
+return Report("no error");
 
-if (!matching.SequenceEqual(marked))
+int Report(string saved)
 {
-    Console.Error.WriteLine($"FAIL ef-change-tracking-007: {observed}; true options [{string.Join(", ", matching)}]; marked [{string.Join(", ", marked)}]");
-    return 1;
+    var tracked = db.ChangeTracker.Entries().Count();
+    var observed = $"ExecuteUpdate changed {bulk.Updated} rows; rows stored before SaveChanges {storedBeforeSave}; tracked entities {tracked}; SaveChanges: {saved}";
+    var options = new Dictionary<string, bool>
+    {
+        ["a"] = bulk.Updated == 0,
+        ["b"] = bulk.Updated == 1,
+        ["c"] = storedBeforeSave == 1,
+        ["d"] = saved == nameof(DbUpdateConcurrencyException),
+        ["e"] = saved == "no error" && tracked == 0,
+    };
+    var matching = options.Where(o => o.Value).Select(o => o.Key).ToArray();
+
+    if (!matching.SequenceEqual(marked))
+    {
+        Console.Error.WriteLine($"FAIL ef-change-tracking-007: {observed}; true options [{string.Join(", ", matching)}]; marked [{string.Join(", ", marked)}]");
+        return 1;
+    }
+
+    Console.WriteLine($"PASS ef-change-tracking-007: {observed}; exactly the marked options [{string.Join(", ", marked)}] are true");
+    return 0;
 }
-
-Console.WriteLine($"PASS ef-change-tracking-007: {observed}; exactly the marked options [{string.Join(", ", marked)}] are true");
-return 0;
 
 class BulkRows : DbCommandInterceptor
 {

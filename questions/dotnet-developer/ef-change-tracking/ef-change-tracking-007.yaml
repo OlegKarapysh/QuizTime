@@ -52,8 +52,8 @@ explanation:
     The tempting answer b expects a flush like the one some other ORMs do before a query.
     EF Core never saves on its own.
 
-    If you need both, call `SaveChangesAsync` first, or run the bulk operation in a context
-    of its own.
+    If you need both, call `SaveChangesAsync` before the bulk operations. After them, drop
+    what `db` still tracks with `db.ChangeTracker.Clear()`.
 
 sources:
   - kind: proof
@@ -76,6 +76,6 @@ verification:
   method: run
   check: checks/ef-change-tracking-007/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: [a, d], agreed: true, date: 2026-12-28 }
-  audit: { verdict: pass, date: 2026-12-28, notes: "Answer derived; the check measures each statement directly; all three sources state the claims." }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: check rerun on PostgreSQL 16 with the same result; all three sources state the claims." }
 
 status: verified
