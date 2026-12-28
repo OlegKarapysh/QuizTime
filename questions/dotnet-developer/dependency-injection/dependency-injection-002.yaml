@@ -1,0 +1,63 @@
+id: dependency-injection-002
+roadmap: dotnet-developer
+node: dependency-injection
+concept: last-registration-wins
+area: Async, DI & architecture
+level: intermediate
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service on .NET 10 registers its discount rules as in this fragment; all three
+  classes implement `IDiscount`. Which statements are true for the provider that is built
+  from `services`? Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    services.AddSingleton<IDiscount, NoDiscount>();
+    services.AddSingleton<IDiscount, VipDiscount>();
+    services.TryAddSingleton<IDiscount, SaleDiscount>();
+
+options:
+  - { id: a, text: "`GetRequiredService<IDiscount>()` returns the `VipDiscount`" }
+  - { id: b, text: "`GetRequiredService<IDiscount>()` returns the `SaleDiscount`" }
+  - { id: c, text: "`GetServices<IDiscount>()` returns `NoDiscount` and `VipDiscount`" }
+  - { id: d, text: "`GetServices<IDiscount>()` returns `VipDiscount` and nothing else" }
+  - { id: e, text: "`GetServices<IDiscount>()` returns objects of all three classes" }
+answer: [a, c]
+
+explanation:
+  takeaway: >-
+    `Add...` never replaces: a single resolve gets the last registration, and a collection
+    gets them all in order. `TryAdd...` does nothing if the service type is already there.
+  details: |
+    Each `AddSingleton` appends a registration to the list. When one `IDiscount` is asked
+    for, the container takes the last one, `VipDiscount`. When all are asked for, with
+    `GetServices` or an `IEnumerable<IDiscount>` parameter, it returns every registration in
+    the order they were added.
+
+    `TryAddSingleton` first looks for a registration of `IDiscount`. There is one, so
+    `SaleDiscount` is never registered. That rules out b and e.
+
+    The tempting answer d treats the second `AddSingleton` as an overwrite. For a single
+    resolve it looks like one, but `NoDiscount` is still registered, and code that loops over
+    all of the discounts will run it.
+
+    To really swap every implementation, call `RemoveAll<IDiscount>()` and then add the new
+    one. To add several implementations without duplicates, use `TryAddEnumerable`.
+
+sources:
+  - kind: proof
+    title: "Service registration in .NET: Registration methods"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/service-registration#registration-methods
+    look_for: "A single service resolves to the last registered implementation, and IEnumerable resolves all of them in registration order; TryAdd methods register the service only if there isn't already an implementation registered."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/dependency-injection-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: all three registration rules are stated in the cited section; each option traced." }
+
+status: verified

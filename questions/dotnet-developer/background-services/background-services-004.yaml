@@ -1,0 +1,82 @@
+id: background-services-004
+roadmap: dotnet-developer
+node: background-services
+concept: background-service-exception-stops-host
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  This worker runs inside a Shop API on ASP.NET Core 10 with the default host settings; the
+  code is a fragment. When the database is busy, `ReleaseExpiredAsync` sometimes throws a
+  `TimeoutException`, and then the whole API shuts down. Which change keeps the API running
+  and lets the worker go on with its next pass?
+
+code:
+  lang: csharp
+  text: |
+    public sealed class ReservationCleanup(Stock stock) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                await stock.ReleaseExpiredAsync(stoppingToken);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "Set `HostOptions.BackgroundServiceExceptionBehavior` to `Ignore` in the API's services" }
+  - { id: b, text: "Put a `try`/`catch` that logs the exception around the `while` loop in `ExecuteAsync`" }
+  - { id: c, text: "Put a `try`/`catch` that logs the exception around the call inside of the `while` loop" }
+  - { id: d, text: "Override `StartAsync` and log the exceptions that `await base.StartAsync(...)` throws" }
+answer: c
+
+explanation:
+  takeaway: >-
+    An exception that leaves `ExecuteAsync` ends the worker for good, whatever the host does
+    then. Catch the errors of a pass inside the loop.
+  details: |
+    `ExecuteAsync` is one long method call. When an exception gets out of it, the method has
+    ended, and nobody calls it again. By default the host also logs the exception and stops,
+    which is what takes down the API.
+
+    With c the exception of a pass never leaves the loop. It's logged, and the next tick
+    starts a new pass.
+
+    The tempting answer a only changes the host's reaction. The API stays up, but the worker
+    is dead, and expired reservations pile up. That can go unnoticed for longer than a
+    crash. In b the exception ends the loop, and `ExecuteAsync` returns normally: same
+    result. `StartAsync` (d) only starts the worker and doesn't wait for its later passes.
+
+    Catch errors you expect to pass, and alert when they repeat. A worker that can never
+    succeed should still stop loudly.
+
+sources:
+  - kind: proof
+    title: ".NET 6 breaking change: Exception handling in hosting"
+    url: https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/6.0/hosting-exception-handling#change-description
+    look_for: "When an exception is thrown from a BackgroundService.ExecuteAsync override, it's logged, and by default the host is stopped."
+    checked: 2026-12-28
+  - kind: proof
+    title: "BackgroundServiceExceptionBehavior enum"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.hosting.backgroundserviceexceptionbehavior?view=net-10.0-pp
+    look_for: "StopHost stops the IHost instance; Ignore ignores exceptions thrown in BackgroundService."
+    checked: 2026-12-28
+  - kind: proof
+    title: "BackgroundService.ExecuteAsync method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.hosting.backgroundservice.executeasync?view=net-10.0-pp
+    look_for: "The method is called when the IHostedService starts; its task represents the lifetime of the long-running operation."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/background-services-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Result for every variant reproduced; the default stop and Ignore are stated in the docs." }
+
+status: verified
