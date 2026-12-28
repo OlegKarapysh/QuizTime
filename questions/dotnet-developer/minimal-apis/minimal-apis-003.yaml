@@ -1,0 +1,82 @@
+id: minimal-apis-003
+roadmap: dotnet-developer
+node: minimal-apis
+concept: minimal-api-unregistered-service-becomes-body
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs in Production with the default options. The code is
+  all of its Program.cs, except that it starts after `builder` was created with
+  `WebApplication.CreateBuilder(args)` and leaves out the final `app.Run()`. A client
+  sends `POST /orders/7/ship` without a body. What happens?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddScoped<IShippingService, ShippingService>();
+    var app = builder.Build();
+
+    app.MapPost("/orders/{id:int}/ship",
+        (int id, ShippingService shipping) => shipping.Ship(id));
+
+    interface IShippingService
+    {
+        string Ship(int orderId);
+    }
+
+    class ShippingService : IShippingService
+    {
+        public string Ship(int orderId) => $"Order {orderId} shipped";
+    }
+
+options:
+  - { id: a, text: "200: the container finds `ShippingService` by its registration as `IShippingService`" }
+  - { id: b, text: "The app doesn't start: endpoint setup throws, as `ShippingService` isn't registered" }
+  - { id: c, text: "500: the container can't resolve `ShippingService`, so calling the handler throws" }
+  - { id: d, text: "400: `ShippingService` is taken for the JSON body, and this request doesn't have one" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Registering an interface doesn't register its class. A `POST` handler that asks for
+    the class doesn't get the service: minimal APIs look for it in the JSON body.
+  details: |
+    Minimal APIs infer a source for each parameter. `id` is in the route.
+    `ShippingService` isn't a registered type, because only `IShippingService` is, so the
+    last rule applies: the parameter is the request body. It's also required, so a request
+    without a body gets a 400, and the handler never runs. With the body `{}` the same
+    call returns 200, and `shipping` is an object that the JSON serializer made.
+
+    The tempting answer c expects a failed service lookup. There is none: nobody asks the
+    container for a type it doesn't know. An explicit `[FromServices]` would do that and
+    give the 500, which points to the real cause.
+
+    The fix is to take `IShippingService` in the handler.
+
+sources:
+  - kind: proof
+    title: "Parameter binding in minimal APIs: Binding precedence"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-precedence
+    look_for: "The last two rules: if the parameter type is a service provided by dependency injection, it uses that service as the source; otherwise the parameter is from the body."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Parameter binding in minimal APIs: Optional parameters"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#optional-parameters
+    look_for: "Parameters declared in route handlers are treated as required, and failure to provide all required parameters results in an error. A nullable body parameter is null if no request body is sent."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Parameter binding in minimal APIs: Binding failures"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-failures
+    look_for: "A missing required parameter is listed among the parameter-check failures, after which a filter can observe the 400 status code."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/minimal-apis-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second audit after the takeaway and source fixes: check rerun with the same statuses; all three sections of the 10.0 page state the claims." }
+
+status: verified
