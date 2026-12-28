@@ -1,0 +1,80 @@
+id: configuration-002
+roadmap: dotnet-developer
+node: configuration
+concept: ioptions-binds-once
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 reads its free-shipping limit from `appsettings.json`,
+  which `WebApplication.CreateBuilder` loads. Support changes `FreeFrom` in that file on
+  the running server, but `GET /free-from` keeps returning the old value until the
+  next restart. The code is a fragment of `Program.cs`. Which change makes later
+  requests return the new value?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.Configure<ShippingOptions>(
+        builder.Configuration.GetSection("Shipping"));
+
+    var app = builder.Build();
+
+    app.MapGet("/free-from", (IOptions<ShippingOptions> options) =>
+        options.Value.FreeFrom);
+
+    public sealed class ShippingOptions
+    {
+        public decimal FreeFrom { get; set; }
+    }
+
+options:
+  - { id: a, text: "Load the file with `AddJsonFile(\"appsettings.json\", false, reloadOnChange: true)`" }
+  - { id: b, text: "Bind with `AddOptions<ShippingOptions>().BindConfiguration(\"Shipping\")` instead" }
+  - { id: c, text: "Register the class itself with `builder.Services.AddScoped<ShippingOptions>()`" }
+  - { id: d, text: "Inject `IOptionsSnapshot<ShippingOptions>` into the handler instead of `IOptions`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `IOptions<T>` binds once and keeps that value until the app stops. For values that
+    change at run time, use `IOptionsSnapshot<T>`, or `IOptionsMonitor<T>` in singletons.
+  details: |
+    The handler gets its `IOptions<ShippingOptions>` on every request, but it's a singleton:
+    the first use of `Value` binds the section, and that object stays.
+    `IOptionsSnapshot<ShippingOptions>` is scoped, so each request that uses it binds the
+    current configuration.
+
+    The tempting answer a doesn't help, because `CreateBuilder` already loads
+    `appsettings.json` with `reloadOnChange: true`. The configuration does have the new
+    value; the cached options object doesn't. Adding the file again only puts it above
+    sources such as environment variables.
+
+    `BindConfiguration` in b is another way to write the same binding, with the same
+    lifetimes. Registering `ShippingOptions` itself (c) adds an unbound object that
+    nobody asks for.
+
+    A snapshot binds again on every request, which costs a little. `IOptionsMonitor`
+    binds again only after a change, and it works in singletons and background services.
+
+sources:
+  - kind: proof
+    title: "Options pattern in ASP.NET Core: Options interfaces"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-10.0#options-interfaces
+    look_for: "IOptions<TOptions> doesn't support reading configuration data after the app has started, and is registered as a singleton; IOptionsSnapshot is scoped and recomputed on every request."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Options pattern in ASP.NET Core: Use IOptionsSnapshot to read updated data"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-10.0#use-ioptionssnapshot-to-read-updated-data
+    look_for: "Options are computed once per request when accessed and cached for the lifetime of the request; changes to the configuration are read after the app starts."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/configuration-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: check re-run; a, b, c refuted; both Learn sections state the claim." }
+
+status: verified

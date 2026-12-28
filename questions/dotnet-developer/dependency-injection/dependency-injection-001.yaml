@@ -1,0 +1,81 @@
+id: dependency-injection-001
+roadmap: dotnet-developer
+node: dependency-injection
+concept: root-provider-tracks-disposables
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In this fragment of a .NET 10 worker, `ReportWriter` implements `IDisposable` and holds a
+  1 MB buffer that is freed only together with the object. The memory of the process grows
+  by about 1 MB per second. Which change lets the garbage collector free every writer soon
+  after its use?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddTransient<ReportWriter>();
+    builder.Services.AddHostedService<ReportWorker>();
+
+    public sealed class ReportWorker(IServiceProvider services) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var writer = services.GetRequiredService<ReportWriter>();
+                await writer.WriteAsync(stoppingToken);
+
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "Declare it with `using var writer = services.GetRequiredService<ReportWriter>();`" }
+  - { id: b, text: "Resolve it from a scope: `using var scope = services.CreateScope();` in each iteration" }
+  - { id: c, text: "Register it with a factory: `builder.Services.AddTransient(_ => new ReportWriter());`" }
+  - { id: d, text: "Implement `IAsyncDisposable` instead of `IDisposable`, and use `await using var writer`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    The container keeps every disposable it creates until the scope it came from is
+    disposed. Resolved from the root provider, transient disposables pile up until shutdown.
+  details: |
+    The `IServiceProvider` in a singleton is the root provider, and a hosted service is a
+    singleton. The container has to dispose what it creates, so it keeps a reference to each
+    `ReportWriter`. For the root provider that reference goes away when the app stops.
+
+    With b every iteration has its own scope. Disposing it disposes the writer and drops
+    the container's reference.
+
+    The tempting answer a does call `Dispose` in time, which is good for files and
+    sockets. But the object is still on the container's list, so its buffer stays in memory.
+    In d the container tracks `IAsyncDisposable` objects in the same way. The factory in c is
+    called by the container, so its result is tracked as well.
+
+    If you want to own the object yourself, create it with
+    `ActivatorUtilities.CreateInstance` and dispose it: the container doesn't track that one.
+
+sources:
+  - kind: proof
+    title: "Dependency injection guidelines: Disposable transient services captured by container"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/guidelines#disposable-transient-services-captured-by-container
+    look_for: "Disposable transient services are captured by the container and disposed when the application stops if they were resolved from the container, or when the scope is disposed if resolved from a scope; the former can be a memory leak."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Dependency injection guidelines: General IDisposable guidelines"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/guidelines#general-idisposable-guidelines
+    look_for: "Don't resolve IDisposable instances with a transient or scoped lifetime in the root scope."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/dependency-injection-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Reproduced the leak and each option, also in Development; both guideline sections state the claims." }
+
+status: verified
