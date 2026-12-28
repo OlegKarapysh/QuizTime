@@ -115,6 +115,18 @@ What makes a good question (no trivia, option lengths, explanations, sources) is
 - `#/<roadmap>/<node-id>` addresses are permanent. Other sites link to them.
 - Everything works with the keyboard and at phone width. When a page or question changes, focus moves to its heading. Never show correct and wrong by colour alone.
 
+### Look of the app
+
+A quiz reads like a test run: some questions pass, and what's left is a list of gaps with something to read for each. The tokens at the top of `styles.css` hold every colour, space and size.
+
+- **The run bar** is the one thing to remember, so nothing else competes with it. One segment per question (per quiz on the roadmap), always in their order: solid for a pass, hollow for a gap, half full for a partly right answer. Build it with `runBar`.
+- **Purple means you can act, or you are here.** Green and amber mean answers and nothing else. A wrong answer is an amber gap; red is only for something the app or a form couldn't do.
+- Dark and light are equals and follow the system, so write each colour as `light-dark(<light>, <dark>)`. Text needs a contrast of 4.5:1 on its ground, marks and control borders 3:1.
+- Depth comes from grounds and thin lines, never from shadows. Related rows share one border instead of being separate cards.
+- Words are in Inter, code and counts that line up are in JetBrains Mono. Emphasis is weight, never italics or capitals.
+- The clean run, when every segment locks into one bar, is the only celebration. No praise, exclamation marks or emoji.
+- Syntax colours come from `highlight.ts`, which guesses from tokens. Never use one to point at the line that matters.
+
 ## Dependencies
 
 [Renovate](https://docs.renovatebot.com/) keeps every pinned version current, set up in `.github/renovate.json5`: NuGet (the tools and the checks' `#:package` lines), npm, actions, Node and the PostgreSQL image.

@@ -2,6 +2,7 @@ import type { Question, Source } from '../bank';
 import { h } from '../dom';
 import { highlight } from '../highlight';
 import type { Summary } from '../results';
+import type { Outcome } from '../scoring';
 import { inlineText, richText } from '../text';
 
 /** Pieces that more than one page shows. */
@@ -17,9 +18,36 @@ export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** "5.5 of 8". Partial credit can be a third, so the score is rounded to one decimal. */
+/** Partial credit can be a third, so a score is shown rounded to one decimal. */
+export function points(score: number): string {
+  return String(Math.round(score * 10) / 10);
+}
+
+/** "5.5 of 8" */
 export function scoreText({ score, total }: Pick<Summary, 'score' | 'total'>): string {
-  return `${Math.round(score * 10) / 10} of ${total}`;
+  return `${points(score)} of ${total}`;
+}
+
+/** What a segment of a run bar stands for: an answer, a quiz on the roadmap, or, when undefined, one not taken yet. */
+export type Segment = Outcome | 'current' | 'clear' | 'gaps' | undefined;
+
+/** The run bar: one segment per question or quiz, always in their order. Give it a role and a label, or hide it. */
+export function runBar(segments: Segment[], attributes: Record<string, string | undefined>): HTMLElement {
+  return h('div', { ...attributes, class: `run ${attributes.class ?? ''}`.trim() }, ...segments.map(segment));
+}
+
+function segment(state: Segment): HTMLElement {
+  return h('i', { 'data-state': state });
+}
+
+/** What a run bar shows, in words, by question: "Right: 1, 2, 5. Partly right: 4. Wrong: 3." */
+export function outcomesText(outcomes: Outcome[]): string {
+  const names = { correct: 'Right', partial: 'Partly right', wrong: 'Wrong' };
+  return (['correct', 'partial', 'wrong'] as const)
+    .map((outcome) => ({ outcome, places: outcomes.flatMap((o, i) => (o === outcome ? [i + 1] : [])) }))
+    .filter(({ places }) => places.length > 0)
+    .map(({ outcome, places }) => `${names[outcome]}: ${places.join(', ')}.`)
+    .join(' ');
 }
 
 /** Area, difficulty and versions, the stem and the code: what a question shows before its options. */

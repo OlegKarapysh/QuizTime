@@ -20,9 +20,9 @@ export function nodePage(roadmap: Roadmap, node: RoadmapNode, store: ResultStore
     const summary = result && summarize(result, node.questions);
     content.replaceChildren(
       ...intro(node, start, summary !== undefined),
-      ...(summary ? [resultSection(summary, 'Your last result')] : []),
+      ...(summary ? [resultSection(summary, false)] : []),
       ...(children.length > 0
-        ? [h('h2', {}, `Part of ${node.title}`), nodeList(roadmap, children, store, 'branch')]
+        ? [h('h2', {}, `Part of ${node.title}`), nodeList(roadmap, children, store, 'branch panel')]
         : []),
     );
   }
@@ -42,7 +42,7 @@ export function nodePage(roadmap: Roadmap, node: RoadmapNode, store: ResultStore
     const summary = summarize(result, node.questions);
     if (!summary) return;
 
-    const section = resultSection(summary, 'Your result');
+    const section = resultSection(summary, true);
     content.replaceChildren(
       ...(saved
         ? []
@@ -72,8 +72,7 @@ function intro(node: RoadmapNode, start: () => void, taken: boolean): HTMLElemen
       h(
         'p',
         { class: 'soon' },
-        h('strong', {}, 'Coming soon.'),
-        ' This quiz opens once it has at least 3 verified questions.',
+        h('span', {}, h('strong', {}, 'Coming soon.'), ' This quiz opens once it has at least 3 verified questions.'),
       ),
     ];
   }
@@ -81,12 +80,17 @@ function intro(node: RoadmapNode, start: () => void, taken: boolean): HTMLElemen
   const more = node.questions.length > size ? ` out of ${node.questions.length}, picked again for each attempt` : '';
   return [
     h('p', { class: 'lead' }, `${plural(size, 'question')}${more}. Each answer is checked right away.`),
-    startButton(taken ? 'Take the quiz again' : 'Start quiz', start),
+    // The result is what the page is about once there is one, so the button steps back.
+    h(
+      'p',
+      { class: 'actions' },
+      taken ? startButton('Take the quiz again', start, 'quiet') : startButton('Start quiz', start),
+    ),
   ];
 }
 
-function startButton(text: string, start: () => void): HTMLElement {
-  const button = h('button', { type: 'button' }, text);
+function startButton(text: string, start: () => void, className?: string): HTMLElement {
+  const button = h('button', { type: 'button', class: className }, text);
   button.addEventListener('click', start);
   return button;
 }

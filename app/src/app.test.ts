@@ -86,6 +86,16 @@ function openQuizOf(shown: Question) {
   click('Start quiz');
 }
 
+/** Takes the quiz without a miss. */
+function takeRightQuiz() {
+  click('Start quiz');
+  for (let i = 0; i < 3; i++) {
+    answerRight();
+    click('Check answer');
+    click(i < 2 ? 'Next question' : 'See your result');
+  }
+}
+
 function takeQuiz() {
   answerQuiz();
   click('See your result');
@@ -134,6 +144,56 @@ describe('roadmap', () => {
 
     expect(pageText()).toContain('No quiz is open yet');
     expect(document.querySelectorAll('main a')).toHaveLength(5);
+  });
+});
+
+describe('progress on the roadmap', () => {
+  const states = (selector: string) =>
+    [...element(selector).querySelectorAll('i')].map((segment) => segment.getAttribute('data-state'));
+
+  it('shows how many questions wait in an open quiz', () => {
+    open('');
+
+    expect(element('.tally').textContent).toBe('1 not started');
+    expect(states('.overview .run')).toEqual([null]);
+    expect(states('a[href$="/shop"] .run')).toEqual([null, null, null]);
+    expect(element('a[href$="/shop"] .status').textContent).toBe('3');
+    expect(byText('main a', 'Store').textContent).toContain('0 of 1 clear');
+  });
+
+  it('shows each answer of the last quiz, in the order they were given', () => {
+    open('#/dotnet-developer/shop');
+    takeQuiz();
+    const given = states('.run-result');
+    open('');
+
+    expect([...given].sort()).toEqual(['correct', 'partial', 'wrong']);
+    expect(states('a[href$="/shop"] .run')).toEqual(given);
+    expect(element('a[href$="/shop"] .status').textContent).toBe('1.5/3');
+    expect(element('.tally').textContent).toBe('1 with gaps');
+    expect(states('.overview .run')).toEqual(['gaps']);
+  });
+
+  it('counts the clear quizzes of a section at any depth', () => {
+    const questions = [single, multi, ordering];
+    const nodes = roadmap.nodes.map((node) => (node.id === 'refunds' ? { ...node, questions } : node));
+    open('#/dotnet-developer/refunds', { ...roadmap, nodes });
+    takeRightQuiz();
+    open('', { ...roadmap, nodes });
+
+    expect(byText('main a', 'Store').textContent).toContain('1 of 2 clear');
+    expect(element('.tally').textContent).toBe('1 clear, 1 not started');
+    // A section with nothing to take stays coming soon.
+    expect(byText('main a', 'Billing').textContent).toContain('Coming soon');
+  });
+
+  it('joins the bar once every quiz is clear', () => {
+    open('#/dotnet-developer/shop');
+    expect(document.querySelector('[data-clean]')).toBeNull();
+    takeRightQuiz();
+    open('');
+
+    expect(element('.overview .run').getAttribute('data-clean')).toBe('');
   });
 });
 
@@ -188,6 +248,28 @@ describe('quiz', () => {
     expect(pageText()).not.toContain(shown.explanation.takeaway);
     expect(pageText()).not.toContain(shown.explanation.details);
     expect(document.querySelectorAll('a[href^="https://docs.example"]')).toHaveLength(0);
+  });
+
+  it('fills a segment of the run bar with each answer', () => {
+    const segments = () =>
+      [...document.querySelectorAll('.run i')].map((segment) => segment.getAttribute('data-state'));
+    const outcomeOf = (shown: Question) => (shown === single ? 'wrong' : shown === multi ? 'partial' : 'correct');
+    click('Start quiz');
+    expect(segments()).toEqual(['current', null, null]);
+
+    const first = outcomeOf(current());
+    if (current() === single) pick('First option of shop-001');
+    if (current() === multi) pick('First option of shop-002');
+    if (current() === ordering) putInOrder(ordering.answer);
+    click('Check answer');
+    expect(segments()).toEqual([first, null, null]);
+    expect(element('[role=progressbar]').getAttribute('aria-valuenow')).toBe('1');
+    expect(element('[role=progressbar]').getAttribute('aria-valuetext')).toMatch(
+      /^1 of 3\. (Right|Partly right|Wrong): 1\.$/,
+    );
+
+    click('Next question');
+    expect(segments()).toEqual([first, 'current', null]);
   });
 
   it('asks for an answer before it checks one', () => {
@@ -261,7 +343,8 @@ describe('quiz', () => {
     takeQuiz();
 
     expect(pageText()).toContain('1.5 of 3');
-    expect(pageText()).toContain('50%');
+    expect(element('h2').textContent).toBe('1 passed, 2 gaps');
+    expect(document.activeElement).toBe(element('h2'));
     const gaps = [...document.querySelectorAll('.gap')];
     expect(gaps.map((gap) => gap.querySelector('.takeaway')?.textContent).sort()).toEqual([
       'Takeaway of shop-001',
@@ -282,7 +365,12 @@ describe('quiz', () => {
     }
 
     expect(pageText()).toContain('3 of 3');
-    expect(pageText()).toContain('No gaps');
+    expect(element('h2').textContent).toBe('No gaps');
+    expect(element('.run').getAttribute('aria-label')).toBe('Right: 1, 2, 3.');
+    // It locks in once, when it's new. Later it's simply one solid bar.
+    expect(element('.run').getAttribute('data-clean')).toBe('new');
+    open('#/dotnet-developer/shop');
+    expect(element('.run').getAttribute('data-clean')).toBe('');
   });
 
   it('names the option to move without the backticks around its code', () => {
@@ -422,11 +510,12 @@ it('shows hostile text from the bank as text', () => {
   for (let i = 0; i < 3; i++) {
     pick(`a ${hostile}`);
     click('Check answer');
-    expect(document.querySelectorAll('img')).toHaveLength(0);
+    // The app's own icon is the only image.
+    expect([...document.querySelectorAll('img')]).toEqual([element('header img')]);
     click(i < 2 ? 'Next question' : 'See your result');
   }
 
-  expect(document.querySelectorAll('img')).toHaveLength(0);
+  expect([...document.querySelectorAll('img')]).toEqual([element('header img')]);
   expect(pageText()).toContain(hostile);
   expect(document.querySelectorAll('a[href^="javascript"]')).toHaveLength(0);
 });
