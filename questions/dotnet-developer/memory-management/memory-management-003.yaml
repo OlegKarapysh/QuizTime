@@ -1,0 +1,84 @@
+id: memory-management-003
+roadmap: dotnet-developer
+node: memory-management
+concept: event-keeps-subscriber-alive
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A desktop Shop app on .NET 10 opens a `PriceView` for each product and disposes it when
+  its window closes. One `PriceFeed` lives as long as the app. After a day thousands of
+  closed views are still in memory. Which body of `Dispose` lets them be collected?
+
+code:
+  lang: csharp
+  text: |
+    sealed class PriceFeed
+    {
+        public event Action<decimal>? Changed;
+
+        public void Publish(decimal price) => Changed?.Invoke(price);
+    }
+
+    sealed class PriceView : IDisposable
+    {
+        private PriceFeed _feed;
+
+        public PriceView(PriceFeed feed)
+        {
+            _feed = feed;
+            _feed.Changed += OnPriceChanged;
+        }
+
+        private void OnPriceChanged(decimal price) { /* repaint */ }
+
+        public void Dispose() { /* ? */ }
+    }
+
+options:
+  - { id: a, text: "`_feed = null!; GC.SuppressFinalize(this);`" }
+  - { id: b, text: "`_feed.Changed -= p => OnPriceChanged(p);`" }
+  - { id: c, text: "`_feed.Changed -= OnPriceChanged;`" }
+  - { id: d, text: "`GC.SuppressFinalize(this); GC.Collect();`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    An event holds a strong reference to every subscriber. If the publisher lives longer,
+    unsubscribe with `-=` and the same method that you subscribed.
+  details: |
+    `+=` stores a delegate in the feed, and the delegate points to the view. As long as the
+    feed lives and has this delegate, the garbage collector sees the view as in use. The feed
+    also goes on calling `OnPriceChanged` on closed views.
+
+    `-= OnPriceChanged` in c removes the delegate, because delegates for the same method on the
+    same object are equal. After that nothing refers to the view.
+
+    The tempting answer b looks like the same thing, but a lambda is another method. The
+    delegate doesn't match the one in the list, and `-=` with a delegate that isn't there does
+    nothing, without an error.
+
+    Setting `_feed` to null (a) removes the view's reference to the feed. The one that matters
+    goes the other way. `GC.Collect` in d can't free an object that is still referenced.
+
+sources:
+  - kind: proof
+    title: "How to subscribe to and unsubscribe from events: Unsubscribing"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/events/how-to-subscribe-to-and-unsubscribe-from-events#unsubscribing
+    look_for: "As long as the publishing object holds the reference to the delegate that encapsulates the subscriber's event handler, garbage collection doesn't delete the subscriber object."
+    checked: 2026-12-28
+  - kind: proof
+    title: "C# specification, 12.15.9: Delegate equality operators"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12159-delegate-equality-operators
+    look_for: "Delegates are equal if their invocation lists contain equal entries: the same static method, or the same non-static method on the same target object."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/memory-management-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Reproduced in Debug and Release; both sources state the delegate equality and the held reference." }
+
+status: verified

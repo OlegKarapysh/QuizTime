@@ -1,0 +1,83 @@
+id: async-await-010
+roadmap: dotnet-developer
+node: async-await
+concept: valuetask-consume-once
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders worker on .NET 10 waits for the next order, but gives up after five
+  seconds of silence. `queue` comes from `Channel.CreateUnbounded<Order>()`, is
+  empty when the method starts, and has no other reader. One second later a
+  producer writes order 17. What happens?
+
+code:
+  lang: csharp
+  text: |
+    async Task ProcessNextAsync(Channel<Order> queue)
+    {
+        ValueTask<Order> next = queue.Reader.ReadAsync();
+        Task timeout = Task.Delay(TimeSpan.FromSeconds(5));
+
+        if (await Task.WhenAny(next.AsTask(), timeout) == timeout)
+        {
+            Console.WriteLine("Idle");
+            return;
+        }
+
+        Order order = await next;
+        Console.WriteLine($"Order {order.Id}");
+    }
+
+options:
+  - { id: a, text: "It prints `Order 17`: the value task already holds the finished result" }
+  - { id: b, text: "It throws `InvalidOperationException`: `AsTask()` already consumed `next`" }
+  - { id: c, text: "It never completes: `AsTask()` moved the completion over to another task" }
+  - { id: d, text: "It prints `Idle`: a task from `AsTask()` never equals the one awaited" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `AsTask()` consumes a `ValueTask`, just like `await` does. Call it once, keep
+    the `Task` it returns, and await that from then on.
+  details: |
+    The channel is empty, so `ReadAsync` returns a `ValueTask` backed by an object
+    that the channel reuses for later reads. `AsTask()` is one use of it: when order
+    17 arrives, the created task takes the result, and the object moves on to a new
+    version. `await next` is a second use with the old version, and the channel
+    throws `InvalidOperationException`. The order is gone from the queue as well.
+
+    The tempting answer a is what a `Task` would do. It also happens here when an
+    order was already buffered, because then `ReadAsync` returns a finished value.
+    That's why such code passes a quick test and fails when the queue runs dry.
+
+    The docs forbid using more than one of `await`, `AsTask()` and `.Result` on one
+    instance. The fix: `var next = queue.Reader.ReadAsync().AsTask();`, then use that
+    `Task` in `WhenAny` and in `await`.
+
+sources:
+  - kind: proof
+    title: "ValueTask<TResult> Struct: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.valuetask-1?view=net-10.0#remarks
+    look_for: "Using more than one of these techniques (await, AsTask, .Result) to consume the instance should never be done; the results are undefined."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: the channel's AsyncOperation.GetStatus rejects an old token"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Threading.Channels/src/System/Threading/Channels/AsyncOperation.cs#L428-L442
+    look_for: "GetStatus, which await calls first, throws when the token of the ValueTask no longer matches _currentId."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: AsyncOperation.GetResult moves the token on"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Threading.Channels/src/System/Threading/Channels/AsyncOperation.cs#L490-L506
+    look_for: "GetResult, which the AsTask task calls when the order arrives, increments _currentId as it hands out the result."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/async-await-010/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer b confirmed by rerunning the check; the old token throws in GetStatus; a, c, d refuted. Round 2." }
+
+status: verified
