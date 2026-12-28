@@ -36,7 +36,10 @@ export function runQuiz(
         form.replaceWith(...check(question, picks));
         bar.replaceWith(progress(false));
       }
-      document.getElementById('outcome')?.focus();
+      // Focus alone may scroll the outcome to the middle of the screen, which takes the options away from the pointer.
+      const outcome = document.getElementById('outcome');
+      outcome?.focus({ preventScroll: true });
+      outcome?.scrollIntoView({ block: 'nearest' });
     });
 
     container.replaceChildren(
@@ -80,6 +83,8 @@ export function runQuiz(
       wrong: 'Not correct',
     };
     return [
+      // Only holds the legend's place, so that the list starts where it did. It no longer asks for anything.
+      h('p', { class: 'asked', 'aria-hidden': 'true' }, instructionOf(question)),
       answerReview(question, picks),
       h(
         'section',
@@ -94,6 +99,11 @@ export function runQuiz(
 
   const [first] = questions;
   if (first) ask(first);
+}
+
+function instructionOf({ type }: Question): string {
+  if (type === 'ordering') return 'Put these in order, first at the top.';
+  return type === 'multi-choice' ? 'Pick every correct option. A wrong pick costs a right one.' : 'Pick one option.';
 }
 
 interface AnswerFields {
@@ -114,7 +124,7 @@ function choiceFields(question: Question): AnswerFields {
   const fields = h(
     'fieldset',
     { class: 'choices' },
-    h('legend', {}, isMulti ? 'Pick every correct option. A wrong pick costs a right one.' : 'Pick one option.'),
+    h('legend', {}, instructionOf(question)),
     ...question.options.map((option, i) =>
       h(
         'label',
@@ -163,7 +173,7 @@ function orderingFields(question: Question, random: Random): AnswerFields {
   }
 
   return {
-    fields: h('fieldset', {}, h('legend', {}, 'Put these in order, first at the top.'), list, status),
+    fields: h('fieldset', {}, h('legend', {}, instructionOf(question)), list, status),
     picked: () => [...list.children].map((item) => item.getAttribute('data-id') ?? ''),
   };
 }

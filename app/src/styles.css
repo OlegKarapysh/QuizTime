@@ -201,7 +201,8 @@ fieldset {
   border: 0;
 }
 
-legend {
+legend,
+.asked {
   margin-bottom: var(--space-2);
   padding: 0;
   font-weight: 600;
@@ -536,6 +537,10 @@ pre code {
   font-weight: 500;
 }
 
+.tally :is(.passed, .missed) {
+  font-weight: 600;
+}
+
 .count {
   margin-top: var(--space-2);
   color: var(--muted);
@@ -686,7 +691,7 @@ h2:has(+ .branch) {
   border-radius: var(--radius-md);
 }
 
-/* The options are one bordered list. Checking the answer keeps their geometry, so nothing jumps. */
+/* The options are one bordered list. It starts at the same place once the answer is checked, but a note can make a row taller. */
 
 .review,
 .ordering,
@@ -699,6 +704,15 @@ h2:has(+ .branch) {
 
 .review {
   margin: var(--space-5) 0 var(--space-4);
+}
+
+/* Stands where the legend was, with the same margins. */
+.asked {
+  margin-top: var(--space-5);
+}
+
+.asked + .review {
+  margin-top: 0;
 }
 
 .choices label,
@@ -783,6 +797,10 @@ h2:has(+ .branch) {
   width: 1ch;
   color: var(--muted);
   font: 500 0.875rem / 1.625rem var(--font-mono);
+}
+
+.choices label:has(:checked) .letter {
+  color: var(--ink);
 }
 
 .text {
@@ -995,6 +1013,10 @@ h2:has(+ .branch) {
 
   :is(.map, .branch) a {
     padding-inline: var(--space-3);
+  }
+
+  .branch .branch a {
+    padding-left: var(--space-4);
   }
 
   .run-mini {

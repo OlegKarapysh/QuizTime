@@ -105,6 +105,7 @@ beforeEach(() => {
   localStorage.clear();
   // jsdom has no layout, so nothing to scroll.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
   stop();
@@ -354,6 +355,31 @@ describe('quiz', () => {
     expect(pageText()).toContain('Takeaway of shop-001');
     expect(byText<HTMLAnchorElement>('a', 'Docs for shop-001').href).toBe('https://docs.example/shop-001');
     expect(document.querySelectorAll('input')).toHaveLength(0);
+  });
+
+  it('keeps the instruction above the options once the answer is checked, so that the list stays in place', () => {
+    for (const shown of [single, multi, ordering]) {
+      openQuizOf(shown);
+      const instruction = element('legend').textContent;
+      answerRight();
+      click('Check answer');
+
+      const line = element('.review').previousElementSibling;
+      expect(line?.textContent).toBe(instruction);
+      expect(line?.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
+  it('scrolls no further than the outcome needs, so that the options stay in view', () => {
+    openQuizOf(single);
+    pick('First option');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    click('Check answer');
+
+    expect(document.activeElement?.id).toBe('outcome');
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
   });
 
   it('ends with the score and each gap with its sources', () => {
