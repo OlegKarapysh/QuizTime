@@ -537,6 +537,10 @@ pre code {
   font-weight: 500;
 }
 
+.tally :is(.passed, .missed) {
+  font-weight: 600;
+}
+
 .count {
   margin-top: var(--space-2);
   color: var(--muted);
@@ -795,6 +799,10 @@ h2:has(+ .branch) {
   font: 500 0.875rem / 1.625rem var(--font-mono);
 }
 
+.choices label:has(:checked) .letter {
+  color: var(--ink);
+}
+
 .text {
   flex: 1;
   min-width: 0;
@@ -1005,6 +1013,10 @@ h2:has(+ .branch) {
 
   :is(.map, .branch) a {
     padding-inline: var(--space-3);
+  }
+
+  .branch .branch a {
+    padding-left: var(--space-4);
   }
 
   .run-mini {
