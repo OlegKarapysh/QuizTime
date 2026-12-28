@@ -43,6 +43,8 @@ const KEYWORDS = words(
 );
 /** Keywords only in some places. Elsewhere they are ordinary names, as in `record.Id` or `var set`. */
 const CONTEXTUAL_KEYWORDS = words('and get init not or partial record required set when where with');
+/** Keywords only in a query, `from x in y …`. */
+const QUERY_KEYWORDS = words('ascending by descending equals from group into join let on orderby select');
 const TYPE_COMES_NEXT = words('as class enum interface is new record struct where');
 const ACCESS = words('internal private protected public static');
 
@@ -115,11 +117,14 @@ function withCSharpWords(tokens: Token[]): Token[] {
   const near = neighbours(tokens);
   /** `Order order`, `List<int> ids`, `string? name`, `int[] ids`: a name that follows its type. */
   const isDeclared = (i: number) => {
-    const { before, isAttached } = near(i);
+    const { before, isAttached, beforeThat } = near(i);
     if (before?.isWord) return BUILT_IN_TYPES.has(before.text) || !isKeyword(before.text);
-    return before !== undefined && isAttached && '>?]'.includes(before.text);
+    // `[]` and `[,]` end a type, but `[FromBody]` is an attribute with the type still to come.
+    if (before?.text === ']') return beforeThat === '[' || beforeThat === ',';
+    return before !== undefined && isAttached && '>?'.includes(before.text);
   };
 
+  const isQuery = /\bfrom\s+\w+\s+in\b/.test(tokens.map((token) => token.text).join(''));
   const types = new Set<string>();
   const methods = new Set<string>();
   const members = new Set<string>();
@@ -137,7 +142,8 @@ function withCSharpWords(tokens: Token[]): Token[] {
     const isMember = before?.text === '.' || before?.text === '?.';
     if (!isMember && (KEYWORDS.has(text) || BUILT_IN_TYPES.has(text))) return 'keyword';
     const isName = BUILT_IN_TYPES.has(before?.text ?? '') || ['.', '=', ',', ')'].includes(after?.text ?? '');
-    if (!isMember && CONTEXTUAL_KEYWORDS.has(text) && !isName) return 'keyword';
+    const isContextual = CONTEXTUAL_KEYWORDS.has(text) || (isQuery && QUERY_KEYWORDS.has(text));
+    if (!isMember && isContextual && !isName) return 'keyword';
 
     const isPascal = /^\p{Lu}/u.test(text);
     if (!isMember && isPascal && before && TYPE_COMES_NEXT.has(before.text)) return 'type';
@@ -149,6 +155,8 @@ function withCSharpWords(tokens: Token[]): Token[] {
     if (isMember || !isPascal) return undefined;
     if (before?.text === 'using' || before?.text === 'namespace') return undefined;
     if (isDeclared(i)) return undefined;
+    // `Meter Meter`: the first is the type, whatever the member is called.
+    if (after?.isWord && !isKeyword(after.text)) return 'type';
     if (methods.has(text)) return 'method';
     if (members.has(text) && !types.has(text)) return undefined;
     // `Total = 5m`, `Count += 1` and `{ Count: > 1 }` set or read a member.
@@ -175,6 +183,7 @@ function neighbours(tokens: Token[]) {
       after: tokens.slice(i + 1).find(isCode),
       /** Whether the token before `before` touches it, as in `string?` but not in `a ? b`. */
       isAttached: at > 0 && isCode(tokens[at - 1]),
+      beforeThat: tokens[at - 1]?.text,
       startsLine: at === 0 || tokens[at - 1]?.text.includes('\n') === true,
       isCall: /^\s*\(|^<[\w\s,.<>?[\]]*>\(/.test(rest),
     };
@@ -184,12 +193,13 @@ function neighbours(tokens: Token[]) {
 // SQL
 
 const SQL_KEYWORDS = words(
-  'all alter always and any as asc begin between by cascade case check commit conflict constraint create cross default ' +
-    'delete desc distinct do drop else end except exists explain false first following for foreign from full generated ' +
-    'group having identity if in index inner insert intersect into is isolation join key last lateral left level like ' +
-    'limit lock not nothing null nulls offset on only or order outer over partition preceding primary references ' +
-    'returning right rollback row rows select set share skip start table then transaction true truncate union unique ' +
-    'update using values view when where window with',
+  'all alter always and any as asc begin between by cascade case check commit committed concurrently conflict ' +
+    'constraint create cross current default delete desc distinct do drop else end except exists explain false filter ' +
+    'first following for foreign from full generated group having identity if in include index inner insert intersect ' +
+    'into is isolation join key last lateral left level like limit lock materialized not nothing null nulls offset on ' +
+    'only or order outer over partition preceding primary read recursive references repeatable returning right rollback ' +
+    'row rows select serializable set share skip start table then transaction true truncate uncommitted union unique ' +
+    'update using values view when where window with write',
 );
 const SQL_TYPES = words(
   'bigint bigserial boolean bytea char date decimal double int integer interval json jsonb numeric precision real serial ' +
@@ -197,7 +207,7 @@ const SQL_TYPES = words(
 );
 
 const SQL =
-  /(?<comment>--.*|\/\*[\s\S]*?\*\/)|(?<string>'(?:[^']|'')*')|(?<number>\b\d+(?:\.\d+)?\b)|(?<word>[\p{L}_][\p{L}\d_]*)|(?<other>\s+|[\s\S])/uy;
+  /(?<comment>--.*|\/\*[\s\S]*?\*\/)|(?<string>[eE]'(?:\\[\s\S]|[^'\\]|'')*'|'(?:[^']|'')*')|(?<number>\b\d+(?:\.\d+)?\b)|(?<word>[\p{L}_][\p{L}\d_]*)|(?<other>\s+|[\s\S])/uy;
 
 function withSqlWords(tokens: Token[]): Token[] {
   return tokens.map((token, i) => {

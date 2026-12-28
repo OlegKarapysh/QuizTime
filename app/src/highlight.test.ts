@@ -55,6 +55,41 @@ describe('C#', () => {
     expect(csharp('[Route("orders")]')).toEqual(['type:Route', 'string:"orders"']);
   });
 
+  it('tells an attribute from an array before a name', () => {
+    expect(csharp('IResult Create([FromBody] Order order) { Order saved = order; }')).toEqual([
+      'type:IResult',
+      'method:Create',
+      'type:FromBody',
+      'type:Order',
+      'type:Order',
+    ]);
+    expect(csharp('int[] Ids; Order[,] Grid;')).toEqual(['keyword:int', 'type:Order']);
+  });
+
+  it('colours a type also where a member has the same name', () => {
+    expect(csharp('static readonly Meter Meter = new("Shop"); void Add() { Meter.Reset(); }')).toEqual([
+      'keyword:static',
+      'keyword:readonly',
+      'type:Meter',
+      'keyword:new',
+      'string:"Shop"',
+      'keyword:void',
+      'method:Add',
+      'method:Reset',
+    ]);
+  });
+
+  it('knows the words of a query, but only in a query', () => {
+    expect(csharp('from o in orders orderby o.Id descending select o')).toEqual([
+      'keyword:from',
+      'keyword:in',
+      'keyword:orderby',
+      'keyword:descending',
+      'keyword:select',
+    ]);
+    expect(csharp('var from = group.By(on);')).toEqual(['keyword:var', 'method:By']);
+  });
+
   it('tells a nullable type from a condition', () => {
     expect(csharp('Order? Draft;')).toEqual(['type:Order']);
     expect(csharp('ok ? Results.Ok() : Results.Empty')).toEqual(['type:Results', 'method:Ok', 'type:Results']);
@@ -116,6 +151,17 @@ it('reads SQL, whatever the case', () => {
     'number:10',
   ]);
   expect(colours('sql', 'CREATE TABLE orders (id bigint)')).toEqual(['keyword:CREATE', 'keyword:TABLE', 'type:bigint']);
+});
+
+it('reads the parts of SQL that only PostgreSQL has', () => {
+  expect(colours('sql', "SELECT E'it\\'s' AS note")).toEqual(['keyword:SELECT', "string:E'it\\'s'", 'keyword:AS']);
+  expect(colours('sql', 'BEGIN ISOLATION LEVEL REPEATABLE READ')).toEqual([
+    'keyword:BEGIN',
+    'keyword:ISOLATION',
+    'keyword:LEVEL',
+    'keyword:REPEATABLE',
+    'keyword:READ',
+  ]);
 });
 
 it('leaves other languages as they are', () => {

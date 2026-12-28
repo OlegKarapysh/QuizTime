@@ -56,7 +56,8 @@ it('colours the code of every real question without changing a character', () =>
     const box = document.createElement('div');
     box.append(...highlight(code.lang, code.text));
     expect(box.textContent, id).toBe(code.text);
-    expect(box.querySelectorAll('span').length, id).toBeGreaterThan(0);
+    // The other languages the schema allows stay plain.
+    if (['csharp', 'sql'].includes(code.lang)) expect(box.querySelectorAll('span').length, id).toBeGreaterThan(0);
   }
 });
 
