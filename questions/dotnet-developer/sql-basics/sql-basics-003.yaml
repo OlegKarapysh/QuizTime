@@ -1,0 +1,65 @@
+id: sql-basics-003
+roadmap: dotnet-developer
+node: sql-basics
+concept: outer-join-filter-in-where
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A Shop report on PostgreSQL 16 should list every customer with the number of their paid
+  orders. Ann has one paid order. Ben has one order, which was cancelled. Cleo has no
+  orders. This query returns only Ann. Which change makes it return Ann with 1, Ben with 0
+  and Cleo with 0?
+
+code:
+  lang: sql
+  text: |
+    SELECT c.name, count(o.id) AS paid_orders
+    FROM customers c
+    LEFT JOIN orders o ON o.customer_id = c.id
+    WHERE o.status = 'paid'
+    GROUP BY c.id, c.name
+    ORDER BY c.name;
+
+options:
+  - { id: a, text: "Move the condition `o.status = 'paid'` from the `WHERE` clause to the `ON` clause" }
+  - { id: b, text: "Extend the `WHERE` condition to `o.status = 'paid' OR o.id IS NULL`, and keep the rest" }
+  - { id: c, text: "Count with `count(*)` instead of `count(o.id)`, so that rows with nulls count too" }
+  - { id: d, text: "Turn the `LEFT JOIN` into a `FULL JOIN`, so that neither table can lose any rows" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `WHERE` runs after the join and drops the null rows that a `LEFT JOIN` added. A
+    condition on the right table belongs in `ON` if the left rows must stay.
+  details: |
+    A `LEFT JOIN` returns each customer at least once, with nulls in the order columns
+    when no order matches. Then `WHERE o.status = 'paid'` runs. For Cleo's row the status
+    is null, so the condition isn't true, and the row is gone. Ben's row says `cancelled`,
+    so it goes too.
+
+    In the `ON` clause the same condition only decides which orders match. Ben and Cleo
+    have no match, keep a row with nulls, and `count(o.id)` counts 0, because it skips
+    nulls.
+
+    The tempting `OR o.id IS NULL` (b) brings back Cleo, but not Ben: he does have an
+    order, so his joined row isn't null, and `cancelled` fails both conditions. `count(*)`
+    (c) and `FULL JOIN` (d) change nothing here, because the `WHERE` clause still drops
+    both rows.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Table Expressions, Joined Tables"
+    url: https://www.postgresql.org/docs/16/queries-table-expressions.html#QUERIES-JOIN
+    look_for: "A restriction placed in the ON clause is processed before the join, while a restriction placed in the WHERE clause is processed after the join. That matters a lot with outer joins."
+    checked: 2026-12-28
+
+verification:
+  method: sql
+  check: checks/sql-basics-003/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Each option's rows worked out by hand and matched to the check; the PostgreSQL 16 section states that ON filters before the join and WHERE after it." }
+
+status: verified

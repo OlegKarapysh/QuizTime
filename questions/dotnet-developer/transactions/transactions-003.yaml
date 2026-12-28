@@ -1,0 +1,81 @@
+id: transactions-003
+roadmap: dotnet-developer
+node: transactions
+concept: read-then-write-loses-updates
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API sells one unit of a product with this method (EF Core 10, Npgsql 10,
+  PostgreSQL 16). Each request has its own `ShopContext`. The model has no concurrency
+  token, and isolation levels and retries are left at their defaults. Product 7 has a
+  stock of 5. Two requests for it overlap: both have finished `SingleAsync` before either
+  one saves. How does it end?
+
+code:
+  lang: csharp
+  text: |
+    static async Task SellOneAsync(ShopContext db, int productId)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var product = await db.Products.SingleAsync(p => p.Id == productId);
+        product.Stock -= 1;
+        db.Orders.Add(new Order { ProductId = productId });
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+options:
+  - { id: a, text: "Two orders and a stock of 3: the second `UPDATE` waits, then subtracts 1 from the new stock" }
+  - { id: b, text: "One order and a stock of 4: the second `UPDATE` fails with a serialization error (40001)" }
+  - { id: c, text: "One order and a stock of 4: the second save throws a `DbUpdateConcurrencyException`" }
+  - { id: d, text: "Two orders and a stock of 4: both requests write the 4 that they worked out in memory" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A transaction at READ COMMITTED doesn't protect a value you read and write back.
+    Update it in one statement, lock the row, or use a concurrency token.
+  details: |
+    Both requests read 5 and work out 4 in memory. EF Core sends the value 4, not
+    `"Stock" - 1`. If the first transaction is still open, the second `UPDATE` waits for
+    its row lock. Either way it then writes its 4 over the other 4. Two units are sold and
+    one is subtracted: a lost update.
+
+    The tempting answer a would be right if the subtraction happened in the database, for
+    example with `ExecuteUpdateAsync` and `p => p.Stock - 1`. A waiting `UPDATE` then
+    works on the new row.
+
+    READ COMMITTED, the default, allows this. At REPEATABLE READ, PostgreSQL stops the
+    second `UPDATE` with the error in b, and the request has to be retried. The exception
+    in c doesn't come, because the second `UPDATE` finds the row by its key and changes
+    one row, as EF Core expects. With a concurrency token it would find none.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Read Committed Isolation Level"
+    url: https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED
+    look_for: "Read Committed is the default. A second updater waits for the first one to commit, then attempts to apply its operation to the updated version of the row."
+    checked: 2026-12-28
+  - kind: proof
+    title: "EF Core: Handling Concurrency Conflicts, Optimistic concurrency"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/concurrency#optimistic-concurrency
+    look_for: "Optimistic concurrency is implemented by configuring a property as a concurrency token; SaveChanges then compares it with the value read and throws DbUpdateConcurrencyException if another operation changed it."
+    checked: 2026-12-28
+  - kind: proof
+    title: "PostgreSQL 16: Repeatable Read Isolation Level"
+    url: https://www.postgresql.org/docs/16/transaction-iso.html#XACT-REPEATABLE-READ
+    look_for: "If the first updater commits, the repeatable read transaction is rolled back with the message: could not serialize access due to concurrent update."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/transactions-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second audit after the details were reworded: check rerun with a foreign key added, same result; all three sources state the claims." }
+
+status: verified
