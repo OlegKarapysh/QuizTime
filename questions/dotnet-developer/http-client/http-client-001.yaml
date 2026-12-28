@@ -1,0 +1,93 @@
+id: http-client-001
+roadmap: dotnet-developer
+node: http-client
+concept: typed-client-captured-by-singleton
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on .NET 10 refreshes its stock numbers every 10 seconds through the
+  singleton `StockCache`; the code is a fragment. The supplier moved its API to a new
+  server and changed the DNS record. The old server still runs and answers with old
+  numbers. Hours later the Shop still talks to the old server. Which single change makes
+  refreshes follow such a move within minutes?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services
+        .AddHttpClient<SupplierClient>(http =>
+            http.BaseAddress = new Uri("http://stock.supplier.example"))
+        .ConfigurePrimaryHttpMessageHandler(() =>
+            new SocketsHttpHandler { UseCookies = false });
+    builder.Services.AddSingleton<StockCache>();
+
+    public sealed class StockCache(SupplierClient supplier)
+    {
+        public Task<string> RefreshAsync() => supplier.GetStockAsync();
+    }
+
+    public sealed class SupplierClient(HttpClient http)
+    {
+        public Task<string> GetStockAsync() => http.GetStringAsync("/stock");
+    }
+
+options:
+  - { id: a, text: "Add `.SetHandlerLifetime(TimeSpan.FromSeconds(30))` to the `AddHttpClient` registration" }
+  - { id: b, text: "Let `StockCache` resolve `SupplierClient` from a DI scope that its constructor creates" }
+  - { id: c, text: "Let `StockCache` call `CreateClient(nameof(SupplierClient))` on the factory per refresh" }
+  - { id: d, text: "Set `http.Timeout` to 30 seconds in the registration, so that old connections are dropped" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `IHttpClientFactory` gives a renewed handler only to clients it creates later. A client
+    that a singleton holds keeps its handler, so that handler must limit its connections' age itself.
+  details: |
+    The singleton gets one `SupplierClient` and keeps it, with one handler and its pool of
+    connections. DNS is only looked up for a new connection, and this handler sets no
+    `PooledConnectionLifetime`, so a connection in steady use can stay open for hours.
+
+    The factory renews handlers every two minutes by default, but only for clients created
+    after that. With c each refresh creates a client, so it soon gets a new handler and a
+    new connection.
+
+    The tempting answer a renews handlers faster, yet `StockCache` never asks for another
+    client. The scope in b also yields a single client, and `Timeout` (d) limits a request,
+    not a connection.
+
+    Since .NET 9 the factory's own default handler has a `PooledConnectionLifetime` equal to
+    the handler lifetime, so without the custom handler the Shop would follow the move.
+    Setting that property here is a fix too.
+
+sources:
+  - kind: proof
+    title: "IHttpClientFactory with .NET: Avoid typed clients in singleton services"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory#avoid-typed-clients-in-singleton-services
+    look_for: "Typed clients are expected to be short-lived; if one is captured in a singleton, it may prevent it from reacting to DNS changes, defeating one of the purposes of IHttpClientFactory."
+    checked: 2026-12-28
+  - kind: proof
+    title: "HttpClient guidelines: DNS behavior"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/networking/http/httpclient-guidelines#dns-behavior
+    look_for: "HttpClient only resolves DNS entries when a connection is created."
+    checked: 2026-12-28
+  - kind: proof
+    title: ".NET 9 breaking change: HttpClientFactory uses SocketsHttpHandler as primary handler"
+    url: https://learn.microsoft.com/en-us/dotnet/core/compatibility/networking/9.0/default-handler#new-behavior
+    look_for: "The default primary handler is now SocketsHttpHandler with PooledConnectionLifetime set to the HandlerLifetime value."
+    checked: 2026-12-28
+  - kind: proof
+    title: "IHttpClientFactory with .NET: HttpClient lifetime management"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory#httpclient-lifetime-management
+    look_for: "The default handler lifetime is two minutes; HttpClient instances created by IHttpClientFactory are intended to be short-lived."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/http-client-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: rebuilt around a custom primary handler; result and default-handler control reproduced, all four sections state the claims." }
+
+status: verified

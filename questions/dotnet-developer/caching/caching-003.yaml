@@ -1,0 +1,73 @@
+id: caching-003
+roadmap: dotnet-developer
+node: caching
+concept: memory-cache-shares-the-instance
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In a Shop API on ASP.NET Core 10, VIP customers get 10 off. The code is a fragment, and
+  `Product` is a class. After a restart the API gets three requests, one after the other:
+  `/price?vip=true`, `/price?vip=true` and `/price?vip=false`. Which prices does it return?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/price", (bool vip, IMemoryCache cache) =>
+    {
+        var product = cache.GetOrCreate("tea", _ => new Product { Price = 100 })!;
+
+        if (vip)
+        {
+            product.Price -= 10;
+        }
+
+        return product.Price;
+    });
+
+options:
+  - { id: a, text: "90, 90, 100" }
+  - { id: b, text: "90, 80, 100" }
+  - { id: c, text: "90, 80, 80" }
+  - { id: d, text: "90, 90, 90" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `IMemoryCache` returns the cached object itself, not a copy. Change it, and you've
+    changed it for every later request.
+  details: |
+    The first request creates the product, stores a reference to it and gets the same
+    reference back. Taking 10 off changes that one object to 90. The second request reads the
+    same object and takes off another 10. The third isn't a VIP request, but it gets what the
+    others have left in the cache: 80.
+
+    The tempting answer a expects a fresh copy for every caller. That's what a distributed
+    cache gives you, because it stores bytes and each read deserializes a new object. An
+    in-memory cache doesn't serialize anything.
+
+    Bugs like this survive tests that send a single request. Compute the result in a local
+    variable (`var price = product.Price - 10`), or cache immutable types: with a record and
+    `with` a change always makes a new object.
+
+sources:
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: notes on in-memory caching"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#review-notes-about-in-memory-caching
+    look_for: "The cache stores references to objects, not copies; if code changes an object after reading it from the cache, every caller that reads that entry sees the change."
+    checked: 2026-12-28
+  - kind: further
+    title: "HybridCache library in ASP.NET Core: Reuse objects"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/hybrid?view=aspnetcore-10.0#reuse-objects
+    look_for: "With IDistributedCache every retrieval deserializes, so each caller gets a separate instance of the object."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/caching-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Reproduced the three prices and the local-variable control; both sections state the claims." }
+
+status: verified
