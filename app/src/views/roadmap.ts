@@ -22,9 +22,9 @@ export function roadmapPage(roadmap: Roadmap, store: ResultStore): HTMLElement {
   );
 }
 
-/** A run bar with one segment per quiz. */
+/** A run bar with one segment per open quiz. */
 function overview(roadmap: Roadmap, store: ResultStore): HTMLElement {
-  const states = roadmap.nodes.map((node) => statusOf(node, store).state).filter((state) => state !== 'soon');
+  const states = roadmap.nodes.filter(isOpen).map((node) => statusOf(node, store).state);
   const count = (state: State) => states.filter((s) => s === state).length;
   const tally = [
     { count: count('clear'), text: 'clear', class: 'passed' },
@@ -43,7 +43,7 @@ function overview(roadmap: Roadmap, store: ResultStore): HTMLElement {
     // The line above it says the same in words.
     states.length > 0 &&
       runBar(
-        states.map((state) => (state === 'open' ? undefined : state)),
+        states.map((state) => (state === 'clear' || state === 'gaps' ? state : undefined)),
         {
           class: 'run-result',
           'aria-hidden': 'true',
@@ -54,8 +54,11 @@ function overview(roadmap: Roadmap, store: ResultStore): HTMLElement {
   );
 }
 
+/** A quiz that closed again keeps its last result, but it can't be retaken, so it counts nowhere. */
+const isOpen = (node: RoadmapNode) => quizSize(node.questions) > 0;
+
 function openCount({ nodes }: Roadmap): string {
-  const open = nodes.filter((node) => quizSize(node.questions) > 0).length;
+  const open = nodes.filter(isOpen).length;
   if (open === 0) return 'No quiz is open yet. A quiz opens once it has at least 3 verified questions.';
   if (open === nodes.length) return `All ${open} quizzes are open.`;
   return `${open} of ${nodes.length} quizzes ${open === 1 ? 'is' : 'are'} open. The others open once they have at least 3 verified questions.`;
@@ -100,8 +103,8 @@ function sectionProgress(roadmap: Roadmap, node: RoadmapNode, store: ResultStore
   const under = (parent: RoadmapNode): RoadmapNode[] =>
     childrenOf(roadmap, parent.id).flatMap((child) => [child, ...under(child)]);
   const states = under(node)
-    .map((child) => statusOf(child, store).state)
-    .filter((state) => state !== 'soon');
+    .filter(isOpen)
+    .map((child) => statusOf(child, store).state);
   if (states.length === 0) return undefined;
   return `${states.filter((state) => state === 'clear').length} of ${states.length} clear`;
 }

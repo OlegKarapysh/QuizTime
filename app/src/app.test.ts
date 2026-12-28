@@ -187,6 +187,23 @@ describe('progress on the roadmap', () => {
     expect(byText('main a', 'Billing').textContent).toContain('Coming soon');
   });
 
+  it('counts only open quizzes, also when a closed one still has a result', () => {
+    open('#/dotnet-developer/shop');
+    takeRightQuiz();
+    const questions = [question('billing-001'), question('billing-002'), question('billing-003')];
+    const nodes = roadmap.nodes.map((node) =>
+      node.id === 'shop' ? { ...node, questions: [single] } : node.id === 'billing' ? { ...node, questions } : node,
+    );
+    open('', { ...roadmap, nodes });
+
+    expect(element('.count').textContent).toContain('1 of 5 quizzes is open');
+    expect(element('.tally').textContent).toBe('1 not started');
+    expect(states('.overview .run')).toEqual([null]);
+    // The quiz keeps its own result, but its section has nothing open to count.
+    expect(byText('main a', 'Shop').textContent).toContain('1 of 1, no gaps');
+    expect(byText('main a', 'Store').textContent).toContain('Coming soon');
+  });
+
   it('joins the bar once every quiz is clear', () => {
     open('#/dotnet-developer/shop');
     expect(document.querySelector('[data-clean]')).toBeNull();
@@ -448,7 +465,7 @@ describe('results', () => {
     open('#/dotnet-developer/shop', smaller);
 
     expect(pageText()).toContain('Coming soon');
-    expect(pageText()).toContain('0 of 1');
+    expect(pageText()).toContain('0 of 1 point.');
     expect(pageText()).toContain('2 questions from this quiz have left the bank');
   });
 

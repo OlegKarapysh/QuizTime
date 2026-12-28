@@ -26,7 +26,7 @@ export function resultSection(summary: Summary, isNew: boolean): HTMLElement {
     h(
       'p',
       { class: 'finished' },
-      `${isNew ? '' : 'Your last result: '}${scoreText(summary)}${isClean ? ', every answer was right' : ' points'}. Finished ${finished}`,
+      `${isNew ? '' : 'Your last result: '}${scoreText(summary)}${isClean ? ', every answer was right' : total === 1 ? ' point' : ' points'}. Finished ${finished}`,
     ),
     resultBar(
       answers.map(({ score }) => outcomeOf(score)),
