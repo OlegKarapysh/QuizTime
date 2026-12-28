@@ -1,0 +1,77 @@
+id: middlewares-017
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-constructed-once
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 uses `app.UseMiddleware<CorrelationMiddleware>()`
+  as its first middleware. Request 1 is `GET /slow` with `X-Correlation-Id: A`. While
+  it is still running, request 2 comes in and finishes: `GET /fast` with
+  `X-Correlation-Id: B`. Then request 1 finishes. Which two lines are printed?
+
+code:
+  lang: csharp
+  text: |
+    public sealed class CorrelationMiddleware(RequestDelegate next)
+    {
+        private string? _correlationId;
+
+        public async Task InvokeAsync(HttpContext context)
+        {
+            _correlationId = context.Request.Headers["X-Correlation-Id"];
+
+            await next(context);
+
+            Console.WriteLine($"{_correlationId} {context.Request.Path}");
+        }
+    }
+
+options:
+  - { id: a, text: "`B /fast` and then `A /slow`" }
+  - { id: b, text: "`A /fast` and then `A /slow`" }
+  - { id: c, text: "`B /fast` and then `B /slow`" }
+  - { id: d, text: "`B /fast` and then ` /slow`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A convention-based middleware is constructed once per application. All requests
+    share its fields, so keep per-request data in locals or `HttpContext.Items`.
+  details: |
+    `UseMiddleware` creates one `CorrelationMiddleware` when the pipeline is built, and
+    that instance handles every request. `_correlationId` is one slot for all of them:
+    request 1 writes A and waits in `next`, request 2 overwrites it with B, and both
+    print B.
+
+    The tempting answer a would be right if ASP.NET Core created the middleware per
+    request, as it does with controllers. The bug doesn't show in local tests,
+    because requests rarely overlap there. Under load it writes the wrong id into the
+    logs, and with a tenant or user id it can show one customer another's data.
+
+    The fix is a local variable inside `InvokeAsync`; put it in `HttpContext.Items` if
+    later code needs it too. Scoped services belong in the parameters of
+    `InvokeAsync` for the same reason, not in the constructor.
+
+sources:
+  - kind: proof
+    title: "Write custom ASP.NET Core middleware: Middleware dependencies"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/write?view=aspnetcore-10.0#middleware-dependencies
+    look_for: "Middleware is constructed once per application lifetime."
+    checked: 2026-12-28
+  - kind: further
+    title: "Write custom ASP.NET Core middleware: Per-request middleware dependencies"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/write?view=aspnetcore-10.0#per-request-middleware-dependencies
+    look_for: "Middleware is constructed at app startup and has application lifetime; add scoped services to the InvokeAsync signature."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/middlewares-017/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "One instance per pipeline shares the field; check re-run; both Learn sections state it." }
+
+status: verified

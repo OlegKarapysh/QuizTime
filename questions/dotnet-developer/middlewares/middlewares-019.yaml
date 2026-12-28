@@ -1,0 +1,80 @@
+id: middlewares-019
+roadmap: dotnet-developer
+node: middlewares
+concept: middleware-short-circuit
+area: ASP.NET Core / APIs
+level: intermediate
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  During maintenance, no request may create an order in a Shop API on ASP.NET Core
+  10. The fragment starts after `var app = builder.Build();`. Which of these lines, each
+  placed alone at the comment, keep the handler of `POST /orders` from running? Ignore
+  which status code the client sees. Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    // the line goes here
+
+    app.MapPost("/orders", (OrderStore orders) => orders.Add());
+
+options:
+  - { id: a, text: "`app.Use(async (context, next) => { context.Response.StatusCode = 503; await next(context); });`" }
+  - { id: b, text: "`app.Use((HttpContext context, RequestDelegate next) => context.Response.WriteAsync(\"Closed\"));`" }
+  - { id: c, text: "`app.Run(context => context.Response.WriteAsync(\"We are closed for maintenance right now\"));`" }
+  - { id: d, text: "`app.Use(async (context, next) => { await context.Response.CompleteAsync(); await next(context); });`" }
+  - { id: e, text: "`app.Map(\"/orders\", branch => branch.Run(context => context.Response.WriteAsync(\"Closed\")));`" }
+answer: [b, c, e]
+
+explanation:
+  takeaway: >-
+    A middleware ends the pipeline early by not calling `next`. Setting a status code, or
+    even completing the response, doesn't keep later middleware and endpoints from running.
+  details: |
+    `WebApplication` runs endpoints at the end of the pipeline, after everything added
+    with `Use`, `Map` and `Run`. The handler runs only if each middleware before it
+    calls `next`.
+
+    In b the delegate gets `next` but never calls it, so the request turns back there.
+    `Run` in c has no `next` at all: it's terminal by design. In e a request for
+    `/orders` enters a branch, and the `Run` there ends the pipeline in the same way.
+
+    The tempting answer a sets 503 and then lets the request through. The handler
+    still saves the order, while the client reads the 503 as a refusal and may send it
+    again. In d the client already has its complete, empty response, yet the server
+    goes on and creates an order that nobody knows about.
+
+    For real use, answer 503 with a `Retry-After` header and return without calling
+    `next`.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core Middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseEndpoints is added at the end of the middleware pipeline if endpoints are configured; user configured middleware is added between UseRouting and UseEndpoints."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ASP.NET Core Middleware: Create a middleware pipeline with WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#create-a-middleware-pipeline-with-webapplication
+    look_for: "Each Use delegate runs the rest of the pipeline by invoking next; a middleware that handles a request itself, such as static files, short-circuits the rest of the pipeline."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ASP.NET Core Middleware: Run delegate"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#run-delegate
+    look_for: "A Run delegate doesn't receive a next parameter; the first Run delegate always terminates the pipeline."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ASP.NET Core Middleware: Branch the middleware pipeline"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#branch-the-middleware-pipeline
+    look_for: "Map branches the pipeline based on the request path; if the path starts with the given path, the branch is executed."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/middlewares-019/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [b, c, e], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: answer derived, side claims about a and d reproduced, all four sections state the claims." }
+
+status: verified
