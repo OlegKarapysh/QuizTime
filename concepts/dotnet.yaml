@@ -63,6 +63,11 @@
   area: C# language features
   nodes: [memory-management, csharp]
 
+- id: orderby-starts-a-new-sort
+  idea: "OrderBy is a stable sort that starts over: called again, it sets a new primary order and keeps the earlier one only among ties, while ThenBy adds a lower key"
+  area: C# language features
+  nodes: [linq]
+
 # ASP.NET Core / APIs
 
 - id: middleware-order-wraps-later
@@ -155,6 +160,21 @@
   area: ASP.NET Core / APIs
   nodes: [filters, middlewares]
 
+- id: minimal-api-unregistered-service-becomes-body
+  idea: "Minimal APIs infer where a parameter comes from: a type that the container knows is a service and any other complex type is the request body, so a forgotten registration turns a service into a body"
+  area: ASP.NET Core / APIs
+  nodes: [minimal-apis, dependency-injection]
+
+- id: minimal-api-validation-opt-in
+  idea: "Minimal APIs ignore validation attributes until AddValidation is called, while [ApiController] checks them and answers 400 on its own"
+  area: ASP.NET Core / APIs
+  nodes: [model-binding-validation, minimal-apis]
+
+- id: required-on-value-type-never-fails
+  idea: "[Required] never fails for a non-nullable value type, which can't be null: one missing from a JSON body keeps its default and passes; a nullable type or a JSON-required member tells missing from zero"
+  area: ASP.NET Core / APIs
+  nodes: [model-binding-validation, controllers]
+
 # EF Core & PostgreSQL
 
 - id: ef-update-detached-marks-all-modified
@@ -226,6 +246,31 @@
   idea: "Including two sibling collections in a single query joins them, so rows multiply per parent; split queries load each collection separately"
   area: EF Core & PostgreSQL
   nodes: [ef-loading]
+
+- id: outer-join-filter-in-where
+  idea: "A LEFT JOIN keeps unmatched rows with nulls, and a WHERE condition on the right table then drops them; a condition in ON only decides what matches"
+  area: EF Core & PostgreSQL
+  nodes: [sql-basics, postgresql]
+
+- id: read-then-write-loses-updates
+  idea: "READ COMMITTED lets two transactions read the same row and each write a value computed from it, so one update is lost; an atomic UPDATE, a row lock or a concurrency token prevents it"
+  area: EF Core & PostgreSQL
+  nodes: [transactions, postgresql]
+
+- id: query-filter-call-overwrites
+  idea: "An entity type has one unnamed query filter, so a second HasQueryFilter call replaces the first; combine the conditions or name each filter"
+  area: EF Core & PostgreSQL
+  nodes: [ef-core, ef-querying]
+
+- id: untranslatable-filter-throws
+  idea: "EF Core runs a method it can't translate on a row's values only in the final Select; in a filter or a sort the query throws instead of loading everything"
+  area: EF Core & PostgreSQL
+  nodes: [ef-querying]
+
+- id: navigation-empty-unless-loaded
+  idea: "A query fills a navigation only when it is told to load it or the related entities are already tracked, while a projection reads related data without Include"
+  area: EF Core & PostgreSQL
+  nodes: [ef-loading, ef-querying]
 
 # Async, DI & architecture
 
@@ -377,3 +422,8 @@
   idea: "A queue does not carry trace context, so the producer must put it in the message and the consumer must start its span with it as the parent"
   area: Observability
   nodes: [distributed-tracing]
+
+- id: observable-callback-returns-total
+  idea: "An observable instrument's callback runs at each collection and must return the current value, for a counter the running total, not the change since the last call"
+  area: Observability
+  nodes: [metrics]
