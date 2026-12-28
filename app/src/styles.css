@@ -454,8 +454,10 @@ pre code {
   background: var(--pass-fill);
 }
 
+/* A thin line, so that it differs from a pass by more than its colour. */
 .run [data-state="current"] {
   background: var(--accent);
+  clip-path: inset(3px 0);
 }
 
 /* The outline is an inset shadow, because a border would make a flexible segment wider than its neighbours. */
@@ -589,9 +591,10 @@ h2:has(+ .branch) {
   margin-top: var(--space-8);
 }
 
+/* No narrower than its longest word. When that leaves too little room, the bar and the count go to the next line. */
 .name {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
 }
 
 .status {
@@ -605,8 +608,10 @@ h2:has(+ .branch) {
 :is(.map, .branch) a {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 2px 10px;
   min-height: var(--size-row);
   padding: 6px var(--space-4);
   color: var(--ink);

@@ -108,7 +108,7 @@ What makes a good question (no trivia, option lengths, explanations, sources) is
 - No packages in the shipped app: `package.json` has only `devDependencies`, with exact versions and a lock file. Adding one that ships needs a good reason.
 - No external requests, accounts, analytics or cookies. Results stay in `localStorage`. The Content-Security-Policy that `vite.config.ts` puts in the page enforces it, so don't loosen it to make something work.
 - The two fonts, Inter and JetBrains Mono, are files in `public/fonts/` with their licences beside them. `font-src 'self'` in the policy lets the app load them from its own address and nowhere else.
-- Bank text is data. Build elements with `h()` and show text with `inlineText` or `richText`, which only create text nodes. Never use `innerHTML`; the policy blocks it in browsers that support Trusted Types.
+- Bank text is data. Build elements with `h()` and show text with `inlineText` or `richText` and code with `highlight`, which only create text nodes. Never use `innerHTML`; the policy blocks it in browsers that support Trusted Types.
 - The app reads JSON that `tools/build-app-data` wrote, built into the bundle. It never parses YAML in the browser. Only `verified` and `reviewed` questions go in.
 - Keep rules apart from pages: `quiz.ts`, `scoring.ts` and `results.ts` don't touch the page, and `views/` holds what's on it.
 - Single- and multi-choice options keep the bank's order, because explanations name them by letter ("option d").
@@ -117,11 +117,11 @@ What makes a good question (no trivia, option lengths, explanations, sources) is
 
 ### Look of the app
 
-A quiz reads like a test run: some questions pass, and what's left is a list of gaps with something to read for each. The tokens at the top of `styles.css` hold every colour, space and size.
+A quiz reads like a test run: some questions pass, and what's left is a list of gaps with something to read for each. The tokens at the top of `styles.css` hold every colour and the spaces, corners and sizes that repeat.
 
-- **The run bar** is the one thing to remember, so nothing else competes with it. One segment per question (per quiz on the roadmap), always in their order: solid for a pass, hollow for a gap, half full for a partly right answer. Build it with `runBar`.
+- **The run bar** is the one thing to remember, so nothing else competes with it. One segment per question (per quiz on the roadmap), always in their order: solid for a pass, hollow for a gap, half full for a partly right answer, a thin line for the question on screen. Build it with `runBar`.
 - **Purple means you can act, or you are here.** Green and amber mean answers and nothing else. A wrong answer is an amber gap; red is only for something the app or a form couldn't do.
-- Dark and light are equals and follow the system, so write each colour as `light-dark(<light>, <dark>)`. Text needs a contrast of 4.5:1 on its ground, marks and control borders 3:1.
+- Dark and light are equals and follow the system, so write each colour as `light-dark(<light>, <dark>)`. Text needs a contrast of 4.5:1 on its ground, marks and control borders 3:1. Segments not answered yet are fainter on purpose, so words or a count beside the bar always say how many there are.
 - Depth comes from grounds and thin lines, never from shadows. Related rows share one border instead of being separate cards.
 - Words are in Inter, code and counts that line up are in JetBrains Mono. Emphasis is weight, never italics or capitals.
 - The clean run, when every segment locks into one bar, is the only celebration. No praise, exclamation marks or emoji.
