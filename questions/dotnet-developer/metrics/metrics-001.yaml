@@ -67,6 +67,11 @@ explanation:
 
 sources:
   - kind: proof
+    title: "Collect metrics: Configure the example app to use OpenTelemetry's Prometheus exporter"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-collection#configure-the-example-app-to-use-opentelemetrys-prometheus-exporter
+    look_for: "AddMeter with the meter's name configures OpenTelemetry to transmit all the metrics collected by that Meter."
+    checked: 2026-12-28
+  - kind: further
     title: "OpenTelemetry .NET: Customizing the metrics SDK, Meter"
     url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/metrics/customizing-the-sdk/README.md#user-content-meter
     look_for: "The SDK follows an explicit opt-in model: by default it listens to no meters, and every meter used to create instruments must be added to the meter provider."
@@ -81,6 +86,6 @@ verification:
   method: run
   check: checks/metrics-001/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
-  audit: { verdict: pass, date: 2026-12-28, notes: "Answer b holds, a, c and d refuted by the check's variants; both sources opened and confirmed." }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: check rerun with the same result; Learn states what AddMeter does, the opt-in default is in the OpenTelemetry docs." }
 
 status: verified

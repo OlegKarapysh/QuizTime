@@ -16,12 +16,11 @@ using OpenTelemetry.Metrics;
 const string marked = "b";
 var results = new Dictionary<string, string>();
 
-{
-    var exported = new List<MetricSnapshot>();
-    var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
-    builder.Logging.ClearProviders();
-    builder.WebHost.UseUrls("http://127.0.0.1:0");
-    builder.Services.ConfigureOpenTelemetryMeterProvider(m => m.AddInMemoryExporter(exported));
+var exported = new List<MetricSnapshot>();
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+builder.Logging.ClearProviders();
+builder.WebHost.UseUrls("http://127.0.0.1:0");
+builder.Services.ConfigureOpenTelemetryMeterProvider(m => m.AddInMemoryExporter(exported));
 
 // --- snippet statements ---
 builder.Services.AddSingleton<OrderMetrics>();
@@ -38,9 +37,7 @@ app.MapPost("/orders", (OrderMetrics metrics) =>
 });
 // --- end snippet statements ---
 
-    results["question"] = await PlaceOrderAsync(app, exported);
-}
-
+results["question"] = await PlaceOrderAsync(app, exported);
 results["a"] = await VariantAsync(s => new OrderCounter(NewMeter(s), observable: true));
 results["b"] = await VariantAsync(s => new OrderCounter(NewMeter(s)), metrics: m => m.AddMeter("Shop.Orders"));
 results["c"] = await VariantAsync(_ => new OrderCounter(new Meter("Shop.Orders")));
