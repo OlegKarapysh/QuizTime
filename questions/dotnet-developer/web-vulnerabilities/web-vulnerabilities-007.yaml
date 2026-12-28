@@ -1,0 +1,72 @@
+id: web-vulnerabilities-007
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: cors-reflected-origin-with-credentials
+area: Security
+level: advanced
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's SPA on `https://shop.example.com` reads `GET /me` from the API on
+  `https://api.example.com`. It sends the sign-in cookie (`SameSite=None`) and a
+  header `X-Shop-Client`. The API on ASP.NET Core 10 has the CORS policy in this
+  fragment, so a script on `https://evil.example` can read a visitor's `/me` too. Which single
+  changes stop that and keep the SPA working? Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddCors(o => o.AddDefaultPolicy(policy => policy
+        .SetIsOriginAllowed(_ => true)
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials()));
+
+options:
+  - { id: a, text: "Replace the `SetIsOriginAllowed` line with `WithOrigins(\"https://shop.example.com\")`" }
+  - { id: b, text: "Replace `AllowAnyMethod()` with `WithMethods(\"GET\")`, the only method the SPA uses" }
+  - { id: c, text: "Change the lambda to `origin => origin == \"https://shop.example.com\"` and keep the rest" }
+  - { id: d, text: "Remove `AllowCredentials()`, so that browsers no longer send the cookie to the API" }
+  - { id: e, text: "Replace `AllowAnyHeader()` with `WithHeaders(\"X-Shop-Client\")`, a header only the SPA sends" }
+answer: [a, c]
+
+explanation:
+  takeaway: >-
+    With credentials, the list of allowed origins is the protection. `_ => true` lets
+    every site in; narrowing methods or headers doesn't keep another origin out.
+  details: |
+    `SetIsOriginAllowed(_ => true)` makes the API answer every origin with
+    `Access-Control-Allow-Origin: <that origin>`, and `AllowCredentials()` adds
+    `Access-Control-Allow-Credentials: true`. For the browser that's permission for any
+    site to read responses made with the visitor's cookie. Both a and c name the one
+    trusted origin, so evil.example gets no CORS headers and its script can't read the
+    response.
+
+    The tempting answer e fails because evil.example simply leaves the header out. A
+    plain `GET` without custom headers needs no preflight, and `WithHeaders` limits what a
+    page may send, not who may read. The same goes for b: the attack uses `GET` as well.
+
+    Removing `AllowCredentials()` (d) doesn't stop browsers from sending the cookie. It
+    stops them from sharing the responses to such requests, so evil.example can't read
+    `/me`. But the SPA's preflight fails for the same reason, and its `GET /me` is never sent.
+
+sources:
+  - kind: proof
+    title: "Enable Cross-Origin Requests (CORS) in ASP.NET Core: Set the allowed origins"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0#set-the-allowed-origins
+    look_for: "Bypassing the built-in checks by using SetIsOriginAllowed(_ => true) together with AllowCredentials is an insecure configuration."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Fetch Standard: CORS protocol and credentials"
+    url: https://fetch.spec.whatwg.org/#cors-protocol-and-credentials
+    look_for: "With credentials mode \"include\" a response is shared only if Access-Control-Allow-Origin is the request's origin and Access-Control-Allow-Credentials is true."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-007/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: a and c derived from the Fetch CORS check; b, d, e refuted; both sources state the claim." }
+
+status: verified

@@ -1,0 +1,73 @@
+id: web-vulnerabilities-008
+roadmap: dotnet-developer
+node: web-vulnerabilities
+concept: redirect-host-allowlist-exact-match
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  After sign-in, the Shop on ASP.NET Core 10 may send the browser back to one of
+  two payment partners, whose sites live on exactly these hosts. The fragment
+  assumes `using static System.StringComparison;`. Which body of `IsPartner` accepts
+  both partners and never lets the browser go to any other host?
+
+code:
+  lang: csharp
+  text: |
+    string[] partners = ["northpay.example", "parcelbank.example"];
+
+    app.MapGet("/signin-complete", (string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var target)
+        && target.Scheme == Uri.UriSchemeHttps
+        && IsPartner(url, target)
+            ? Results.Redirect(target.AbsoluteUri)
+            : Results.Redirect("/"));
+
+options:
+  - { id: a, text: "`partners.Any(p => target.Host.EndsWith(p, Ordinal))`" }
+  - { id: b, text: "`partners.Any(p => url.StartsWith($\"https://{p}\", Ordinal))`" }
+  - { id: c, text: "`partners.Any(p => target.Host.Equals(p, Ordinal))`" }
+  - { id: d, text: "`partners.Any(p => url.Contains($\"//{p}/\", Ordinal))`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Check a redirect target on its parsed host, and compare the whole host with the
+    allowed ones. The prefix, suffix and substring checks here all let other hosts in.
+  details: |
+    `target.Host` is the host of the parsed URL, and the redirect goes to that same parsed
+    URL. An exact comparison ties it to a partner.
+
+    The tempting answer b looks strict because the string has to begin with
+    `https://northpay.example`. But the host doesn't end there:
+    `https://northpay.example.evil.test/` goes to a subdomain of `evil.test`, and in
+    `https://northpay.example@evil.test/` the partner's name is only the user info.
+
+    With a, anyone can register `fakenorthpay.example`, which ends with the partner's
+    host. With d, the partner's name may sit in the query:
+    `https://evil.test/?next=//northpay.example/`.
+
+    `Uri.Host` is lowercase for DNS names, so an ordinal comparison with lowercase entries
+    is enough. If a partner uses several hosts, list each of them.
+
+sources:
+  - kind: proof
+    title: "OWASP Unvalidated Redirects and Forwards Cheat Sheet: Preventing unvalidated redirects and forwards"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html#preventing-unvalidated-redirects-and-forwards
+    look_for: "If external destinations are required, allow-list explicitly approved destinations using the parsed URL components."
+    checked: 2026-12-28
+  - kind: proof
+    title: "OWASP Server-Side Request Forgery Prevention Cheat Sheet: Application layer"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#application-layer
+    look_for: "Compare the domain with each allowlist entry for exact equality; substring or suffix matching could let an attacker-controlled domain match an approved one."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/web-vulnerabilities-008/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: exact host match holds for extra edge cases; a, b, d let other hosts in; both OWASP sections state the claim." }
+
+status: verified

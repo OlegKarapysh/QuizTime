@@ -1,0 +1,88 @@
+id: authentication-003
+roadmap: dotnet-developer
+node: authentication
+concept: challenge-401-forbid-403
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Reports API on ASP.NET Core 10 is set up as in this fragment. It gets three requests for
+  `/reports/sales`, in this order:
+
+  1. one without an `Authorization` header
+  2. one with a manager's token that expired an hour ago
+  3. one with a valid token of a user who isn't a manager
+
+  Which status codes do they get?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication().AddJwtBearer(o =>
+    {
+        o.Authority = "https://id.example.com";
+        o.Audience = "reports";
+    });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+
+    app.MapGet("/reports/sales", () => new[] { "2026-Q3", "2026-Q4" })
+        .RequireAuthorization(policy => policy.RequireRole("manager"));
+
+options:
+  - { id: a, text: "401, 403, 403" }
+  - { id: b, text: "403, 401, 403" }
+  - { id: c, text: "401, 401, 403" }
+  - { id: d, text: "401, 401, 401" }
+answer: c
+
+explanation:
+  takeaway: >-
+    401 means "I don't know who you are", so send a valid token. 403 means "I know
+    who you are, and you may not", so trying again doesn't help.
+  details: |
+    When a policy fails, ASP.NET Core looks at whether the request is authenticated.
+    Without a token there's no user, so the bearer scheme's challenge runs and answers
+    401 with a `WWW-Authenticate: Bearer` header. An expired token fails validation,
+    which leaves the request just as anonymous, so it's a 401 as well, even though the
+    token once belonged to a manager.
+
+    Only the third request has a known user. That user lacks the role, so the handler
+    is asked to forbid, and the answer is 403.
+
+    The tempting answer a treats the expired token as a permission problem. Clients
+    depend on the difference: on 401 they refresh the token and try again. On 403 a
+    refresh changes nothing, unless the user has been given the role in the meantime.
+
+sources:
+  - kind: proof
+    title: "RFC 9110: 401 Unauthorized"
+    url: https://www.rfc-editor.org/info/rfc9110/#name-401-unauthorized
+    look_for: "The request lacks valid authentication credentials for the target resource; the server must send a WWW-Authenticate header field."
+    checked: 2026-12-28
+  - kind: proof
+    title: "RFC 9110: 403 Forbidden"
+    url: https://www.rfc-editor.org/info/rfc9110/#name-403-forbidden
+    look_for: "The server understood the request but refuses to fulfill it; if credentials were provided, they are considered insufficient."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Overview of ASP.NET Core authentication: Challenge"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/?view=aspnetcore-10.0#challenge
+    look_for: "An authentication challenge is invoked by Authorization when an unauthenticated user requests an endpoint that requires authentication; a JWT bearer scheme returns a 401 result with a www-authenticate: bearer header."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Overview of ASP.NET Core authentication: Forbid"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/?view=aspnetcore-10.0#forbid
+    look_for: "Forbid is called when an authenticated user attempts to access a resource they're not permitted to access; a JWT bearer scheme returns a 403 result."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/authentication-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: status codes derived and reproduced, all four sections opened and state the claims." }
+
+status: verified

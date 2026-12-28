@@ -1,0 +1,73 @@
+id: authorization-003
+roadmap: dotnet-developer
+node: authorization
+concept: role-check-is-not-ownership-check
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In the Shop API on ASP.NET Core 10 every signed-in shopper has the role
+  `Customer` and uses the same app. Shoppers forward order links to friends, and
+  customer numbers are printed on every parcel. Ben has a link to Ana's order and a
+  parcel of hers, and he can call the API with any request he likes, using his own
+  token. Which change to this endpoint, a fragment of `Program.cs`, keeps Ana's order
+  from Ben?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/orders/{id}", async (string id, OrderStore orders) =>
+    {
+        Order? order = await orders.FindAsync(id);
+
+        return order is null ? Results.NotFound() : Results.Ok(order);
+    }).RequireAuthorization(policy => policy.RequireRole("Customer"));
+
+options:
+  - { id: a, text: "Take `customerId` from the query too, and return 404 unless it equals `order.CustomerId`" }
+  - { id: b, text: "Return 404 unless `order.CustomerId` equals the `customer_id` claim in the caller's token" }
+  - { id: c, text: "Give orders random GUID ids instead of numbers, so that nobody can guess another order's id" }
+  - { id: d, text: "Require the scope `orders.read` too, which the identity provider grants only to the Shop app" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A role says what kind of user is calling, not whose data they may see. Compare the
+    owner of each record with the caller's identity from the validated token.
+  details: |
+    `RequireRole("Customer")` lets Ben in, and the endpoint loads any order by id. That's broken object level authorization, first in the
+    OWASP API top ten. The fix has to connect the record to the caller, and only the
+    token says reliably who that is (b). Answering 404 rather than 403 also doesn't tell
+    Ben that the order exists.
+
+    The tempting answer c makes ids hard to guess, which is a good extra layer. But Ben
+    doesn't guess: he was given the link, and ids also end up in logs and browser
+    histories.
+
+    In a Ben types the compared number himself, so it checks nothing. The scope in d
+    describes the app, and Ben's own token has it as well.
+
+    A common way to write b is to filter the database query on both the order id and the
+    `customer_id` claim, so that another shopper's order is simply not found.
+
+sources:
+  - kind: proof
+    title: "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization, How to prevent"
+    url: https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/#how-to-prevent
+    look_for: "Check in every function that uses client input to access a record whether the logged-in user may perform the action on that record."
+    checked: 2026-12-28
+  - kind: proof
+    title: "OWASP Insecure Direct Object Reference Prevention Cheat Sheet: Identifier complexity"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html#identifier-complexity
+    look_for: "Even with complex identifiers such as GUIDs, access control checks are essential, because attackers can obtain URLs of objects that aren't theirs."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/authorization-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: only b ties the order to the caller; each other option ruled out by a stem fact; both OWASP sections state the claim." }
+
+status: verified

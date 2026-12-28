@@ -1,0 +1,72 @@
+id: authorization-002
+roadmap: dotnet-developer
+node: authorization
+concept: authorize-attributes-all-must-pass
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An admin API on ASP.NET Core 10 protects its endpoints as below. Ana has the role
+  `Staff`, Ben has the role `Finance`, and Cleo has both. All three are signed in,
+  and their roles arrive as role claims. Who can call `GET /admin/payouts`?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthorizationBuilder()
+        .AddPolicy("Staff", policy => policy.RequireRole("Staff"))
+        .AddPolicy("Finance", policy => policy.RequireRole("Finance"));
+
+    var app = builder.Build();
+
+    var admin = app.MapGroup("/admin").RequireAuthorization("Staff");
+
+    admin.MapGet("/payouts", () => new[] { "PO-501", "PO-502" })
+        .RequireAuthorization("Finance");
+
+options:
+  - { id: a, text: "Ana and Cleo: the group's policy wins" }
+  - { id: b, text: "Ben and Cleo: the endpoint's policy wins" }
+  - { id: c, text: "Only Cleo: both policies have to pass" }
+  - { id: d, text: "All three: passing one policy is enough" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Authorization requirements add up. Policies on a group, an endpoint, a
+    controller or an action are combined, and the user has to pass all of them.
+  details: |
+    `RequireAuthorization` adds metadata to the endpoint; it doesn't replace what is
+    already there. `/admin/payouts` ends up with both `Staff` and `Finance`. The
+    authorization middleware combines them into one policy, and every requirement in
+    it has to be met, so only Cleo gets in. Ana and Ben get a 403.
+
+    The tempting answer b assumes that the policy closest to the endpoint overrides
+    the group's, as a more specific setting often does. Here it only adds to it, so
+    moving an endpoint into a protected group can lock out people who had access.
+
+    "Either role is enough" has to be written as one requirement:
+    `RequireRole("Staff", "Finance")`. The same holds in MVC: two `[Authorize]`
+    attributes mean "and", and `[Authorize(Roles = "Staff,Finance")]` means "or".
+
+sources:
+  - kind: proof
+    title: "Role-based authorization in ASP.NET Core: Role-based authorization checks"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/roles?view=aspnetcore-10.0#role-based-authorization-checks
+    look_for: "When multiple attributes are applied, the user must be a member of all the roles specified; a comma-separated list means any of them."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Policy-based authorization in ASP.NET Core: Default and fallback policies"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/policies?view=aspnetcore-10.0#default-and-fallback-policies
+    look_for: "With multiple [Authorize] attributes or RequireAuthorization(...) calls the selected policies are combined, and all requirements in the combined policy must succeed."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/authorization-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer c derived from combined endpoint metadata; a, b, d refuted; both Learn sources state the claim." }
+
+status: verified
