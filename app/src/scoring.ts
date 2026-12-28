@@ -1,5 +1,12 @@
 import type { Question } from './bank';
 
+export type Outcome = 'correct' | 'partial' | 'wrong';
+
+/** What a score is called: anything short of the full point is a gap, and some of it is a partly right answer. */
+export function outcomeOf(score: number): Outcome {
+  return score === 1 ? 'correct' : score > 0 ? 'partial' : 'wrong';
+}
+
 /**
  * From 0 to 1. Multi-choice gives partial credit by the rule in docs/PLAN.md: (correct picks - wrong picks) divided by
  * the number of correct options, never below 0. The plan names no partial credit for ordering, so there it's all or nothing.

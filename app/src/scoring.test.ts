@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { question } from './fixtures';
-import { scoreOf } from './scoring';
+import { outcomeOf, scoreOf } from './scoring';
 
 describe('scoreOf', () => {
   it('gives a single-choice question 1 for the marked answer and 0 for any other', () => {
@@ -35,5 +35,15 @@ describe('scoreOf', () => {
     expect(scoreOf(ordering, ['c', 'a', 'd', 'b'])).toBe(1);
     expect(scoreOf(ordering, ['a', 'c', 'd', 'b'])).toBe(0);
     expect(scoreOf(ordering, ['c', 'a', 'd'])).toBe(0);
+  });
+});
+
+describe('outcomeOf', () => {
+  it.each([
+    [1, 'correct'],
+    [2 / 3, 'partial'],
+    [0, 'wrong'],
+  ])('calls %d %s', (score, outcome) => {
+    expect(outcomeOf(score)).toBe(outcome);
   });
 });

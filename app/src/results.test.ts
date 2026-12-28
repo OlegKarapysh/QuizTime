@@ -86,6 +86,7 @@ describe('summarize', () => {
     const summary = summarize(result, [single, multi, ordering]);
 
     expect(summary).toMatchObject({ score: 1.5, total: 3, removed: 0 });
+    expect(summary?.answers.map((answer) => answer.score)).toEqual([0, 0.5, 1]);
     expect(summary?.gaps.map((gap) => [gap.question.id, gap.picked, gap.score])).toEqual([
       ['shop-001', ['a'], 0],
       ['shop-002', ['a'], 0.5],
