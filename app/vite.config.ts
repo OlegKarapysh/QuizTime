@@ -28,7 +28,8 @@ function bank(): Plugin {
 
 /**
  * Makes the browser enforce what the app promises: it talks to no other site (nor to its own, once loaded), and text is
- * never parsed as HTML. Builds only, because Vite's dev server needs inline styles and a socket.
+ * never parsed as HTML. The fonts and the icon come from its own address. Builds only, because Vite's dev server needs
+ * inline styles and a socket.
  */
 function contentSecurityPolicy(): Plugin {
   const policy = [
@@ -36,6 +37,7 @@ function contentSecurityPolicy(): Plugin {
     "script-src 'self'",
     "style-src 'self'",
     "img-src 'self'",
+    "font-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
     "require-trusted-types-for 'script'",

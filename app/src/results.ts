@@ -22,7 +22,9 @@ export interface Summary {
   finishedAt: Date;
   score: number;
   total: number;
-  /** Every answer that didn't earn the full point, in the order they were given. */
+  /** In the order they were given. */
+  answers: ScoredAnswer[];
+  /** Every answer that didn't earn the full point, in the same order. */
   gaps: ScoredAnswer[];
   /** How many answered questions have left the bank since; they no longer count. */
   removed: number;
@@ -41,6 +43,7 @@ export function summarize(result: StoredResult, questions: readonly Question[]):
     finishedAt: new Date(result.finishedAt),
     score: answers.reduce((sum, answer) => sum + answer.score, 0),
     total: answers.length,
+    answers,
     gaps: answers.filter((answer) => answer.score < 1),
     removed: result.answers.length - answers.length,
   };

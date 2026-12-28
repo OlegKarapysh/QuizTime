@@ -48,7 +48,7 @@ xunit v3 on Microsoft.Testing.Platform, in `tools/QuizBank.Tests`. Run all of th
 
 Vitest, in `app/src/*.test.ts`, next to the code. Run all of them with `npm --prefix app test`.
 
-- **Rules** (`quiz.ts`, `scoring.ts`, `results.ts`, `router.ts`, `text.ts`) are tested directly, with made-up questions from `fixtures.ts` and a random source that repeats.
+- **Rules** (`quiz.ts`, `scoring.ts`, `results.ts`, `router.ts`, `text.ts`, `highlight.ts`) are tested directly, with made-up questions from `fixtures.ts` and a random source that repeats.
 - **Pages** are tested through `startApp` in jsdom, as a person uses them: open an address, press a button by its text, read the page. "Reload" means starting the app again on the same `localStorage`.
 - **The real bank:** `bank.test.ts` reads what `tools/build-app-data` wrote, checks that it has the shape `bank.ts` declares, and shows and scores every question in it. `tools/verify` writes that file first.
 - jsdom has no layout, no Content-Security-Policy and no real keyboard, so check those in a browser (see "Verifying your change").

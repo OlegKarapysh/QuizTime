@@ -33,7 +33,7 @@ export function startApp({ roadmap, root, store, random = Math.random }: AppOpti
   function show(): void {
     document.title = titleOf(route, roadmap);
     root.replaceChildren(
-      h('header', {}, h('a', { href: roadmapLink(roadmap) }, 'QuizTime')),
+      h('header', {}, h('a', { href: roadmapLink(roadmap) }, icon(), 'QuizTime')),
       pageOf(route),
       h('footer', {}, h('p', {}, 'Your results stay in this browser. Nothing is sent anywhere.')),
     );
@@ -62,6 +62,11 @@ export function startApp({ roadmap, root, store, random = Math.random }: AppOpti
 
   addEventListener('hashchange', onHashChange);
   return () => removeEventListener('hashchange', onHashChange);
+}
+
+/** The name beside it says the same, so it has no text of its own. */
+function icon(): HTMLElement {
+  return h('img', { src: `${import.meta.env.BASE_URL}icon.svg`, alt: '', width: '24', height: '24' });
 }
 
 function titleOf(route: Route, roadmap: Roadmap): string {

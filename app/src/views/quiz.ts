@@ -2,9 +2,9 @@ import type { Question } from '../bank';
 import { h } from '../dom';
 import { type Random, startOrder } from '../quiz';
 import type { StoredAnswer } from '../results';
-import { scoreOf } from '../scoring';
+import { type Outcome, outcomeOf, scoreOf } from '../scoring';
 import { inlineText, plainText, richText } from '../text';
-import { answerReview, questionText, sourceList } from './parts';
+import { answerReview, outcomesText, questionText, runBar, sourceList } from './parts';
 
 /**
  * Asks the questions one by one inside `container`, checking each answer right away. It hands over the picks as soon as
@@ -17,9 +17,11 @@ export function runQuiz(
   onFinish: (answers: StoredAnswer[]) => () => void,
 ): void {
   const answers: StoredAnswer[] = [];
+  const outcomes: Outcome[] = [];
 
   function ask(question: Question): void {
     const { fields, picked } = answerFields(question, random);
+    const bar = progress(true);
     const problem = h('p', { class: 'problem', role: 'alert' });
     const heading = h('h2', { tabindex: '-1' }, `Question ${answers.length + 1} of ${questions.length}`);
     const form = h('form', {}, fields, problem, h('button', { type: 'submit' }, 'Check answer'));
@@ -30,21 +32,37 @@ export function runQuiz(
       if (picks.length === 0)
         problem.textContent =
           question.type === 'multi-choice' ? 'Pick at least one option first.' : 'Pick an option first.';
-      else form.replaceWith(...check(question, picks));
+      else {
+        form.replaceWith(...check(question, picks));
+        bar.replaceWith(progress(false));
+      }
       document.getElementById('outcome')?.focus();
     });
 
     container.replaceChildren(
-      heading,
-      h('progress', {
-        max: String(questions.length),
-        value: String(answers.length),
-        'aria-label': 'Questions answered',
-      }),
-      ...questionText(question),
-      form,
+      h(
+        'section',
+        { class: 'quiz panel' },
+        bar,
+        h('div', { class: 'inner' }, heading, ...questionText(question), form),
+      ),
     );
     heading.focus();
+  }
+
+  /** One segment per question. The one on screen stands out until its answer is checked. */
+  function progress(isAsking: boolean): HTMLElement {
+    const segments = questions.map(
+      (_, i) => outcomes[i] ?? (isAsking && i === outcomes.length ? 'current' : undefined),
+    );
+    return runBar(segments, {
+      role: 'progressbar',
+      'aria-label': 'Questions answered',
+      'aria-valuemin': '0',
+      'aria-valuemax': String(questions.length),
+      'aria-valuenow': String(outcomes.length),
+      'aria-valuetext': `${outcomes.length} of ${questions.length}. ${outcomesText(outcomes)}`.trim(),
+    });
   }
 
   function check(question: Question, picks: string[]): HTMLElement[] {
@@ -54,7 +72,8 @@ export function runQuiz(
     button.addEventListener('click', next ? () => ask(next) : onFinish(answers));
 
     const score = scoreOf(question, picks);
-    const outcome = score === 1 ? 'correct' : score > 0 ? 'partial' : 'wrong';
+    const outcome = outcomeOf(score);
+    outcomes.push(outcome);
     const titles = {
       correct: 'Correct',
       partial: `Partly right: ${Math.round(score * 100)}% of the point`,

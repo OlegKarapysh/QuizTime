@@ -1,19 +1,80 @@
-:root {
-  color-scheme: light dark;
-  --paper: light-dark(#fbfbfd, #14131f);
-  --surface: light-dark(#ffffff, #1d1c2b);
-  --ink: light-dark(#1b1a2b, #eceaf6);
-  --muted: light-dark(#5c5a70, #a9a6bf);
-  --line: light-dark(#d3d0e3, #423f5c);
-  --accent: light-dark(#512bd4, #a894ff);
-  --on-accent: light-dark(#ffffff, #14131f);
-  --good: light-dark(#146c43, #6fd39c);
-  --bad: light-dark(#b3261e, #ff9d94);
-  --partial: light-dark(#7d5200, #f0c05a);
-  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --radius: 0.5rem;
+/* Latin only, weights 400 to 600. Until they load, and for any other character, the system fonts stand in. */
+@font-face {
+  font-family: Inter;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
 }
 
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
+/*
+ * The look of the app: a quiz reads like a test run. "Look of the app" in docs/CODE_STYLE.md has the rules.
+ * Dark and light follow the system, so each colour is light-dark(<light>, <dark>).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Colours */
+  --ground: light-dark(#f4f5f8, #1b1c20);
+  --panel: light-dark(#ffffff, #232429);
+  --panel-hover: light-dark(#ecedf3, #2c2d34);
+  --code-ground: light-dark(#f0f1f5, #17181b);
+  --line: light-dark(#d6d8e0, #3a3c44);
+  --control-line: light-dark(#7d808d, #7f828e);
+  --ink: light-dark(#1a1b20, #e3e5ea);
+  --muted: light-dark(#565a66, #a6a9b4);
+  --net-purple: #512bd4;
+  --net-purple-hover: light-dark(#4220b8, #6442e0);
+  --on-purple: #ffffff;
+  --accent: light-dark(#512bd4, #b5a4ff);
+  --selected: light-dark(#e6e0fc, #352c62);
+  --explain: light-dark(#f0edfc, #2a2740);
+  --pass: light-dark(#17703f, #6bcb8b);
+  --pass-fill: light-dark(#1f8a4d, #6bcb8b);
+  --pass-soft: light-dark(#e2f2e8, #24352c);
+  --gap: light-dark(#8f5200, #f0b545);
+  --gap-fill: light-dark(#bd7100, #f0b545);
+  --gap-soft: light-dark(#fcefd9, #3a3121);
+  --rest: light-dark(#c3c6d0, #4a4d57);
+  --problem: light-dark(#b3261e, #ff9d90);
+  --code-keyword: light-dark(#0b4fc4, #82aaf5);
+  --code-type: light-dark(#7a2fb0, #c9a2fb);
+  --code-method: light-dark(#00696f, #56c8b8);
+  --code-string: light-dark(#86480f, #d3ac7c);
+  --code-number: light-dark(#a12264, #ee9fc6);
+  --code-comment: light-dark(#5d616d, #9094a0);
+
+  /* Spaces, corners, sizes and fonts */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 1px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --size-bar-mini: 14px;
+  --size-bar: 10px;
+  --size-bar-result: 28px;
+  --size-segment-gap: 2px;
+  --size-control: 44px;
+  --size-row: 36px;
+  --size-mark: 16px;
+  --size-read: 736px;
+  --size-map: 1216px;
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
 *,
 *::before,
 *::after {
@@ -22,62 +83,67 @@
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
-  font:
-    1.0625rem / 1.55 system-ui,
-    sans-serif;
+  font: 400 1rem / 1.625 var(--font-sans);
   overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
-}
-
-header,
-main,
-footer,
-noscript {
-  display: block;
-  max-width: 46rem;
-  margin-inline: auto;
-  padding-inline: 1.25rem;
-}
-
-/* The roadmap spreads its lines over the width a desktop has; everything else is for reading. */
-#app:has(.map) > * {
-  max-width: 76rem;
 }
 
 h1,
 h2,
 h3 {
-  line-height: 1.2;
+  margin: 0;
+  font-weight: 600;
   text-wrap: balance;
 }
 
 h1 {
-  margin: 0.5rem 0 0.75rem;
-  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
-  letter-spacing: -0.02em;
+  font-size: clamp(1.625rem, 1.45rem + 0.9vw, 1.875rem);
+  line-height: 1.2;
+  letter-spacing: -0.022em;
 }
 
 h2 {
-  margin: 2rem 0 0.75rem;
-  font-size: 1.375rem;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
 }
 
 h3 {
-  margin: 1.5rem 0 0.5rem;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
+  line-height: 1.42;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+p + p {
+  margin-top: var(--space-3);
+}
+
+ul,
+ol {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-6);
 }
 
 a {
   color: var(--accent);
-  text-underline-offset: 0.15em;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+a:where(:hover) {
+  text-decoration-thickness: 2px;
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-md);
 }
 
 /* Headings get focus when the page changes, so that screen readers start there. They aren't controls. */
@@ -85,69 +151,95 @@ a {
   outline: none;
 }
 
-code,
-pre {
-  font-family: var(--mono);
-  font-size: 0.9em;
-}
-
-:not(pre) > code {
-  padding: 0.1em 0.3em;
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  overflow-wrap: anywhere;
-}
-
-pre {
-  margin: 1rem 0;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 0.875rem;
-  line-height: 1.5;
-  overflow-x: auto;
-}
-
-pre code {
-  font-size: inherit;
-}
-
 button {
-  min-height: 2.75rem;
-  padding: 0.5rem 1.25rem;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--fill, var(--accent));
-  color: var(--on-accent);
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--net-purple);
+  color: var(--on-purple);
   font: inherit;
   font-weight: 600;
+  line-height: 1.5;
   cursor: pointer;
 }
 
-button:hover:enabled {
-  background: color-mix(in srgb, var(--fill, var(--accent)) 85%, var(--ink));
+button:where(:hover) {
+  background: var(--net-purple-hover);
+}
+
+.quiet,
+.move {
+  border-color: var(--control-line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.move {
+  flex: none;
+  width: var(--size-control);
+  padding: 0;
+  font-family: var(--font-mono);
+}
+
+:is(.quiet, .move):hover {
+  background: var(--panel-hover);
+}
+
+.move:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
 }
 
 fieldset {
   min-width: 0;
-  margin: 1.5rem 0 1rem;
+  margin: var(--space-5) 0 var(--space-4);
   padding: 0;
   border: 0;
 }
 
 legend {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-2);
   padding: 0;
   font-weight: 600;
 }
 
+details {
+  margin-top: var(--space-3);
+}
+
+details > :not(summary) {
+  margin-top: var(--space-3);
+}
+
 summary {
   width: fit-content;
-  padding-block: 0.25rem;
+  padding-block: var(--space-1);
   color: var(--accent);
   font-weight: 600;
   cursor: pointer;
+}
+
+.lead {
+  max-width: 40rem;
+  margin-top: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-top: var(--space-6);
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
 }
 
 .visually-hidden {
@@ -158,278 +250,443 @@ summary {
   clip-path: inset(50%);
 }
 
-.lead {
-  max-width: 42rem;
-}
-
-.count,
-.finished,
-.kind,
-.sources p {
-  color: var(--muted);
-}
-
 /* Page frame */
 
+header,
+main,
+footer,
+noscript {
+  display: block;
+  max-width: var(--size-read);
+  margin-inline: auto;
+  padding-inline: var(--space-5);
+}
+
+/* The roadmap spreads its panels over the width a desktop has; everything else is for reading. */
+#app:has(.map) > * {
+  max-width: var(--size-map);
+}
+
 header {
-  padding-block: 1rem;
+  padding-block: var(--space-4);
 }
 
 header a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
 }
 
 footer {
-  margin-top: 3rem;
-  padding-block: 1rem 2rem;
+  margin-top: var(--space-12);
+  padding-block: var(--space-4) var(--space-8);
   color: var(--muted);
   font-size: 0.9375rem;
+  line-height: 1.47;
 }
 
 nav {
   display: flex;
   flex-wrap: wrap;
-  color: var(--muted);
+  margin-bottom: var(--space-1);
   font-size: 0.9375rem;
+  line-height: 1.47;
 }
 
 nav a + a::before {
   content: "/";
   display: inline-block;
-  padding-inline: 0.5rem;
+  padding-inline: var(--space-2);
   color: var(--muted);
 }
 
-/* The roadmap: each top-level node is a line, and the nodes under it are its stops. */
+/* Code: the token colours come from highlight.ts. No ligatures, so people see the characters they would type. */
+
+code,
+pre {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+code {
+  font-size: 0.9em;
+}
+
+:not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: var(--radius-md);
+  background: var(--code-ground);
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: var(--space-4) 0;
+  padding: 14px var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--code-ground);
+  font-size: 0.875rem;
+  line-height: 1.643;
+  overflow-x: auto;
+  tab-size: 4;
+}
+
+pre code {
+  font-size: inherit;
+}
+
+.tok-keyword {
+  color: var(--code-keyword);
+}
+
+.tok-type {
+  color: var(--code-type);
+}
+
+.tok-method {
+  color: var(--code-method);
+}
+
+.tok-string {
+  color: var(--code-string);
+}
+
+.tok-number {
+  color: var(--code-number);
+}
+
+.tok-comment {
+  color: var(--code-comment);
+}
+
+/* Marks: drawn here, so they need no image. Each stands beside a word or a count that says the same. */
+
+:is(.map, .branch) a::before,
+.review li::before,
+#outcome::before,
+.soon::before,
+.problem:not(:empty)::before,
+.gap > .takeaway::before {
+  content: "";
+  flex: none;
+  width: var(--size-mark);
+  height: var(--size-mark);
+  background: var(--mark-color, transparent);
+  clip-path: var(--mark-shape, none);
+  forced-color-adjust: none;
+}
+
+:is([data-state="correct"], [data-state="clear"], [data-outcome="correct"]) {
+  --mark-color: var(--pass-fill);
+  --mark-shape: polygon(8% 54%, 20% 42%, 40% 61%, 80% 19%, 92% 31%, 40% 85%);
+}
+
+[data-state="wrong"],
+[data-outcome="wrong"],
+.problem {
+  --mark-color: var(--gap-fill);
+  --mark-shape: polygon(
+    14% 26%,
+    26% 14%,
+    50% 38%,
+    74% 14%,
+    86% 26%,
+    62% 50%,
+    86% 74%,
+    74% 86%,
+    50% 62%,
+    26% 86%,
+    14% 74%,
+    38% 50%
+  );
+}
+
+[data-state="open"] {
+  --mark-color: var(--accent);
+  --mark-shape: polygon(26% 12%, 86% 50%, 26% 88%);
+}
+
+[data-state="soon"],
+.soon {
+  --mark-color: var(--muted);
+  --mark-shape: polygon(20% 43%, 80% 43%, 80% 57%, 20% 57%);
+}
+
+/* A gap is an empty segment: hollow when wrong, half full when partly right. */
+[data-state="gaps"],
+.gap {
+  --mark-color: var(--gap-fill);
+  --mark-shape: polygon(evenodd, 18% 8%, 82% 8%, 82% 92%, 18% 92%, 18% 8%, 32% 21%, 68% 21%, 68% 79%, 32% 79%, 32% 21%);
+}
+
+[data-outcome="partial"],
+.gap[data-score="partial"] {
+  --mark-color: var(--gap-fill);
+  --mark-shape: polygon(evenodd, 18% 8%, 82% 8%, 82% 92%, 18% 92%, 18% 8%, 32% 21%, 68% 21%, 68% 50%, 32% 50%, 32% 21%);
+}
+
+[data-state="other"] {
+  --mark-color: transparent;
+}
+
+/* The run bar: one segment per question, or per quiz on the roadmap, in their order. A gap is always hollow. */
+
+.run {
+  display: flex;
+  gap: var(--size-segment-gap);
+  height: var(--size-bar);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  forced-color-adjust: none;
+}
+
+.run i {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--rest);
+}
+
+.run :is([data-state="correct"], [data-state="clear"]) {
+  background: var(--pass-fill);
+}
+
+/* A thin line, so that it differs from a pass by more than its colour. */
+.run [data-state="current"] {
+  background: var(--accent);
+  clip-path: inset(3px 0);
+}
+
+/* The outline is an inset shadow, because a border would make a flexible segment wider than its neighbours. */
+.run :is([data-state="wrong"], [data-state="gaps"], [data-state="partial"]) {
+  background: none;
+  box-shadow: inset 0 0 0 var(--outline, 2px) var(--gap-fill);
+}
+
+.run [data-state="partial"] {
+  background: linear-gradient(to top, var(--gap-fill) 50%, transparent 50%);
+}
+
+.run-result {
+  height: var(--size-bar-result);
+}
+
+.run-mini {
+  --outline: 1.5px;
+  flex: none;
+  height: var(--size-bar-mini);
+}
+
+.run-mini i {
+  flex: none;
+  width: 6px;
+}
+
+/* A clean run is one solid bar. */
+.run[data-clean] {
+  gap: 0;
+  background: var(--pass-fill);
+}
+
+.run[data-clean] i {
+  border-radius: 0;
+}
+
+/* When it's new, its segments pass one after another and then lock into one, all in under a second. */
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  .choices label {
+    transition: background-color 120ms;
+  }
+
+  .run[data-clean="new"] {
+    animation: run-lock 160ms ease-out calc(var(--count) * 40ms + 140ms) backwards;
+  }
+
+  .run[data-clean="new"] i {
+    animation: run-pass 180ms ease-out calc(var(--place) * 40ms) backwards;
+  }
+}
+
+@keyframes run-pass {
+  from {
+    background: var(--rest);
+  }
+}
+
+@keyframes run-lock {
+  from {
+    gap: var(--size-segment-gap);
+    background: transparent;
+  }
+}
+
+/* Roadmap: a panel per section, a row per topic */
+
+.overview {
+  margin-top: var(--space-6);
+}
+
+.tally {
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.count {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.43;
+}
+
+.passed {
+  color: var(--pass);
+}
+
+.missed {
+  color: var(--gap);
+}
 
 .map,
 .branch {
-  --stop: 1.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .map {
-  margin-top: 2rem;
-  columns: 20rem;
-  column-gap: 3rem;
+  margin-top: var(--space-8);
+  columns: 21rem;
+  column-gap: var(--space-4);
+}
+
+.branch .branch {
+  margin-left: 23px;
+  border-left: 1px solid var(--line);
 }
 
 .map > li {
-  padding-bottom: 2rem;
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
   break-inside: avoid;
+  overflow: hidden;
+}
+
+.map > li > .branch {
+  padding-bottom: var(--space-2);
+}
+
+.branch.panel {
+  margin-top: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+h2:has(+ .branch) {
+  margin-top: var(--space-8);
+}
+
+/* No narrower than its longest word. When that leaves too little room, the bar and the count go to the next line. */
+.name {
+  flex: 1;
+  min-width: min-content;
+}
+
+.status {
+  flex: none;
+  min-width: 5ch;
+  color: var(--muted);
+  font: 500 0.8125rem / 1.25rem var(--font-mono);
+  text-align: right;
 }
 
 :is(.map, .branch) a {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 1rem;
-  padding: 0.5rem 0.5rem 0.5rem 2.25rem;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  min-height: var(--size-row);
+  padding: 6px var(--space-4);
   color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.47;
   text-decoration: none;
 }
 
-:is(.map, .branch) a:hover .name {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 .map > li > a {
-  font-size: 1.1875rem;
-  font-weight: 700;
-}
-
-.status {
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-:is([data-state="gaps"], [data-state="clear"]) .status {
-  color: var(--accent);
+  min-height: var(--size-control);
+  font-size: 1rem;
   font-weight: 600;
 }
 
-/* The line behind the stops. It starts at the first stop and ends at the last one. */
-:is(.map, .branch) a::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--stop) / 2 - 1.5px);
-  width: 3px;
-  background: var(--line);
+.branch a[data-state="soon"] {
+  color: var(--muted);
 }
 
-.map > li > a::before {
-  top: 50%;
-}
-
-.map > li > a:only-child::before {
+/* A section without a quiz of its own is a heading for its topics. */
+.map > li > a[data-state="soon"]::before {
   display: none;
 }
 
-.branch > li:first-child > a::before {
-  top: 50%;
+:is(.map, .branch) a:hover {
+  background: var(--panel-hover);
 }
 
-.branch > li:last-child > a::before {
-  bottom: 50%;
+:is(.map, .branch) a:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
-.map > li > .branch > li:first-child > a::before {
-  top: 0;
+:is(.map, .branch) a:focus-visible {
+  outline-offset: -2px;
 }
 
-/* A stop with nodes of its own branches off to a line beside it. */
-.branch .branch {
-  position: relative;
-  margin-left: 1.75rem;
+@media (pointer: coarse) {
+  :is(.map, .branch) a {
+    min-height: var(--size-control);
+  }
 }
 
-.branch .branch::before {
-  content: "";
-  position: absolute;
-  top: -1.25rem;
-  left: calc(var(--stop) / 2 - 1.5px - 1.75rem);
-  width: 1.75rem;
-  height: 2.6rem;
-  border: 3px solid var(--line);
-  border-width: 0 0 3px 3px;
-  border-bottom-left-radius: 0.75rem;
-}
+/* Question */
 
-/* A stop is a ring while its quiz is open, a ring with a core when it has gaps, and full when it has none. */
-:is(.map, .branch) a::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: var(--stop);
-  height: var(--stop);
-  border: 3px solid var(--accent);
-  border-radius: 50%;
-  background: var(--paper);
-  translate: 0 -50%;
-  /* Above the line of a branch that starts here. */
-  z-index: 1;
-}
-
-:is(.map, .branch) a[data-state="soon"]::after {
-  scale: 0.7;
-  border-color: var(--line);
-}
-
-:is(.map, .branch) a[data-state="gaps"]::after {
-  background: radial-gradient(circle, var(--accent) 0 25%, var(--paper) 30%);
-}
-
-:is(.map, .branch) a[data-state="clear"]::after {
-  background: var(--accent);
-}
-
-/* Node page */
-
-.soon {
-  padding: 1rem;
-  border: 2px dashed var(--line);
-  border-radius: var(--radius);
-}
-
-/* Quiz */
-
-progress {
-  display: block;
-  width: 100%;
-  height: 0.375rem;
-  border: 0;
-  border-radius: 1rem;
-  background: var(--line);
+.quiz {
+  margin-top: var(--space-5);
   overflow: hidden;
-  appearance: none;
 }
 
-progress::-webkit-progress-bar {
-  background: var(--line);
+.quiz > .run {
+  border-radius: 0;
 }
 
-progress::-webkit-progress-value {
-  background: var(--accent);
-}
-
-progress::-moz-progress-bar {
-  background: var(--accent);
+.inner {
+  padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
 .labels {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  margin: 1rem 0;
+  gap: 6px;
+  margin: var(--space-2) 0 var(--space-4);
+  color: var(--muted);
   font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
 }
 
 .labels span {
-  padding: 0.125rem 0.625rem;
+  padding: 1px var(--space-2);
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: var(--radius-md);
 }
 
-.choices label,
-.review li,
-.ordering li {
-  display: flex;
-  gap: 0.75rem;
-  margin-block: 0.5rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.choices label {
-  cursor: pointer;
-}
-
-.choices label:hover {
-  border-color: var(--accent);
-}
-
-.choices label:has(:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.choices label:has(:focus-visible) {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.choices input {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin: 0.25rem 0 0;
-  accent-color: var(--accent);
-  outline: none;
-}
-
-.letter {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.text {
-  flex: 1;
-  min-width: 0;
-}
+/* The options are one bordered list. Checking the answer keeps their geometry, so nothing jumps. */
 
 .review,
 .ordering,
@@ -441,15 +698,123 @@ progress::-moz-progress-bar {
 }
 
 .review {
-  margin-block: 1.5rem 1rem;
+  margin: var(--space-5) 0 var(--space-4);
 }
 
-.review li {
-  flex-wrap: wrap;
+.choices label,
+.review li,
+.ordering li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--size-control);
+  padding: 9px var(--space-4);
+  border: 1px solid var(--line);
+  border-top-width: 0;
+  background: var(--panel);
 }
 
-.review .text {
-  flex-basis: 12rem;
+.choices label {
+  cursor: pointer;
+}
+
+.ordering li {
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+.choices legend + label,
+:is(.review, .ordering) li:first-child {
+  border-top-width: 1px;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.choices label:last-child,
+:is(.review, .ordering) li:last-child {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.choices label:hover {
+  background: var(--panel-hover);
+}
+
+.choices label:has(:checked) {
+  background: var(--selected);
+}
+
+.choices label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A round control means one answer, a square one means several. */
+.choices input {
+  flex: none;
+  width: var(--size-mark);
+  height: var(--size-mark);
+  margin: 5px 0 0;
+  border: 1.5px solid var(--control-line);
+  border-radius: 50%;
+  outline: none;
+  appearance: none;
+}
+
+.choices [type="checkbox"] {
+  border-radius: 3px;
+}
+
+.choices :checked {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 3.5px, transparent 4px);
+}
+
+.choices [type="checkbox"]:checked {
+  background: linear-gradient(var(--accent), var(--accent)) center / 7px 7px no-repeat;
+}
+
+@media (forced-colors: active) {
+  .choices input {
+    appearance: auto;
+  }
+}
+
+.letter {
+  flex: none;
+  width: 1ch;
+  color: var(--muted);
+  font: 500 0.875rem / 1.625rem var(--font-mono);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.review li::before {
+  margin-top: 5px;
+}
+
+.review [data-state="correct"] {
+  background: var(--pass-soft);
+}
+
+.review [data-state="wrong"] {
+  background: var(--gap-soft);
+}
+
+.note {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.625rem;
+}
+
+[data-state="correct"] .note {
+  color: var(--pass);
+}
+
+[data-state="wrong"] .note {
+  color: var(--gap);
 }
 
 .numbered,
@@ -457,132 +822,212 @@ progress::-moz-progress-bar {
   counter-reset: place;
 }
 
-:is(.numbered, .ordering) li::before {
+.ordering li::before,
+.numbered .text::before {
   counter-increment: place;
   content: counter(place);
   color: var(--muted);
-  font-weight: 600;
+  font: 500 0.875rem / 1.625rem var(--font-mono);
 }
 
-.review [data-state="correct"] {
-  border-color: var(--good);
-  background: color-mix(in srgb, var(--good) 8%, var(--surface));
+.numbered .text {
+  position: relative;
+  padding-left: 24px;
 }
 
-.review [data-state="wrong"] {
-  border-color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 8%, var(--surface));
+.numbered .text::before {
+  position: absolute;
+  left: 0;
 }
 
-.note {
-  font-size: 0.875rem;
-  font-weight: 600;
+.move + .move {
+  margin-left: calc(-1 * var(--space-1));
 }
 
-[data-state="correct"] .note {
-  color: var(--good);
-}
+/* Notices. The problem colour is the only red, and it never marks a wrong answer. */
 
-[data-state="wrong"] .note {
-  color: var(--bad);
-}
-
-.ordering li {
-  align-items: center;
-}
-
-.move {
-  flex: none;
-  width: 2.75rem;
-  padding: 0;
+.soon {
+  display: flex;
+  gap: 10px;
+  margin-top: var(--space-5);
+  padding: var(--space-4);
   border: 1px solid var(--line);
-  --fill: var(--paper);
-  color: var(--ink);
-}
-
-.move:disabled {
-  opacity: 0.35;
-  cursor: default;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
 }
 
 .problem {
-  color: var(--bad);
+  --mark-color: var(--problem);
+  color: var(--problem);
   font-weight: 600;
 }
 
-.problem:empty {
-  margin: 0;
+.problem:not(:empty) {
+  display: flex;
+  gap: 10px;
+  margin-block: var(--space-4);
 }
+
+:is(.soon, .problem)::before {
+  margin-top: 5px;
+}
+
+/* The explanation always has its own ground, whatever the outcome. */
 
 .feedback {
-  margin-block: 1.5rem;
-  padding-left: 1rem;
-  border-left: 4px solid var(--outcome);
+  margin-block: var(--space-5);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--explain);
 }
 
-.feedback h3 {
-  margin-top: 0;
-  color: var(--outcome);
+#outcome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  color: var(--gap);
 }
 
-[data-outcome="correct"] {
-  --outcome: var(--good);
+[data-outcome="correct"] > #outcome {
+  color: var(--pass);
 }
 
-[data-outcome="partial"] {
-  --outcome: var(--partial);
+.feedback :not(pre) > code {
+  background: var(--panel);
 }
 
-[data-outcome="wrong"] {
-  --outcome: var(--bad);
+.takeaway {
+  font-weight: 600;
+}
+
+.sources {
+  margin-top: var(--space-3);
+}
+
+.sources li:not(:first-child) {
+  margin-top: var(--space-3);
+}
+
+.sources p {
+  font-size: 0.9375rem;
+  line-height: 1.47;
+}
+
+.kind {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 /* Result */
 
-.score {
-  margin: 0;
-  font-size: 1.25rem;
+.result {
+  margin-top: var(--space-5);
+  padding: var(--space-6);
 }
 
-.score strong {
-  font-size: 2rem;
+.score {
+  font-size: clamp(2rem, 1.6rem + 1.8vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.finished,
+.removed {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.47;
 }
 
 .finished {
-  margin: 0;
-  font-size: 0.9375rem;
+  margin-block: var(--space-2) var(--space-4);
+}
+
+.removed {
+  margin-top: var(--space-3);
+}
+
+.result > h3 {
+  margin-top: var(--space-6);
+}
+
+.gaps {
+  margin-top: var(--space-3);
 }
 
 .gap {
-  margin-block: 1rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--line);
 }
 
-.takeaway {
-  margin-top: 0;
-  font-weight: 600;
+.gap:last-child {
+  padding-bottom: 0;
 }
 
-.sources li {
-  margin-block: 0.75rem;
-}
-
-.sources p {
-  margin: 0.125rem 0 0;
-  font-size: 0.9375rem;
-}
-
-.kind {
-  margin-left: 0.5rem;
-  font-size: 0.875rem;
-}
-
-.actions {
+.gap > .takeaway {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.25rem;
+  gap: 10px;
+}
+
+.gap > .takeaway::before {
+  margin-top: 5px;
+}
+
+.gap > :not(.takeaway) {
+  margin-left: 26px;
+}
+
+@media (max-width: 30rem) {
+  header,
+  main,
+  footer,
+  noscript {
+    padding-inline: var(--space-4);
+  }
+
+  .inner,
+  .result {
+    padding: var(--space-4);
+  }
+
+  :is(.map, .branch) a {
+    padding-inline: var(--space-3);
+  }
+
+  .run-mini {
+    --outline: 1px;
+  }
+
+  .run-mini i {
+    width: 4px;
+  }
+
+  .choices label,
+  .review li,
+  .ordering li {
+    gap: 10px;
+    padding-inline: var(--space-3);
+  }
+
+  /* A note goes under its option, in line with the text. */
+  .review li {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .review .text {
+    flex-basis: calc(100% - 5rem);
+  }
+
+  .review .note {
+    margin-left: calc(36px + 1ch);
+    line-height: 1.25rem;
+  }
+
+  .numbered .note {
+    margin-left: 50px;
+  }
 }
