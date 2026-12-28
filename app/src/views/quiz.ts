@@ -83,12 +83,8 @@ export function runQuiz(
       wrong: 'Not correct',
     };
     return [
-      // Takes the place of the legend, so that the options stay where they were.
-      h(
-        'p',
-        { class: 'asked' },
-        question.type === 'ordering' ? 'The correct order, first at the top.' : instructionOf(question),
-      ),
+      // Only holds the legend's place, so that the list starts where it did. It no longer asks for anything.
+      h('p', { class: 'asked', 'aria-hidden': 'true' }, instructionOf(question)),
       answerReview(question, picks),
       h(
         'section',

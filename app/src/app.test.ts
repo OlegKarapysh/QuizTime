@@ -357,17 +357,17 @@ describe('quiz', () => {
     expect(document.querySelectorAll('input')).toHaveLength(0);
   });
 
-  it('keeps a line above the options once the answer is checked, so that they stay in place', () => {
-    const lineAbove = () => element('.review').previousElementSibling?.textContent;
+  it('keeps the instruction above the options once the answer is checked, so that the list stays in place', () => {
+    for (const shown of [single, multi, ordering]) {
+      openQuizOf(shown);
+      const instruction = element('legend').textContent;
+      answerRight();
+      click('Check answer');
 
-    openQuizOf(single);
-    pick('First option');
-    click('Check answer');
-    expect(lineAbove()).toBe('Pick one option.');
-
-    openQuizOf(ordering);
-    click('Check answer');
-    expect(lineAbove()).toBe('The correct order, first at the top.');
+      const line = element('.review').previousElementSibling;
+      expect(line?.textContent).toBe(instruction);
+      expect(line?.getAttribute('aria-hidden')).toBe('true');
+    }
   });
 
   it('scrolls no further than the outcome needs, so that the options stay in view', () => {
