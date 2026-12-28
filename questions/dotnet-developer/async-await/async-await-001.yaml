@@ -90,4 +90,4 @@ verification:
   blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
   audit: { verdict: pass, date: 2026-12-06, notes: "Answer, check and sources confirmed after round 1 trimmed the takeaway and added runtime sources for the version-token throw." }
 
-status: verified
+status: reviewed

@@ -85,4 +85,4 @@ verification:
   blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
   audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after adding a source for column-level updates: answer a holds, b-d refuted, all three sources confirmed." }
 
-status: verified
+status: reviewed

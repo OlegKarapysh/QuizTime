@@ -90,4 +90,4 @@ verification:
   blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
   audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds; a, b, d refuted; source confirmed, the check proves which call throws. Nit: the takeaway could say a transaction begun outside the strategy." }
 
-status: verified
+status: reviewed
