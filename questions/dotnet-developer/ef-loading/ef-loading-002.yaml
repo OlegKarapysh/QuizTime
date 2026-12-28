@@ -1,0 +1,79 @@
+id: ef-loading-002
+roadmap: dotnet-developer
+node: ef-loading
+concept: include-collections-cartesian-explosion
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  Order 42 in a Shop database has 50 lines, each line has 3 serial numbers, and the order
+  has 4 payments. `Lines`, `Serials` and `Payments` are collection navigations. The code is
+  a fragment (EF Core 10, Npgsql 10, no splitting configured). How many rows does PostgreSQL
+  return in all for `lines`, for `payments` and for `split`?
+
+code:
+  lang: csharp
+  text: |
+    var lines = db.Orders.Include(o => o.Lines).ThenInclude(l => l.Serials);
+    var payments = lines.Include(o => o.Payments);
+    var split = payments.AsSplitQuery();
+
+    await lines.SingleAsync(o => o.Id == 42);
+    await payments.SingleAsync(o => o.Id == 42);
+    await split.SingleAsync(o => o.Id == 42);
+
+options:
+  - { id: a, text: "150, 600 and 205" }
+  - { id: b, text: "150, 154 and 155" }
+  - { id: c, text: "200, 800 and 800" }
+  - { id: d, text: "200, 204 and 205" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A single query combines each row of one collection with each row of its sibling.
+    `AsSplitQuery` loads each collection with a query of its own, so the counts add up.
+  details: |
+    `lines` follows one path: order, line, serial number. The join gives a row for each serial
+    number, 50 × 3 = 150, with the order and line columns repeated.
+
+    `payments` adds a second collection next to `Lines`. Nothing relates a payment to a
+    serial number, so the join combines each with each: 150 × 4 = 600. A third sibling would
+    multiply that again.
+
+    `split` sends four queries: 1 order, 50 lines, 150 serial numbers and 4 payments, 205
+    rows in all.
+
+    The tempting answer b adds the payments, as a `UNION` would, and forgets the query for the
+    lines. In c and d the 50 lines have rows of their own next to the serial numbers. But in
+    this join each line is part of its serial numbers' rows.
+
+    Splitting has a price: more round trips, and without a suitable transaction a concurrent
+    change can fall between the queries.
+
+sources:
+  - kind: proof
+    title: "EF Core: Single vs. Split Queries, Cartesian explosion"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries#cartesian-explosion
+    look_for: "Collections at the same level give a cross product: 10 posts and 10 contributors return 100 rows; with ThenInclude a single row is returned for each comment and no cross product occurs."
+    checked: 2026-12-28
+  - kind: proof
+    title: "EF Core: Single vs. Split Queries, Split queries"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries#split-queries
+    look_for: "Instead of JOINs, split queries generate an additional SQL query for each included collection navigation."
+    checked: 2026-12-28
+  - kind: further
+    title: "EF Core: Single vs. Split Queries, Characteristics of split queries"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries#characteristics-of-split-queries
+    look_for: "There's no data consistency guarantee across multiple queries, and each query means an additional network roundtrip."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/ef-loading-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: check rerun on PostgreSQL 16 with the same row counts and the captured SQL read; all three sections state the claims." }
+
+status: verified
