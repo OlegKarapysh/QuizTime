@@ -1,5 +1,6 @@
 import type { Question, Source } from '../bank';
 import { h } from '../dom';
+import { highlight } from '../highlight';
 import type { Summary } from '../results';
 import { inlineText, richText } from '../text';
 
@@ -32,7 +33,13 @@ export function questionText(question: Question): HTMLElement[] {
     h('div', { class: 'stem' }, ...richText(question.stem)),
     // Focusable, so that long lines can be scrolled with the keyboard.
     ...(question.code
-      ? [h('pre', { tabindex: '0', role: 'region', 'aria-label': 'Code' }, h('code', {}, question.code.text.trimEnd()))]
+      ? [
+          h(
+            'pre',
+            { tabindex: '0', role: 'region', 'aria-label': 'Code' },
+            h('code', {}, ...highlight(question.code.lang, question.code.text.trimEnd())),
+          ),
+        ]
       : []),
   ];
 }

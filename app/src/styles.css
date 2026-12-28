@@ -129,6 +129,30 @@ pre code {
   font-size: inherit;
 }
 
+.tok-keyword {
+  color: light-dark(#0b4fc4, #82aaf5);
+}
+
+.tok-type {
+  color: light-dark(#7a2fb0, #c9a2fb);
+}
+
+.tok-method {
+  color: light-dark(#00696f, #56c8b8);
+}
+
+.tok-string {
+  color: light-dark(#86480f, #d3ac7c);
+}
+
+.tok-number {
+  color: light-dark(#a12264, #ee9fc6);
+}
+
+.tok-comment {
+  color: light-dark(#5d616d, #9094a0);
+}
+
 button {
   min-height: 2.75rem;
   padding: 0.5rem 1.25rem;

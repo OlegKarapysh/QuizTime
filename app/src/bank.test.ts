@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import type { Question, Roadmap } from './bank';
 import { multi, single } from './fixtures';
+import { highlight } from './highlight';
 import { scoreOf } from './scoring';
 import { answerReview, questionText, sourceList } from './views/parts';
 
@@ -46,6 +47,16 @@ it('shows and scores every real question', () => {
     // Every backtick has a partner, so none is left in the prose. Code blocks may hold their own.
     box.querySelector('pre')?.remove();
     expect(box.textContent, question.id).not.toContain('`');
+  }
+});
+
+it('colours the code of every real question without changing a character', () => {
+  for (const { id, code } of realBank().nodes.flatMap((node) => node.questions)) {
+    if (!code) continue;
+    const box = document.createElement('div');
+    box.append(...highlight(code.lang, code.text));
+    expect(box.textContent, id).toBe(code.text);
+    expect(box.querySelectorAll('span').length, id).toBeGreaterThan(0);
   }
 });
 
