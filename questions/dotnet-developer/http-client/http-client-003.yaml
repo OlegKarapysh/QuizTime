@@ -1,0 +1,74 @@
+id: http-client-003
+roadmap: dotnet-developer
+node: http-client
+concept: http-client-per-call-exhausts-sockets
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop worker on .NET 10 calls this method for hundreds of orders per second. After a
+  few minutes calls fail with a `SocketException`, because no local port is free, and the
+  machine shows thousands of connections to the stock API in `TIME_WAIT`. Which change
+  fixes the cause?
+
+code:
+  lang: csharp
+  text: |
+    public static class StockApi
+    {
+        public static async Task<string> GetStockAsync(int sku)
+        {
+            using var http = new HttpClient();
+
+            return await http.GetStringAsync($"http://stock.shop.internal/items/{sku}");
+        }
+    }
+
+options:
+  - { id: a, text: "Drop the `using`, so that the connection isn't closed at the end of every call" }
+  - { id: b, text: "Keep one `HttpClient` in a `static readonly` field and use it for all of the calls" }
+  - { id: c, text: "Create each client with a handler whose `PooledConnectionLifetime` is two minutes" }
+  - { id: d, text: "Read with `HttpCompletionOption.ResponseHeadersRead`, so that each call ends sooner" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Every `new HttpClient()` brings its own connection pool. Reuse one client, or take
+    clients from `IHttpClientFactory`, so that calls share open connections.
+  details: |
+    The connections live in the handler, and `new HttpClient()` creates a new handler with an
+    empty pool. So each call opens a TCP connection, and disposing the client closes it.
+    A closed connection holds its local port for a while in `TIME_WAIT`. At hundreds of calls
+    per second the ports run out.
+
+    One shared client (b) sends the next call over a connection that's already open.
+    `HttpClient` is made for this: its request methods can be called from many threads.
+
+    The tempting answer a doesn't help, because the next call still can't use the pool of a
+    client that nobody holds. The connections now stay open until they time out. In c each
+    client still has a pool of its own, and `using` closes it.
+
+    A client that lives as long as the app should set `PooledConnectionLifetime` on its one
+    handler, so that it notices DNS changes.
+
+sources:
+  - kind: proof
+    title: "HttpClient guidelines: Pooled connections"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/networking/http/httpclient-guidelines#pooled-connections
+    look_for: "The connection pool is linked to the client's handler; if the rate of requests is high, the available ports might be exhausted, so reuse HttpClient instances for as many requests as possible."
+    checked: 2026-12-28
+  - kind: proof
+    title: "HttpClient guidelines: Recommended use"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/networking/http/httpclient-guidelines#recommended-use
+    look_for: "Use a static or singleton HttpClient with PooledConnectionLifetime, or clients from IHttpClientFactory; what matters is that clients aren't created and disposed with each request, as they each contain a connection pool."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/http-client-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Reproduced the connection counts; no other option reuses connections; both sections state the claims." }
+
+status: verified

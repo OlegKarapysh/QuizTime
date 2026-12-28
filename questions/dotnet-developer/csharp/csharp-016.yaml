@@ -1,0 +1,75 @@
+id: csharp-016
+roadmap: dotnet-developer
+node: csharp
+concept: override-vs-hiding-and-overloads
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders worker logs an order id twice, once through each type. What does this
+  complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var audit = new AuditLog();
+    Log log = audit;
+
+    audit.Write(17);
+    log.Write(17);
+
+    class Log
+    {
+        public virtual void Write(int orderId) => Console.WriteLine("base int");
+    }
+
+    class AuditLog : Log
+    {
+        public override void Write(int orderId) => Console.WriteLine("audit int");
+
+        public void Write(object entry) => Console.WriteLine("audit object");
+    }
+
+options:
+  - { id: a, text: "`audit int`, then `audit int`" }
+  - { id: b, text: "`audit int`, then `base int`" }
+  - { id: c, text: "`audit object`, then `audit int`" }
+  - { id: d, text: "`audit object`, then `base int`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Overload resolution looks at the derived type's own methods first, and an override
+    doesn't count as one. Any applicable new overload beats a better match in the base.
+  details: |
+    The compiler picks a signature first. For `audit`, it looks for `Write` in `AuditLog`.
+    Methods marked `override` aren't candidates there, because they belong to the class that
+    declared them, `Log`. That leaves `Write(object)`. An `int` converts to `object`, so it
+    applies, and the compiler stops before it looks at the base class.
+
+    For `log` the compiler only knows `Log.Write(int)`. That's a virtual call, so at run
+    time the override in `AuditLog` runs, not the base version.
+
+    The tempting answer a expects the exact match `int` to win over boxing to `object`. It
+    would if both overloads were declared in the same class.
+
+    This bites when you add a "helpful" general overload to a derived class: existing calls
+    silently move to it. Declare such overloads next to the virtual method, or give the new
+    method another name.
+
+sources:
+  - kind: proof
+    title: "Versioning with the override and new keywords: Override and method selection"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/versioning-with-the-override-and-new-keywords#override-and-method-selection
+    look_for: "Override methods aren't considered as declared on a class; only if no method declared on the derived class is applicable does the compiler try the base method and its overrides."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/csharp-016/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer c derived from the spec's member lookup; a, b, d refuted; Learn section states the rule." }
+
+status: verified

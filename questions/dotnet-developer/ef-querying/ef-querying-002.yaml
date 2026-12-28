@@ -1,0 +1,78 @@
+id: ef-querying-002
+roadmap: dotnet-developer
+node: ef-querying
+concept: ienumerable-ends-server-translation
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's `Orders` table has 2 million rows. This fragment (EF Core 10, Npgsql 10) returns
+  the right 20 orders, but it reads the whole table to find them. Which change makes
+  PostgreSQL do the filtering, the sorting and the limit?
+
+code:
+  lang: csharp
+  text: |
+    var newest = Newest(db, o => o.Status == "Open");
+
+    static List<Order> Newest(ShopContext db, Func<Order, bool> filter) =>
+        db.Orders
+            .Where(filter)
+            .OrderByDescending(o => o.CreatedAt)
+            .Take(20)
+            .ToList();
+
+options:
+  - { id: a, text: "Call `.AsQueryable()` right after `.Where(filter)`, so that the rest gets translated" }
+  - { id: b, text: "Declare the parameter as `Expression<Func<Order, bool>> filter`, and keep the call as it is" }
+  - { id: c, text: "Call `.AsNoTracking()` right before `.Where(filter)`, so that EF doesn't load the entities" }
+  - { id: d, text: "Move `.Take(20)` right before `.Where(filter)`, so that EF reads no more than 20 orders" }
+answer: b
+
+explanation:
+  takeaway: >-
+    EF Core can translate an expression tree, but not a compiled `Func`. A `Func` predicate
+    picks the `IEnumerable<T>` version of `Where`, and from there on everything runs in memory.
+  details: |
+    `Where` comes in two versions. `Queryable.Where` for `IQueryable<T>` takes an
+    `Expression<Func<T, bool>>`, which EF Core can read and turn into SQL. `Enumerable.Where`
+    for `IEnumerable<T>` takes a `Func<T, bool>`. As `filter` is a `Func`, only the second one
+    fits. It compiles, because `IQueryable<T>` is also an `IEnumerable<T>`, and
+    `OrderByDescending` and `Take` follow it into memory.
+
+    With b the lambda at the call becomes an expression tree, and the whole query is
+    translated.
+
+    The tempting answer a comes too late: `AsQueryable` only wraps the in-memory `Where`, so
+    the rest still runs in memory over all open orders. `AsNoTracking` (c) saves tracking work, not rows. In d the
+    database picks any 20 orders, and only those are filtered: fast, but wrong.
+
+    A repository method that returns `IEnumerable<Order>` does the same to every operator
+    that its caller adds.
+
+sources:
+  - kind: proof
+    title: "Standard query operators overview (C#)"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/linq/standard-query-operators/
+    look_for: "For IQueryable<T>, the query is translated into an expression tree; libraries such as Entity Framework translate LINQ queries into native SQL queries that execute at the database. For IEnumerable<T>, the logic of the query operator is employed when the object is enumerated."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Queryable.Where method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.linq.queryable.where?view=net-10.0#system-linq-queryable-where-1(system-linq-iqueryable((-0))-system-linq-expressions-expression((system-func((-0-system-boolean)))))
+    look_for: "Where on IQueryable<TSource> takes a predicate of the type Expression<Func<TSource, bool>>."
+    checked: 2026-12-28
+  - kind: further
+    title: "Client vs. Server Evaluation: Explicit client evaluation"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/client-eval#explicit-client-evaluation
+    look_for: "You can explicitly opt into client evaluation by calling methods like AsEnumerable or ToList."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/ef-querying-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: overload choice worked out independently; every option matches the recorded SQL and rows; all three sources state the claims." }
+
+status: verified

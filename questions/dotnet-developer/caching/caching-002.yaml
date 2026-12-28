@@ -1,0 +1,71 @@
+id: caching-002
+roadmap: dotnet-developer
+node: caching
+concept: cache-get-or-create-does-not-lock
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs on one server; the code is a fragment. Loading a
+  product takes a second. Whenever the entry of a popular product expires, about 50
+  requests arrive before it's back in the cache, and the database gets the same query 50
+  times. Which change brings that down to one query?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/products/{id:int}", (int id, IMemoryCache cache, ProductDb db) =>
+        cache.GetOrCreateAsync($"product:{id}", entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+            return db.LoadAsync(id);
+        }));
+
+options:
+  - { id: a, text: "Check the key with `cache.TryGetValue` first and call `GetOrCreateAsync` only on a miss" }
+  - { id: b, text: "Set `entry.SlidingExpiration` too, so that a product in demand stays in the cache" }
+  - { id: c, text: "Register `ProductDb` as a singleton, so that all of the requests share one instance" }
+  - { id: d, text: "Call `GetOrCreateAsync` on a `HybridCache` instead, with the same key and expiration" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `IMemoryCache.GetOrCreateAsync` doesn't lock: every request that misses runs the
+    factory. `HybridCache` lets one caller per key load and the others wait for it.
+  details: |
+    `IMemoryCache` is thread-safe, but that only protects its data. `GetOrCreateAsync` looks
+    the key up, runs the factory on a miss and stores the result. Requests that arrive
+    during that second all miss, so all of them query the database. That's a cache stampede.
+
+    `HybridCache` combines calls for the same key on one instance: the first one loads, the
+    rest await its result. Without a distributed cache the entries live only in this
+    server's memory, as before.
+
+    The tempting answer a repeats the lookup that `GetOrCreateAsync` already does, and all 50
+    requests miss there as well. In b the five-minute absolute limit still ends the entry,
+    and a cold start has the same problem. A shared `ProductDb` (c) gets 50 calls instead of
+    50 instances getting one each.
+
+    With several servers, each one has its own `HybridCache`, so each may load once.
+
+sources:
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: notes on GetOrCreate and HybridCache"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#review-notes-about-in-memory-caching
+    look_for: "When several requests miss at the same time, each runs the factory, and the last value written stays; to run the factory only once per key, use HybridCache."
+    checked: 2026-12-28
+  - kind: proof
+    title: "HybridCache library in ASP.NET Core: Get and store cache entries"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/hybrid?view=aspnetcore-10.0#get-and-store-cache-entries
+    look_for: "Only one concurrent caller for a given key calls the factory method, and all other callers using the same instance wait for the result."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/caching-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round, after a check layout change: answer worked out independently; both 10.0 pages state the claims." }
+
+status: verified

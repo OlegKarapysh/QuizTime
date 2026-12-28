@@ -58,6 +58,11 @@
   area: C# language features
   nodes: [csharp]
 
+- id: event-keeps-subscriber-alive
+  idea: "An event holds a strong reference to every subscriber, so a long-lived publisher keeps short-lived subscribers in memory until they unsubscribe"
+  area: C# language features
+  nodes: [memory-management, csharp]
+
 # ASP.NET Core / APIs
 
 - id: middleware-order-wraps-later
@@ -124,6 +129,31 @@
   idea: "In minimal APIs a value that is present but fails to parse is a binding failure: 400 before the handler runs, even for a nullable parameter"
   area: ASP.NET Core / APIs
   nodes: [minimal-apis, model-binding-validation]
+
+- id: http-client-per-call-exhausts-sockets
+  idea: "Each HttpClient made with new owns its own connection pool, and disposing it closes the connections into TIME_WAIT, so a client per call runs out of ports"
+  area: ASP.NET Core / APIs
+  nodes: [http-client]
+
+- id: cache-get-or-create-does-not-lock
+  idea: "IMemoryCache.GetOrCreate doesn't lock per key, so callers that miss together each run the factory; HybridCache runs it once for them"
+  area: ASP.NET Core / APIs
+  nodes: [caching]
+
+- id: memory-cache-shares-the-instance
+  idea: "IMemoryCache stores the reference it is given, so changing a returned object changes the cached one for everybody"
+  area: ASP.NET Core / APIs
+  nodes: [caching]
+
+- id: filters-run-inside-the-endpoint
+  idea: "MVC filters run inside the endpoint, after routing and all middleware on the way in, in a fixed order where a short-circuit skips the later stages"
+  area: ASP.NET Core / APIs
+  nodes: [filters, middlewares]
+
+- id: exception-filter-misses-middleware
+  idea: "An exception filter handles only what is thrown inside MVC action invocation; exceptions from middleware need exception-handling middleware"
+  area: ASP.NET Core / APIs
+  nodes: [filters, middlewares]
 
 # EF Core & PostgreSQL
 
@@ -259,6 +289,11 @@
   area: Async, DI & architecture
   nodes: [messaging, transactions]
 
+- id: last-registration-wins
+  idea: "Registering a service type twice keeps both: a single resolve returns the last one, IEnumerable returns all in order, and TryAdd skips a type that is already there"
+  area: Async, DI & architecture
+  nodes: [dependency-injection]
+
 # Security
 
 - id: fromsql-interpolation-parameterized
@@ -291,6 +326,16 @@
   area: Security
   nodes: [web-vulnerabilities]
 
+- id: challenge-401-forbid-403
+  idea: "A request with no valid identity is challenged (401 from bearer, a login redirect from cookies); a known user who lacks permission is forbidden (403)"
+  area: Security
+  nodes: [authentication, authorization]
+
+- id: role-check-is-not-ownership-check
+  idea: "A role or authentication check says who may call an endpoint, not whose data they may touch; the owner must be checked for each resource"
+  area: Security
+  nodes: [authorization]
+
 # Observability
 
 - id: start-activity-null-without-listener
@@ -312,3 +357,23 @@
   idea: "Logging scopes flow in an AsyncLocal with the async execution context, and each logger provider includes them only if it opts in"
   area: Observability
   nodes: [logging]
+
+- id: meter-needs-listener
+  idea: "Instruments record nothing until something listens to their meter, so the SDK exports only the meters added to it by name"
+  area: Observability
+  nodes: [metrics]
+
+- id: metric-instrument-fits-question
+  idea: "The instrument decides what survives aggregation: a counter keeps a sum, a gauge the last value, and only a histogram keeps the distribution"
+  area: Observability
+  nodes: [metrics]
+
+- id: metric-tag-cardinality
+  idea: "Every distinct combination of tag values is its own series, so an unbounded tag such as a customer id overflows the limit and breaks queries by tag"
+  area: Observability
+  nodes: [metrics]
+
+- id: trace-context-crosses-queue-in-message
+  idea: "A queue does not carry trace context, so the producer must put it in the message and the consumer must start its span with it as the parent"
+  area: Observability
+  nodes: [distributed-tracing]

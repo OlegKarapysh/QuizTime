@@ -1,0 +1,88 @@
+id: service-lifetimes-003
+roadmap: dotnet-developer
+node: service-lifetimes
+concept: captive-dependency-scope-validation
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  With `AddSingleton<PriceCache>()` this Shop API on ASP.NET Core 10 didn't start in
+  Development, because `PriceCache` takes the scoped `CurrentCart`. A developer replaced
+  the line as in this fragment, and now the app starts. What do two calls of `/cart` get
+  in Development and in Production, with the default host settings?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddScoped<CurrentCart>();
+    builder.Services.AddSingleton(services =>
+        new PriceCache(services.GetRequiredService<CurrentCart>()));
+
+    var app = builder.Build();
+
+    app.MapGet("/cart", (PriceCache prices) => prices.CartId);
+
+    public class CurrentCart
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+    }
+
+    public class PriceCache(CurrentCart cart)
+    {
+        public Guid CartId => cart.Id;
+    }
+
+options:
+  - { id: a, text: "Two different cart ids in both, because the factory runs in the scope of each request" }
+  - { id: b, text: "The same cart id twice in both, because a factory turns the scope validation off" }
+  - { id: c, text: "An error both times in Development, but the same cart id twice in Production" }
+  - { id: d, text: "An error only on the first call in Development, but the same cart id twice in Production" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A factory hides a captive dependency only from the check at startup. In Development it fails
+    at the first resolve; in Production the singleton silently keeps one scoped object.
+  details: |
+    At startup the container can check constructors, but it can't look into a lambda. So the
+    app starts, and the problem moves to the first request.
+
+    A singleton's factory gets the root provider. In Development scope validation is on, and
+    the root provider refuses to create the scoped `CurrentCart`: it throws an
+    `InvalidOperationException`. The singleton isn't created, so the second call fails too.
+
+    In Production this validation is off by default. The root provider creates a
+    `CurrentCart`, the singleton keeps it, and all users share one cart.
+
+    The tempting answer b takes a successful start as proof that the check is off. The
+    factory only avoids the check at startup. In a it would have to run in the scope of the
+    request, but a singleton is never created there.
+
+    Let `PriceCache` take the cart as a method argument, or register it as scoped.
+
+sources:
+  - kind: proof
+    title: "Dependency injection in .NET: Scope validation"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/overview#scope-validation
+    look_for: "A scoped service created in the root container is effectively promoted to a singleton; in the development environment the default service provider checks that scoped services aren't resolved from the root provider and aren't injected into singletons."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: CallSiteRuntimeResolver.VisitRootCache"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.DependencyInjection/src/ServiceLookup/CallSiteRuntimeResolver.cs#L73-L101
+    look_for: "A singleton is resolved with the scope set to RootProvider.Root, whatever scope asked for it, and callSite.Value is set only after that succeeded."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ServiceProviderOptions.ValidateScopes property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.dependencyinjection.serviceprovideroptions.validatescopes?view=net-10.0-pp
+    look_for: "Validation is performed to ensure that scoped services are never resolved from the root provider; the default is the value of IsDevelopment."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/service-lifetimes-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: check rerun with the same result; the runtime source at release/10.0 states the root scope, both Learn pages the validation." }
+
+status: verified

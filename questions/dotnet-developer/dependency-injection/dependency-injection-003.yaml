@@ -1,0 +1,85 @@
+id: dependency-injection-003
+roadmap: dotnet-developer
+node: dependency-injection
+concept: last-registration-wins
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An integration test for a .NET 10 Shop calls `AddShopPayments` and then swaps in a fake.
+  The code is a fragment. All providers, the fake one too, support the test's currency.
+  Which line after `AddShopPayments` makes sure that `Checkout` never charges through a real
+  provider?
+
+code:
+  lang: csharp
+  text: |
+    public static class ShopPayments
+    {
+        public static IServiceCollection AddShopPayments(this IServiceCollection services)
+        {
+            services.AddSingleton<IPaymentProvider, CardProvider>();
+            services.AddSingleton<IPaymentProvider, WalletProvider>();
+            return services.AddSingleton<Checkout>();
+        }
+    }
+
+    public class Checkout(IEnumerable<IPaymentProvider> providers)
+    {
+        public string Pay(string currency, decimal amount) =>
+            providers.First(provider => provider.Supports(currency)).Charge(amount);
+    }
+
+options:
+  - { id: a, text: "`services.AddSingleton<IPaymentProvider>(_ => new FakeProvider(supportsAll: true));`" }
+  - { id: b, text: "`services.Replace(ServiceDescriptor.Singleton<IPaymentProvider, FakeProvider>());`" }
+  - { id: c, text: "`services.RemoveAll<IPaymentProvider>().AddSingleton<IPaymentProvider, FakeProvider>();`" }
+  - { id: d, text: "`services.TryAddEnumerable(ServiceDescriptor.Singleton<IPaymentProvider, FakeProvider>());`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Adding a fake wins only where a single service is resolved. Consumers of `IEnumerable<T>`
+    still get the real ones, so remove all of them first.
+  details: |
+    `Checkout` takes all providers in the order of registration and uses the first one that
+    supports the currency. As long as a real provider is registered, it comes before the
+    fake.
+
+    `RemoveAll` in c deletes both real registrations, so the fake is the only one left.
+
+    The tempting answer b sounds like a swap, but `Replace` removes only the first
+    registration of the type and adds the new one at the end. Here `CardProvider` goes, and
+    `WalletProvider` stays in front of the fake. With one real provider the line would work,
+    so the test breaks on the day somebody adds a second one.
+
+    In a both real providers stay, and the fake is third in line. That's enough only for a
+    class that takes a single `IPaymentProvider`. `TryAddEnumerable` (d) skips a registration
+    only if the same implementation is already there, so it also just adds the fake.
+
+sources:
+  - kind: proof
+    title: "ServiceCollectionDescriptorExtensions.Replace"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.dependencyinjection.extensions.servicecollectiondescriptorextensions.replace?view=net-10.0-pp
+    look_for: "Removes the first service in IServiceCollection with the same service type as descriptor and adds descriptor to the collection."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ServiceCollectionDescriptorExtensions.RemoveAll"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.dependencyinjection.extensions.servicecollectiondescriptorextensions.removeall?view=net-10.0-pp
+    look_for: "Removes all services of type T in IServiceCollection."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Service registration in .NET: Registration methods"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/service-registration#registration-methods
+    look_for: "Services appear in the order they were registered when resolved via IEnumerable; TryAddEnumerable registers the service only if there isn't already an implementation of the same type."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/dependency-injection-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Traced Replace, RemoveAll and TryAddEnumerable against the check; the API pages state the claims." }
+
+status: verified

@@ -1,0 +1,95 @@
+id: filters-003
+roadmap: dotnet-developer
+node: filters
+concept: exception-filter-misses-middleware
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 should answer every unhandled error with the same JSON; the
+  code is a fragment. In Production an exception from an action gives that JSON. An
+  exception from `TenantMiddleware` gives a 500 with an empty body. Which single change
+  makes both return the JSON?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddControllers(o => o.Filters.Add<JsonErrorFilter>());
+
+    var app = builder.Build();
+
+    app.UseMiddleware<TenantMiddleware>();
+    app.MapControllers();
+
+    public class JsonErrorFilter : IExceptionFilter
+    {
+        public void OnException(ExceptionContext context) =>
+            context.Result = new JsonResult(new { error = "Unexpected error" })
+            {
+                StatusCode = 500
+            };
+    }
+
+options:
+  - { id: a, text: "Register the filter with `o.Filters.Add<JsonErrorFilter>(int.MinValue)`, so that it runs first" }
+  - { id: b, text: "Call `app.MapControllers()` before `app.UseMiddleware<TenantMiddleware>()`, so that MVC is outside" }
+  - { id: c, text: "Implement `IAsyncExceptionFilter` in the filter, so that it also catches asynchronous errors" }
+  - { id: d, text: "Put `app.UseExceptionHandler(...)`, with a handler that writes the JSON, before the middleware" }
+answer: d
+
+explanation:
+  takeaway: >-
+    An exception filter sees only what is thrown while MVC runs an action. For errors from
+    anywhere in the app, put exception-handling middleware at the start of the pipeline.
+  details: |
+    The controllers' endpoints run at the end of the pipeline, and all filters run inside
+    them. When `TenantMiddleware` throws, MVC hasn't started, so there's no filter that could
+    catch anything. `UseExceptionHandler` wraps everything registered after it: the
+    middleware, and MVC as well.
+
+    The tempting answer a changes the order among filters. No order lifts a filter out of
+    MVC. The same goes for c: an asynchronous filter runs in the same place. In b nothing
+    changes at all, because `WebApplication` runs endpoints after the middleware, wherever
+    you call `MapControllers`.
+
+    Even inside MVC an exception filter has gaps: it doesn't catch what resource filters,
+    result filters or the execution of a result throw.
+
+    Keep exception filters for errors that some actions have to handle differently.
+
+sources:
+  - kind: proof
+    title: "Filters in ASP.NET Core: Exception filters"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters?view=aspnetcore-10.0#exception-filters
+    look_for: "Handle unhandled exceptions that occur in controller creation, model binding, action filters or action methods, not those in resource filters, result filters or MVC result execution; prefer middleware for exception handling."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Filters in ASP.NET Core: How filters work"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters?view=aspnetcore-10.0#how-filters-work
+    look_for: "With endpoint routing, the endpoint middleware executes the MVC endpoint selected by routing; exception filters don't run for exceptions thrown during middleware execution."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ASP.NET Core Middleware: Middleware added automatically by WebApplication"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-added-automatically-by-webapplication
+    look_for: "UseEndpoints is added at the end of the pipeline, after the user's middleware."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ASP.NET Core Middleware: Middleware order"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#middleware-order
+    look_for: "Exception handler middleware (UseExceptionHandler) catches exceptions thrown in the following middlewares."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Handle errors in ASP.NET Core: Exception handler lambda"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-10.0#exception-handler-lambda
+    look_for: "A lambda passed to UseExceptionHandler gets access to the error before the response is returned."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/filters-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round, after a check layout change: check rerun with the same result; all five sources state the claims." }
+
+status: verified

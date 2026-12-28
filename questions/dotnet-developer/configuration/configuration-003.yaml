@@ -1,0 +1,88 @@
+id: configuration-003
+roadmap: dotnet-developer
+node: configuration
+concept: ioptions-binds-once
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  `Shop:Discount` is 10 when this Shop API on ASP.NET Core 10 starts; the code is a fragment.
+  While the first request waits for `reload.WaitAsync()`, someone sets the value to 20, and
+  the configuration is reloaded. What does this request return?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.Configure<ShopOptions>(builder.Configuration.GetSection("Shop"));
+
+    var app = builder.Build();
+
+    app.MapGet("/discount", async (IOptions<ShopOptions> options,
+        IOptionsSnapshot<ShopOptions> snapshot, IOptionsMonitor<ShopOptions> monitor, Reload reload) =>
+    {
+        var before = Read();
+        await reload.WaitAsync();
+        return $"{before}, {Read()}";
+
+        string Read() => $"{options.Value.Discount} {snapshot.Value.Discount} {monitor.CurrentValue.Discount}";
+    });
+
+    public class ShopOptions
+    {
+        public int Discount { get; set; }
+    }
+
+options:
+  - { id: a, text: "`10 10 10, 10 20 20`" }
+  - { id: b, text: "`10 10 10, 10 10 20`" }
+  - { id: c, text: "`10 10 10, 20 20 20`" }
+  - { id: d, text: "`10 10 10, 10 10 10`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `IOptions` keeps its first value for the app's lifetime, `IOptionsSnapshot` keeps one per
+    request, and `IOptionsMonitor.CurrentValue` can change in the middle of a request.
+  details: |
+    All three read 10 before the reload. After it they differ in how long they keep a value:
+
+    - `IOptions` is a singleton that computes its value once. It stays at 10 until the app
+      restarts.
+    - `IOptionsSnapshot` is scoped. It computes the value at the first access in a request
+      and keeps it for the rest of that request, so it's still 10. The next request gets 20.
+    - `IOptionsMonitor` is a singleton that drops its cached value when the configuration
+      changes, so `CurrentValue` is 20 right away.
+
+    The tempting answer a remembers that a snapshot sees changes, but it only does so in the
+    next request.
+
+    So don't read `CurrentValue` several times in one calculation: the first half may use
+    the old discount and the second half the new one. Read it once into a variable, or use a
+    snapshot.
+
+sources:
+  - kind: proof
+    title: "Options pattern in .NET: Use IOptionsSnapshot to read updated data"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/options#use-ioptionssnapshot-to-read-updated-data
+    look_for: "Options are computed once per request when accessed and are cached for the lifetime of the request."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Options pattern in .NET: Options interfaces"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/options#options-interfaces
+    look_for: "IOptions doesn't support reading configuration data after the app has started and is a singleton; IOptionsMonitor is a singleton that supports change notifications and reloadable configuration."
+    checked: 2026-12-28
+  - kind: further
+    title: "Options pattern in ASP.NET Core: Use IOptionsMonitor to read updated data"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-10.0#use-ioptionsmonitor-to-read-updated-data
+    look_for: "IOptionsMonitor is a singleton service that retrieves current option values at any time."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/configuration-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Result and control reproduced; all three sections state the claims." }
+
+status: verified

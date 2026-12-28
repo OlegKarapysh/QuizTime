@@ -1,0 +1,75 @@
+id: transactions-002
+roadmap: dotnet-developer
+node: transactions
+concept: retrying-strategy-user-transaction
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A Shop checkout on EF Core 10 and the Npgsql provider 10 uses `EnableRetryOnFailure()`.
+  The first `SaveChangesAsync` in this fragment throws, because the retrying execution
+  strategy does not support user-initiated transactions. Which change saves the order and
+  its payment or neither of them, also when the connection drops once during the second
+  save? `strategy` is `db.Database.CreateExecutionStrategy()`.
+
+code:
+  lang: csharp
+  text: |
+    await using var tx = await db.Database.BeginTransactionAsync();
+
+    db.Orders.Add(new Order { Number = 1042 });
+    await db.SaveChangesAsync();
+
+    db.Payments.Add(new Payment { OrderNumber = 1042, Amount = 25m });
+    await db.SaveChangesAsync();
+
+    await tx.CommitAsync();
+
+options:
+  - { id: a, text: "Run each `SaveChangesAsync` through `strategy.ExecuteAsync`, and keep one transaction around both" }
+  - { id: b, text: "Run the whole block through `strategy.ExecuteAsync`, with a new `ShopContext` in the delegate" }
+  - { id: c, text: "Drop the transaction, because with this strategy each `SaveChangesAsync` is retried on its own" }
+  - { id: d, text: "Put a `TransactionScope` around the two saves, instead of the call of `BeginTransactionAsync`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    With retries on, your own transaction must run as one unit inside `strategy.ExecuteAsync`,
+    from begin to commit. A new context per attempt keeps leftovers out of a retry.
+  details: |
+    A strategy can only retry what it can play back. It knows a single `SaveChangesAsync`, but
+    not which other steps belong to your transaction, so it refuses to work inside one.
+
+    In b the delegate is the unit. If the connection drops during the second save, the server
+    rolls the transaction back, and the strategy runs the delegate again from the start. The
+    new `ShopContext` matters: a reused one still tracks the payment of the failed attempt as
+    added, so the retry would store two payments.
+
+    In a and d the strategy still runs inside a transaction that it didn't see begin, so it
+    throws the same exception. The tempting answer c works until the payment fails:
+    then the order stays without one.
+
+    If the connection drops during the commit, you can't tell whether it succeeded. Guard
+    against duplicates, for example with a unique constraint on the order number.
+
+sources:
+  - kind: proof
+    title: "EF Core: Connection Resiliency, Execution strategies and transactions"
+    url: https://learn.microsoft.com/en-us/ef/core/miscellaneous/connection-resiliency#execution-strategies-and-transactions
+    look_for: "Each SaveChangesAsync is retried as a unit; with a transaction of your own you get an InvalidOperationException, and the solution is to invoke the execution strategy with a delegate representing everything that needs to be executed."
+    checked: 2026-12-28
+  - kind: further
+    title: "EF Core: Connection Resiliency, Transaction commit failure and the idempotency issue"
+    url: https://learn.microsoft.com/en-us/ef/core/miscellaneous/connection-resiliency#transaction-commit-failure-and-the-idempotency-issue
+    look_for: "If the connection is dropped while the transaction is being committed, the resulting state of the transaction is unknown."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/transactions-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Fourth round: every variant and the reused-context control judged against the docs' pattern; both EF Core sections state the claims." }
+
+status: verified

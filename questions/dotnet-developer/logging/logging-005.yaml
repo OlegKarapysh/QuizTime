@@ -1,0 +1,90 @@
+id: logging-005
+roadmap: dotnet-developer
+node: logging
+concept: logging-scopes-async-local
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders worker on .NET 10 logs to a console that includes scopes. `logger` is
+  an `ILogger`, and the call to the mail service takes far longer than the rest of
+  this fragment. Which lines carry the scope `Order 17`, and why?
+
+code:
+  lang: csharp
+  text: |
+    Task receipt;
+    using (logger.BeginScope("Order {OrderId}", 17))
+    {
+        logger.LogInformation("Accepted");
+        receipt = Task.Run(SendReceiptAsync);
+    }
+
+    logger.LogInformation("Closed");
+    await receipt;
+
+    async Task SendReceiptAsync()
+    {
+        await Task.Delay(300); // stands in for the mail service
+        logger.LogInformation("Receipt sent");
+    }
+
+options:
+  - { id: a, text: "`Accepted` only: disposing the scope removes it from every line logged later" }
+  - { id: b, text: "`Accepted` and `Receipt sent`: the task kept the scope it was started in" }
+  - { id: c, text: "`Accepted` only: `Task.Run` starts on a pool thread with no scopes at all" }
+  - { id: d, text: "All three: a scope stays open until the task started inside it completes" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `Task.Run` captures the execution context when you call it, log scopes included.
+    Disposing the scope afterwards pops it only for the code that disposes it.
+  details: |
+    The current scope sits in an `AsyncLocal`, which is part of the execution
+    context. `Task.Run` captures that context while `Order 17` is open, so
+    everything the task logs carries the scope, even minutes later.
+
+    Leaving the `using` block sets the current scope back to its parent, but only
+    in the flow that leaves it. `Closed` therefore has no scope, and the task's own
+    copy of the context isn't touched. That's why the tempting answer a is wrong:
+    disposing isn't a global "remove".
+
+    Option c confuses threads with flows: the pool thread runs the task under the
+    captured context. Option d has it backwards: `using` doesn't wait for the task.
+
+    This is usually what you want, because background work stays tagged with the
+    order that started it. For work that should start clean, such as a long-lived
+    loop, start it outside the scope.
+
+sources:
+  - kind: proof
+    title: "ExecutionContext and SynchronizationContext: How ExecutionContext flows"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/asynchronous-programming-patterns/executioncontext-synchronizationcontext#how-executioncontext-flows
+    look_for: "All asynchronous APIs that fork work, Task.Run among them, capture ExecutionContext and use the stored state when they invoke the callback."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: LoggerFactoryScopeProvider keeps the current scope in an AsyncLocal"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs#L16-L18
+    look_for: "private readonly AsyncLocal<Scope?> _currentScope = new AsyncLocal<Scope?>();"
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: LoggerFactoryScopeProvider.Scope.Dispose"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs#L121-L128
+    look_for: "Dispose sets _currentScope.Value back to the parent scope; it does nothing else."
+    checked: 2026-12-28
+  - kind: proof
+    title: "AsyncLocal<T> Class: Examples"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.asynclocal-1?view=net-10.0#examples
+    look_for: "AsyncMethodA sets the value to \"Value 2\" after it started t1, and t1 still reads \"Value 1\" after its await: setting the value in one flow leaves a flow that already started alone."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/logging-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer b confirmed from the runtime source; a, c, d refuted; all four sources state the claim. Round 2." }
+
+status: verified

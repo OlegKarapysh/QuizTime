@@ -1,0 +1,90 @@
+id: filters-001
+roadmap: dotnet-developer
+node: filters
+concept: filters-run-inside-the-endpoint
+area: ASP.NET Core / APIs
+level: intermediate
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 counts requests with a global action filter: `CountFilter`
+  adds one in `OnActionExecuting`. The code is a fragment. Its authentication scheme answers
+  missing credentials with a 401. Which of these requests does the filter count? Select all
+  that apply.
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddControllers(o => o.Filters.Add<CountFilter>());
+
+    var app = builder.Build();
+
+    app.UseStaticFiles();
+    app.UseAuthorization();
+    app.MapControllers();
+
+    [ApiController]
+    [Route("orders")]
+    public class OrdersController : ControllerBase
+    {
+        [HttpGet("{id:int}")]
+        public IActionResult Get(int id) => id == 17 ? Ok("Order 17") : NotFound();
+
+        [Authorize]
+        [HttpGet("all")]
+        public IActionResult All() => Ok("All orders");
+    }
+
+options:
+  - { id: a, text: "`GET /orders/17`, for which the action returns the order" }
+  - { id: b, text: "`GET /orders/99`, for which the action returns `NotFound()`" }
+  - { id: c, text: "`GET /ordrs/17`, a typo that doesn't match any route" }
+  - { id: d, text: "`GET /orders/all`, sent without a token or a cookie" }
+  - { id: e, text: "`GET /logo.png`, a file that exists in `wwwroot`" }
+answer: [a, b]
+
+explanation:
+  takeaway: >-
+    MVC filters run inside the endpoint, around an action. A request that middleware answers
+    first, or that matches no endpoint, never reaches them.
+  details: |
+    An action filter runs when MVC is about to call an action. In a and b that happens. What
+    the action returns doesn't matter: the 404 in b comes from the action, after the filter
+    has counted.
+
+    The typo in c also ends in a 404, but there no endpoint was selected, so MVC never
+    started. That's the tempting one: two equal status codes, only one of them counted.
+
+    In d the authorization middleware sees the `[Authorize]` metadata of the selected endpoint
+    and answers 401 before the endpoint runs. In e the static files middleware sends the file
+    and ends the request.
+
+    A count of all requests belongs in a middleware at the start of the pipeline, or take
+    ASP.NET Core's built-in metric `http.server.request.duration`, which has a count per route
+    and status code.
+
+sources:
+  - kind: proof
+    title: "Filters in ASP.NET Core: How filters work"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters?view=aspnetcore-10.0#how-filters-work
+    look_for: "With endpoint routing, the endpoint middleware executes the MVC endpoint selected by routing, and the filter pipeline wraps the execution of the action and its result."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Routing in ASP.NET Core: Routing basics"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#routing-basics
+    look_for: "UseRouting selects the best endpoint match, and the endpoint middleware runs the delegate associated with the selected endpoint."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Static files in ASP.NET Core: Short-circuit the middleware pipeline"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/static-files?view=aspnetcore-10.0#short-circuit-the-middleware-pipeline
+    look_for: "Not running the entire middleware pipeline after a static asset is matched is the behavior of UseStaticFiles."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/filters-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, b], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: status codes and counts reproduced; filters, routing and static files sections state the claims." }
+
+status: verified

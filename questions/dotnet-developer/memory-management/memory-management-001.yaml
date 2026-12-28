@@ -1,0 +1,84 @@
+id: memory-management-001
+roadmap: dotnet-developer
+node: memory-management
+concept: struct-copy-on-access
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop cart keeps two amounts in a small mutable struct. What does this complete program
+  print?
+
+code:
+  lang: csharp
+  text: |
+    var cart = new Cart();
+    cart.Total.Add(20);
+    cart.Fee.Add(5);
+
+    var fee = cart.Fee;
+    fee.Add(1);
+
+    Console.WriteLine($"{cart.Total.Amount} {cart.Fee.Amount}");
+
+    class Cart
+    {
+        public Money Total { get; } = new();
+        public Money Fee = new();
+    }
+
+    struct Money
+    {
+        public int Amount { get; private set; }
+
+        public void Add(int value) => Amount += value;
+    }
+
+options:
+  - { id: a, text: "`20 6`" }
+  - { id: b, text: "`20 5`" }
+  - { id: c, text: "`0 5`" }
+  - { id: d, text: "`0 6`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A property that returns a struct by value hands you a copy; changing it leaves the stored
+    value alone. A field is a variable, so you change it in place.
+  details: |
+    `cart.Total` calls the property's getter, and this getter returns a value: a fresh copy
+    of the struct. `Add(20)` changes that copy, which is thrown away at once. The stored total
+    stays 0.
+
+    `cart.Fee` is a field. It names the storage in the object, so `Add(5)` changes it in
+    place. `var fee = cart.Fee` copies the struct into a local variable. Adding 1 there
+    doesn't touch the cart, so the fee stays 5.
+
+    The tempting answer b misses the difference between the property and the field, which look
+    the same at the call. The compiler rejects only direct assignments to a member of such a
+    copy (error CS1612); a method call on it compiles without a warning.
+
+    Safer is a `readonly` struct whose `Add` returns a new value, so that the caller has to
+    store it: `cart.Fee = cart.Fee.Add(5)`.
+
+sources:
+  - kind: proof
+    title: "Compiler Error CS1612"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs1612
+    look_for: "When you retrieve a value type from a property or indexer, you are getting a copy of the object, not a reference to the object itself."
+    checked: 2026-12-28
+  - kind: proof
+    title: "C# specification, 12.6.6.1: Function member invocation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12661-general
+    look_for: "If E isn't classified as a variable, a temporary local variable is created and E's value is assigned to it, so the caller can observe the changes that M makes to this only when E can be written."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/memory-management-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: result reproduced; CS1612 page and C# spec 12.6.6.1 state the claims." }
+
+status: verified

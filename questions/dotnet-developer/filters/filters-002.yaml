@@ -1,0 +1,93 @@
+id: filters-002
+roadmap: dotnet-developer
+node: filters
+concept: filters-run-inside-the-endpoint
+area: ASP.NET Core / APIs
+level: advanced
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 has to log every attempt to create an order; the code is a
+  fragment. The log has an entry for each valid order, but none for a `POST /orders` with
+  quantity 0, which gets a 400. Which single changes add an entry for those requests too?
+  Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddControllers(o => o.Filters.Add<AuditFilter>());
+
+    public class AuditFilter(AuditLog log) : IActionFilter
+    {
+        public void OnActionExecuting(ActionExecutingContext context) =>
+            log.Write(context.HttpContext.Request.Path);
+
+        public void OnActionExecuted(ActionExecutedContext context) { }
+    }
+
+    [ApiController]
+    [Route("orders")]
+    public class OrdersController : ControllerBase
+    {
+        [HttpPost]
+        public IActionResult Create(OrderRequest order) => Ok();
+    }
+
+    public record OrderRequest([Range(1, 100)] int Quantity);
+
+options:
+  - { id: a, text: "Implement `IResourceFilter` instead, and write the entry in `OnResourceExecuting`" }
+  - { id: b, text: "Keep `IActionFilter`, but write the entry in `OnActionExecuted` instead" }
+  - { id: c, text: "Implement `IResultFilter` instead, and write the entry in `OnResultExecuting`" }
+  - { id: d, text: "Keep `IActionFilter`, but put it on the action with `[TypeFilter<AuditFilter>]`" }
+  - { id: e, text: "Implement `IExceptionFilter` instead, and write the entry in `OnException`" }
+answer: [a, c]
+
+explanation:
+  takeaway: >-
+    `[ApiController]` answers invalid models from an action filter of its own. Later action
+    filters are skipped, but resource filters before it and result filters after it still run.
+  details: |
+    For `[ApiController]` classes MVC adds the `ModelStateInvalidFilter`. It's an action filter
+    that runs early, with the order -2000: when the model state is invalid, it sets a 400
+    result, and neither the remaining action filters nor the action run.
+
+    A resource filter (a) runs before model binding and validation, so it sees every request
+    that is routed to this action, including those the 400 cuts short. A result filter (c)
+    runs around the execution of a result, and the 400 set by an action filter is one.
+
+    The tempting answer d changes where the filter is registered, not the stage it runs in.
+    With its lower order the built-in filter still comes first. `OnActionExecuted` (b)
+    belongs to the same skipped filter. Nothing is thrown for an invalid model, so e never
+    runs.
+
+sources:
+  - kind: proof
+    title: "Create web APIs with ASP.NET Core: Automatic HTTP 400 responses"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/?view=aspnetcore-10.0#automatic-http-400-responses
+    look_for: "The [ApiController] attribute makes model validation errors automatically trigger an HTTP 400 response; MVC uses the ModelStateInvalidFilter action filter for the check."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ModelStateInvalidFilter.Order property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.infrastructure.modelstateinvalidfilter.order?view=aspnetcore-10.0
+    look_for: "Filters are executed in a sequence determined by an ascending sort of the Order property; the default order for this one is -2000, so that it runs early in the pipeline."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Filters in ASP.NET Core: Filter types"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters?view=aspnetcore-10.0#filter-types
+    look_for: "OnResourceExecuting runs code before the rest of the filter pipeline, for example before model binding."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Filters in ASP.NET Core: Result filters"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters?view=aspnetcore-10.0#result-filters
+    look_for: "Result filters are only executed when an action or action filter produces an action result."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/filters-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Fourth round, after a check layout change: check rerun with the same result; all four sources state the claims." }
+
+status: verified

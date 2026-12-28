@@ -1,0 +1,79 @@
+id: caching-001
+roadmap: dotnet-developer
+node: caching
+concept: cached-task-keeps-exception
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service on .NET 10 caches currency rates with `IMemoryCache`; the code is a
+  fragment. `LoadAsync` is an `async` method that calls a rates API. The API failed for a
+  moment during the first EUR call. It has worked since, but for the next hour every EUR
+  call throws the same `HttpRequestException`. Which single change makes the call after a
+  failure load again?
+
+code:
+  lang: csharp
+  text: |
+    public class RateService(IMemoryCache cache, RatesApi rates)
+    {
+        public Task<decimal> GetRateAsync(string currency) =>
+            cache.GetOrCreate(currency, entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
+                return rates.LoadAsync(currency);
+            })!;
+    }
+
+options:
+  - { id: a, text: "Make the lambda `async` and `await` the call to `rates.LoadAsync(currency)` in it" }
+  - { id: b, text: "Call `cache.GetOrCreateAsync` instead of `cache.GetOrCreate`, with the same lambda" }
+  - { id: c, text: "Make `GetRateAsync` itself `async` and `await` the result of `cache.GetOrCreate`" }
+  - { id: d, text: "Catch the exception in `GetRateAsync` and call `cache.GetOrCreate` once more there" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `GetOrCreate` with a factory that returns a task caches the task, failed or not.
+    `GetOrCreateAsync` awaits the factory first and stores nothing if it throws.
+  details: |
+    For `GetOrCreate` the value is whatever the lambda returns, here a `Task<decimal>`. The
+    method stores it at once, before anyone knows how the call will end. When the call
+    fails, the exception stays in the task, and every caller that awaits this task gets it
+    until the entry expires.
+
+    `GetOrCreateAsync` awaits the task and stores the rate itself. If the await throws, the
+    entry is never filled, so the next caller runs the lambda again.
+
+    The tempting answer a awaits in the wrong place: an `async` lambda also returns a task,
+    and that task goes into the cache. In c the await comes after the failed task has been
+    cached. The second call in d finds the same entry and throws the same exception.
+
+    `GetOrCreateAsync` doesn't lock, though: callers that miss together each load the rate.
+
+sources:
+  - kind: proof
+    title: "Async return types: exceptions are stored in the returned task"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types#void-return-type
+    look_for: "If a method that returns a Task or Task<TResult> throws an exception, the exception is stored in the returned task, and it's rethrown when the task is awaited."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: CacheExtensions.GetOrCreate and GetOrCreateAsync"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Caching.Abstractions/src/MemoryCacheExtensions.cs#L184-L240
+    look_for: "GetOrCreate stores what the factory returns; GetOrCreateAsync awaits the factory and sets the entry's value only after that."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: CacheEntry.Dispose"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Caching.Memory/src/CacheEntry.cs#L189-L215
+    look_for: "Disposing an entry puts it into the cache only if its value was set; if the factory threw, nothing is stored."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/caching-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: answer confirmed in the release/10.0 source of GetOrCreateAsync and CacheEntry.Dispose." }
+
+status: verified

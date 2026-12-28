@@ -1,0 +1,78 @@
+id: memory-management-002
+roadmap: dotnet-developer
+node: memory-management
+concept: readonly-field-defensive-copy
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders import reads ids one by one through a small reader class. Its author made the
+  field `readonly`, because it's assigned only once. What does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var reader = new OrderReader([7, 8]);
+
+    Console.WriteLine($"{reader.Next()} {reader.Next()} {reader.Next()}");
+
+    sealed class OrderReader(List<int> ids)
+    {
+        private readonly List<int>.Enumerator _ids = ids.GetEnumerator();
+
+        public int Next() => _ids.MoveNext() ? _ids.Current : -1;
+    }
+
+options:
+  - { id: a, text: "`7 8 -1`" }
+  - { id: b, text: "`7 7 7`" }
+  - { id: c, text: "`0 7 8`" }
+  - { id: d, text: "`0 0 0`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Calling a mutating method on a `readonly` struct field changes a hidden copy. Never make a
+    field `readonly` when its struct changes itself, such as `List<T>.Enumerator`.
+  details: |
+    `List<int>.Enumerator` is a mutable struct: `MoveNext` advances the position and stores
+    the current element inside the struct. Because `_ids` is `readonly`, the compiler
+    protects the field: it copies the struct and calls `MoveNext` on the copy.
+
+    The copy starts before the first element, moves to 7 and returns `true`. Then it's gone.
+    `Current` returns what the field holds, and the field has never moved. The docs call
+    `Current` undefined in that state; this enumerator still holds the default value, 0. The
+    next call starts from the same position, so `Next` never gets to -1.
+
+    The tempting answer a is what the program prints without `readonly`. Answer b assumes
+    that the first element is at least read, but 7 was written into the copy.
+
+    The compiler gives no warning here. With a non-empty list, a `while` loop over `MoveNext`
+    in this class would never end. `SpinLock` has the same problem.
+
+sources:
+  - kind: proof
+    title: "C# specification, 12.6.6.1: Function member invocation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12661-general
+    look_for: "If E is a readonly field of a value type that isn't a readonly struct and M isn't a readonly member, a temporary local variable is created, E's value is assigned to it, and M runs on that temporary."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: List<T>.Enumerator"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Private.CoreLib/src/System/Collections/Generic/List.cs#L1185-L1224
+    look_for: "A mutable struct: the constructor leaves _current at its default, MoveNext sets _current and _index in the struct, and Current returns _current."
+    checked: 2026-12-28
+  - kind: further
+    title: "List<T>.Enumerator.Current"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.enumerator.current?view=net-10.0
+    look_for: "Current is undefined when the enumerator is positioned before the first element, immediately after it's created; MoveNext must be called first."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/memory-management-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: result and control reproduced, no compiler warning; C# spec and List.cs on release/10.0 state the claims." }
+
+status: verified

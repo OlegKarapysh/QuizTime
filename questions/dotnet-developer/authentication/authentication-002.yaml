@@ -1,0 +1,79 @@
+id: authentication-002
+roadmap: dotnet-developer
+node: authentication
+concept: jwt-audience-validation
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Billing API on ASP.NET Core 10 is one of several Shop APIs that trust the
+  same identity provider. Four callers send `GET /invoices`, each with an unexpired
+  token that `https://id.example.com` issued and signed with its current key. The
+  payloads differ as shown, and the code is a fragment of `Program.cs`. Which token
+  gets a 200?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication().AddJwtBearer(o =>
+    {
+        o.Authority = "https://id.example.com";
+        o.Audience = "billing";
+    });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+
+    app.MapGet("/invoices", () => new[] { "INV-1001", "INV-1002" })
+        .RequireAuthorization();
+
+options:
+  - { id: a, text: "`{ \"aud\": \"shop-spa\", \"scope\": \"billing.read\" }`" }
+  - { id: b, text: "`{ \"aud\": [\"shop-spa\", \"billing\"], \"scope\": \"profile\" }`" }
+  - { id: c, text: "`{ \"azp\": \"billing\", \"scope\": \"billing.read profile\" }`" }
+  - { id: d, text: "`{ \"aud\": \"billing/invoices\", \"scope\": \"billing.read\" }`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `Audience` answers "was this token meant for this API?". The token's `aud`, one
+    value or an array, must contain the API's own name; scopes don't replace it.
+  details: |
+    `o.Audience = "billing"` turns into the valid audience for token validation. The
+    `aud` claim may be a single string or an array, and it's enough that one entry
+    equals `billing`, so b passes.
+
+    The tempting answer a has the right scope, but the token was issued for
+    `shop-spa`. The handler rejects it with 401 and never reads the scope. Accepting
+    it would mean that a token leaked by any other app works here too.
+
+    In c the audience is missing: `azp` names the client that asked for the token,
+    not the API it's for. In d the value only starts with `billing`; audiences are
+    compared as whole, case-sensitive strings (only a trailing slash is ignored), not as
+    prefixes.
+
+    Nothing in this code looks at `scope`. The endpoint only asks for an authenticated
+    user, so if b shouldn't read invoices, add a policy that requires
+    `billing.read`.
+
+sources:
+  - kind: proof
+    title: "RFC 7519, section 4.1.3: \"aud\" (Audience) claim"
+    url: https://www.rfc-editor.org/info/rfc7519/#section-4.1.3
+    look_for: "If the principal processing the claim doesn't identify itself with a value in \"aud\", the JWT must be rejected; \"aud\" is in general an array of case-sensitive strings."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Configure JWT bearer authentication: JWT bearer token basic validation"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0#jwt-bearer-token-basic-validation
+    look_for: "A basic AddJwtBearer setup with Authority and Audience can validate just the audience and the issuer; the token's signature must be validated as well."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/authentication-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: extra tokens confirm the matching rules; a, c, d refuted; both sources state the claim." }
+
+status: verified

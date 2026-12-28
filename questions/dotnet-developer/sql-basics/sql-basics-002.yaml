@@ -1,0 +1,76 @@
+id: sql-basics-002
+roadmap: dotnet-developer
+node: sql-basics
+concept: order-by-ties-unstable-paging
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A Shop list on PostgreSQL 16 shows orders two per page, newest first, without `OFFSET`:
+  each next page starts after the last row of the page before. Page 1 returned orders 5 and
+  4, so the last row is order 4 from 10:00. Which condition, added to the same query,
+  makes the next pages show each remaining order exactly once?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE orders (id int PRIMARY KEY, created_at timestamp NOT NULL);
+
+    INSERT INTO orders VALUES
+        (1, '2026-12-01 08:00'),
+        (2, '2026-12-01 10:00'),
+        (3, '2026-12-01 10:00'),
+        (4, '2026-12-01 10:00'),
+        (5, '2026-12-01 11:00'),
+        (6, '2026-12-01 09:00'); -- imported later
+
+    -- page 1
+    SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 2;
+
+options:
+  - { id: a, text: "`WHERE created_at < timestamp '2026-12-01 10:00'`" }
+  - { id: b, text: "`WHERE created_at <= timestamp '2026-12-01 10:00'`" }
+  - { id: c, text: "`WHERE created_at <= timestamp '2026-12-01 10:00' AND id < 4`" }
+  - { id: d, text: "`WHERE (created_at, id) < (timestamp '2026-12-01 10:00', 4)`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    To continue after the last row, compare all sort columns, tiebreaker included, as one row:
+    `(created_at, id) < (…, …)`. The timestamp alone skips or repeats ties.
+  details: |
+    The sort order is `created_at`, then `id`. "After order 4" therefore means an earlier time,
+    or the same time and a smaller id. A row comparison says exactly that: PostgreSQL compares
+    `created_at` first and looks at `id` only if the times are equal. The remaining orders
+    are 3, 2, 6 and 1.
+
+    With a, orders 3 and 2 never appear: they have the same time as order 4. With b, order 4
+    shows up again.
+
+    The tempting answer c works as long as a smaller id also means an older order. Order 6 was
+    imported later with an earlier time, so `id < 4` loses it.
+
+    With an index on `(created_at, id)` PostgreSQL can go straight to the start of a page,
+    while `OFFSET` reads and drops all the rows before it.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16 docs §9.24.5: Row Constructor Comparison"
+    url: https://www.postgresql.org/docs/16/functions-comparisons.html#ROW-WISE-COMPARISON
+    look_for: "For the <, <=, > and >= cases, the row elements are compared left-to-right, stopping as soon as an unequal or null pair of elements is found."
+    checked: 2026-12-28
+  - kind: further
+    title: "PostgreSQL 16 docs §7.6: LIMIT and OFFSET"
+    url: https://www.postgresql.org/docs/16/queries-limit.html#QUERIES-LIMIT
+    look_for: "The rows skipped by an OFFSET clause still have to be computed inside the server; therefore a large OFFSET might be inefficient."
+    checked: 2026-12-28
+
+verification:
+  method: sql
+  check: checks/sql-basics-002/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second round: each condition traced per page; both PostgreSQL 16 sections quoted word for word." }
+
+status: verified

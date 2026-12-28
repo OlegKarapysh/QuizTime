@@ -1,0 +1,74 @@
+id: middlewares-018
+roadmap: dotnet-developer
+node: middlewares
+concept: map-branch-does-not-rejoin
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The whole pipeline of a small ASP.NET Core 10 app is below; it has no endpoints.
+  What does `GET /admin/users` return?
+
+code:
+  lang: csharp
+  text: |
+    var app = builder.Build();
+
+    app.Map("/admin", admin =>
+    {
+        admin.Use(async (context, next) =>
+        {
+            context.Response.Headers["X-Audit"] = "on";
+            await next(context);
+        });
+    });
+
+    app.Run(context => context.Response.WriteAsync($"Shop at {context.Request.Path}"));
+
+options:
+  - { id: a, text: "200 with the body `Shop at /admin/users`" }
+  - { id: b, text: "404 with an empty body, and `X-Audit: on`" }
+  - { id: c, text: "200 with the body `Shop at /users`" }
+  - { id: d, text: "404 with an empty body, and no `X-Audit`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `Map` forks the pipeline for a path. A request that enters the branch never comes
+    back: when the branch calls `next` at its end, the result is a 404.
+  details: |
+    `/admin/users` starts with the segment `/admin`, so the request goes into the
+    branch. The middleware there sets the header and calls `next`. Nothing else is
+    registered in the branch, so `next` is the default end of a pipeline, which sets
+    404. The code after `Map` belongs to the main pipeline, and this request doesn't
+    return to it.
+
+    The tempting answer a treats `Map` as "also run this for `/admin`". That's what
+    `UseWhen` does: its branch rejoins the main pipeline unless something in it ends
+    the request.
+
+    Answer c has one true part: inside the branch the matched segment moves from
+    `Request.Path` to `Request.PathBase`, so code there sees `/users`. But the line that
+    prints the path isn't in the branch.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core Middleware: Branch the middleware pipeline"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/?view=aspnetcore-10.0#branch-the-middleware-pipeline
+    look_for: "Map branches the pipeline by path, and the matched segments move from Path to PathBase; unlike with MapWhen, a UseWhen branch is rejoined to the main pipeline if it has no terminal middleware."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/aspnetcore 10.0: ApplicationBuilder.Build ends every pipeline with a 404"
+    url: https://github.com/dotnet/aspnetcore/blob/release/10.0/src/Http/Http/src/Builder/ApplicationBuilder.cs#L164-L201
+    look_for: "When a request reaches the end of a pipeline and the response hasn't started, the final delegate sets StatusCodes.Status404NotFound."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/middlewares-018/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer b derived and check re-run; a, c, d refuted; both sources state the claim." }
+
+status: verified

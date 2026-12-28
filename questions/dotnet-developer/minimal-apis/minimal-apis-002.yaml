@@ -1,0 +1,73 @@
+id: minimal-apis-002
+roadmap: dotnet-developer
+node: minimal-apis
+concept: minimal-api-binding-failure-400
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs in Production with the default options; the code is a
+  fragment. A client sends three `POST` requests, each with the body `{"carrier":"Post"}`:
+
+  1. to `/orders/7/ship?date=tomorrow`, as `application/json`
+  2. to `/orders/seven/ship`, as `application/json`
+  3. to `/orders/7/ship`, as `text/plain`
+
+  Which status codes does it get?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders/{id:int}/ship",
+        (int id, DateOnly? date, ShipRequest request) =>
+            $"Order {id}: {request.Carrier}, {date}");
+
+    record ShipRequest(string Carrier);
+
+options:
+  - { id: a, text: "200, 404, 415" }
+  - { id: b, text: "400, 400, 400" }
+  - { id: c, text: "400, 404, 415" }
+  - { id: d, text: "400, 400, 415" }
+answer: c
+
+explanation:
+  takeaway: >-
+    In minimal APIs a value that doesn't parse gives a 400, even for a nullable parameter. A
+    failed route constraint gives a 404, a wrong content type a 415.
+  details: |
+    In request 1 the endpoint matches and binding starts. `DateOnly?` makes the date optional,
+    which means that it may be missing. `tomorrow` is there and can't be parsed, so the
+    framework answers 400 and never calls the handler.
+
+    In request 2 `{id:int}` belongs to the route pattern. `seven` doesn't fit, so no endpoint
+    matches and the answer is 404. That's why the tempting answer d is wrong: a constraint
+    decides whether the URL exists, not whether its input is valid.
+
+    Request 3 has no date, and that's fine. But the body parameter only accepts JSON content
+    types, so the framework answers 415 before it reads the body. Broken JSON would be a 400.
+
+    If clients should get a 400 for a bad id, drop the constraint: then `int id` fails to
+    bind in the same way as the date.
+
+sources:
+  - kind: proof
+    title: "Parameter binding in Minimal API applications: Binding failures"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-failures
+    look_for: "If TryParse returns false for a route, query or header value, the status code is 400, for a nullable parameter too; a failure to deserialize the JSON body gives 400, and a wrong content type 415."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Routing in ASP.NET Core: Route constraints"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-10.0#route-constraints
+    look_for: "Don't use constraints for input validation: invalid input then results in a 404 Not Found response."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/minimal-apis-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Result reproduced; the binding table and the route constraint warning state the claims." }
+
+status: verified

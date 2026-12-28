@@ -1,0 +1,80 @@
+id: linq-002
+roadmap: dotnet-developer
+node: linq
+concept: deferred-execution-reenumerates
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders job marks every new order as paid and prints three numbers. What does this
+  complete program print?
+
+code:
+  lang: csharp
+  text: |
+    List<Order> orders = [new(1, "new"), new(2, "new"), new(3, "paid")];
+
+    var unpaid = orders.Where(o => o.Status == "new");
+    var batch = unpaid.ToList();
+    var before = unpaid.Count();
+
+    foreach (var order in unpaid)
+    {
+        order.Status = "paid";
+    }
+
+    Console.WriteLine($"{before} {unpaid.Count()} {batch.Count}");
+
+    class Order(int id, string status)
+    {
+        public int Id { get; } = id;
+        public string Status { get; set; } = status;
+    }
+
+options:
+  - { id: a, text: "`2 0 2`" }
+  - { id: b, text: "`2 2 2`" }
+  - { id: c, text: "`2 0 0`" }
+  - { id: d, text: "`2 1 2`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A LINQ query is a recipe, not a result: each use runs it again on the current data.
+    Call `ToList()` when you need the result from this moment.
+  details: |
+    `unpaid` holds the filter, not the orders it found. The first `Count()` runs it and
+    finds orders 1 and 2. The loop runs it again and marks both as paid. The last `Count()`
+    runs it a third time, and now no order is new, so it returns 0.
+
+    `batch` is different: `ToList()` ran the query once and copied the two references into
+    a list. Changing an order's status doesn't remove it from that list, so its count stays
+    2.
+
+    The tempting answer b expects `unpaid` to keep the two orders it found at first. Code
+    such as "process the unpaid ones, then log how many there were" then logs 0.
+
+    Running the loop over `unpaid` is safe here, because the loop changes the orders and not
+    the list. Adding to or removing from `orders` inside it would throw.
+
+sources:
+  - kind: proof
+    title: "Introduction to LINQ Queries: Deferred execution"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/linq/get-started/introduction-to-linq-queries#deferred
+    look_for: "The operation is performed only when the query variable is enumerated, so results depend on the data at that time; the variable can be enumerated repeatedly, with different results."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Introduction to LINQ Queries: Immediate execution"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/linq/get-started/introduction-to-linq-queries#immediate
+    look_for: "ToList or ToArray force immediate execution and cache the data in a single collection object."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/linq-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Deferred query re-runs, ToList copy stays; b, c, d refuted; both Learn sections state it." }
+
+status: verified

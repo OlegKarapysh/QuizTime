@@ -1,0 +1,86 @@
+id: http-client-002
+roadmap: dotnet-developer
+node: http-client
+concept: typed-client-captured-by-singleton
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In this fragment of an ASP.NET Core 10 app every primary handler gets the next
+  number and answers each request with it. Right after the start a client calls
+  `/cached` and then `/direct`. Five seconds later it calls `/cached` and `/direct`
+  again. Which numbers does it get, in this order?
+
+code:
+  lang: csharp
+  text: |
+    var created = 0;
+
+    builder.Services.AddHttpClient<RatesClient>()
+        .SetHandlerLifetime(TimeSpan.FromSeconds(2))
+        .ConfigurePrimaryHttpMessageHandler(() => new NumberHandler(++created));
+    builder.Services.AddSingleton<RatesCache>();
+
+    var app = builder.Build();
+
+    app.MapGet("/cached", (RatesCache cache) => cache.Rates.GetAsync());
+    app.MapGet("/direct", (RatesClient rates) => rates.GetAsync());
+
+    class RatesCache(RatesClient rates)
+    {
+        public RatesClient Rates => rates;
+    }
+
+    class RatesClient(HttpClient http)
+    {
+        public Task<string> GetAsync() => http.GetStringAsync("http://rates.example/");
+    }
+
+options:
+  - { id: a, text: "1, 1, 1, 2" }
+  - { id: b, text: "1, 1, 2, 2" }
+  - { id: c, text: "1, 2, 1, 3" }
+  - { id: d, text: "1, 2, 3, 4" }
+answer: a
+
+explanation:
+  takeaway: >-
+    The factory shares one handler among the clients it creates within the handler's
+    lifetime. A typed client inside a singleton keeps the handler it started with.
+  details: |
+    `RatesCache` is a singleton, so its `RatesClient` is created once, with handler 1.
+    The first `/direct` request gets a new `RatesClient`, but the factory reuses handler 1,
+    because it's still within its two seconds.
+
+    After five seconds handler 1 has expired. "Expired" only means that new clients don't
+    get it any more. The second `/direct` request therefore creates handler 2, while the
+    client in the singleton goes on using handler 1.
+
+    The tempting answer b assumes that the factory swaps the handler inside existing
+    clients. It has no control over a client once it's created. In a real app this means
+    that the singleton's client may never notice a DNS change.
+
+    Answer c would need a new handler for each client. The factory pools handlers so that
+    connections can be reused.
+
+sources:
+  - kind: proof
+    title: "IHttpClientFactory with .NET: HttpClient lifetime management"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory#httpclient-lifetime-management
+    look_for: "A new HttpClient is returned each time CreateClient is called; the factory pools the handlers, and a handler may be reused from the pool if its lifetime hasn't expired."
+    checked: 2026-12-28
+  - kind: proof
+    title: "IHttpClientFactory with .NET: Avoid typed clients in singleton services"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory#avoid-typed-clients-in-singleton-services
+    look_for: "As soon as a typed client instance is created, IHttpClientFactory has no control over it; one captured in a singleton may prevent it from reacting to DNS changes."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/http-client-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Reproduced the four numbers and compared them with every option; both sections state the claims." }
+
+status: verified

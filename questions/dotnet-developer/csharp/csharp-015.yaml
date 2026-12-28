@@ -1,0 +1,78 @@
+id: csharp-015
+roadmap: dotnet-developer
+node: csharp
+concept: closure-captures-variable
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop pricing job keeps its discount in a lambda and changes the rate between
+  two calls. What does this complete program print?
+
+code:
+  lang: csharp
+  text: |
+    var rate = 10;
+    Func<int, int> discount = price => price * rate / 100;
+
+    var first = discount(200);
+    rate = 20;
+    var second = discount(200);
+    AddVipBonus();
+
+    Console.WriteLine($"{first} {second} {discount(200)} {rate}");
+
+    void AddVipBonus()
+    {
+        rate += 5;
+    }
+
+options:
+  - { id: a, text: "`20 20 20 25`" }
+  - { id: b, text: "`20 40 50 25`" }
+  - { id: c, text: "`20 40 40 25`" }
+  - { id: d, text: "`20 40 40 20`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A lambda captures the variable, not its value at that moment. Every later change is
+    visible through it, no matter which code makes the change.
+  details: |
+    The compiler moves `rate` into an object that the lambda, the local function and the
+    rest of the program share. There is only one `rate`. The first call sees 10, the
+    second sees 20, and after `AddVipBonus` the third sees 25. The last number reads the
+    same variable directly.
+
+    The tempting answer a would be right if the lambda copied `rate` when it was created.
+    That's how a method argument behaves, not a captured variable.
+
+    Answers c and d expect that a change made inside a local function stays there or
+    isn't seen by the lambda. A local function captures variables the same way a lambda
+    does.
+
+    If you need the value from the time of creation, copy it first:
+    `var fixedRate = rate;`, and use the copy in the lambda. A `static` lambda, which may
+    not capture anything, turns such a mistake into a compile error.
+
+sources:
+  - kind: proof
+    title: "Lambda expressions: Capture of outer variables and variable scope"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/lambda-expressions#capture-of-outer-variables-and-variable-scope-in-lambda-expressions
+    look_for: "Lambdas can refer to outer variables; the example changes a captured variable from inside a lambda and reads the new value outside."
+    checked: 2026-12-28
+  - kind: proof
+    title: "C# specification: Captured outer variables"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#122262-captured-outer-variables
+    look_for: "When an outer variable is referenced by an anonymous function, it is captured; its lifetime is extended, and the function works on the variable itself."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/csharp-015/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Captured variable is shared; check re-run; a, c, d refuted; both sources state it." }
+
+status: verified

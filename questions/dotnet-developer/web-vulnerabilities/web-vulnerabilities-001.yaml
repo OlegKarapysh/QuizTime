@@ -82,4 +82,4 @@ verification:
   blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
   audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after fixing what PostgreSQL receives for query 4: answer a holds, b-d refuted, all three sources confirmed. Nits: paraphrased look_for, one long line." }
 
-status: verified
+status: reviewed

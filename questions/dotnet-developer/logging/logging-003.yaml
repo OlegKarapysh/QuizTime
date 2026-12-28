@@ -1,0 +1,79 @@
+id: logging-003
+roadmap: dotnet-developer
+node: logging
+concept: logging-scopes-async-local
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop import on .NET 10 is a console program that logs through
+  `Microsoft.Extensions.Logging`. This is the whole program, with usings
+  omitted. Which scopes do the second `Imported` line and the `Finished` line
+  carry?
+
+code:
+  lang: csharp
+  text: |
+    using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o =>
+    {
+        o.IncludeScopes = true;
+        o.SingleLine = true;
+    }));
+    var logger = factory.CreateLogger("Shop.Import");
+
+    foreach (var file in new[] { "a.csv", "b.csv" })
+    {
+        logger.BeginScope("File {File}", file);
+        logger.LogInformation("Imported");
+    }
+
+    logger.LogInformation("Finished");
+
+options:
+  - { id: a, text: "`Imported` has only b.csv's scope, and `Finished` has no scope" }
+  - { id: b, text: "`Imported` has only b.csv's scope, and `Finished` has it too" }
+  - { id: c, text: "`Imported` has both files' scopes, and `Finished` has no scope" }
+  - { id: d, text: "`Imported` has both files' scopes, and `Finished` has them too" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A log scope lasts until you dispose it. Without `using`, each `BeginScope`
+    nests inside the previous one and stays on every later line of that async
+    flow.
+  details: |
+    `BeginScope` pushes a scope and returns an `IDisposable`; only disposing it
+    pops the scope. This loop throws the return value away, so a.csv's scope is
+    still open when the second iteration opens b.csv's inside it. The second
+    `Imported` line carries both, and `Finished`, logged in the same flow after the
+    loop, still carries both.
+
+    The tempting answer a assumes that a scope ends with the block it was opened
+    in. Nothing ties it to the block except `using`:
+    `using (logger.BeginScope("File {File}", file)) { ... }`. Option b would need a
+    new scope to replace the open one, but scopes nest.
+
+    In a long-running loop the same slip adds one more scope per item, so log lines
+    keep growing and carry the ids of items that finished long ago.
+
+sources:
+  - kind: proof
+    title: "Logging in .NET and ASP.NET Core: Log scopes"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#log-scopes
+    look_for: "A scope is an IDisposable type returned by the BeginScope method and lasts until it is disposed; use it by wrapping logger calls in a using block."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: LoggerFactoryScopeProvider.Push nests the new scope in the current one"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/Microsoft.Extensions.Logging/src/LoggerFactoryScopeProvider.cs#L91-L129
+    look_for: "Push makes the current scope the parent of the new one and stores the new one in the AsyncLocal; only Scope.Dispose sets it back to the parent."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/logging-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer d derived from the runtime source and confirmed; a-c refuted; both sources state the claim." }
+
+status: verified

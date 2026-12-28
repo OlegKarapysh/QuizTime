@@ -1,0 +1,88 @@
+id: distributed-tracing-009
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: activity-current-async-local
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An Orders worker on .NET 10 runs two steps of an order at the same time. `source`
+  is an `ActivitySource` whose spans are all sampled and recorded, and no span is
+  open when this fragment starts. Which parents does it print for `Reserve`,
+  `Charge` and `Ship`, in that order?
+
+code:
+  lang: csharp
+  text: |
+    using var order = source.StartActivity("Order");
+
+    string?[] parents = await Task.WhenAll(StepAsync("Reserve"), StepAsync("Charge"));
+
+    using var ship = source.StartActivity("Ship");
+    Console.WriteLine($"{parents[0]}, {parents[1]}, {ship?.Parent?.OperationName}");
+
+    async Task<string?> StepAsync(string name)
+    {
+        using var step = source.StartActivity(name);
+        await Task.Delay(50); // stands in for calling another service
+        return step?.Parent?.OperationName;
+    }
+
+options:
+  - { id: a, text: "`Order, Reserve, Order`" }
+  - { id: b, text: "`Order, Reserve, Charge`" }
+  - { id: c, text: "`Order, Order, Charge`" }
+  - { id: d, text: "`Order, Order, Order`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `Activity.Current` follows each async flow. A span started inside an async
+    method is current only in that method's flow, so parallel steps become siblings under the
+    caller's span.
+  details: |
+    A new activity takes `Activity.Current` as its parent. `Order` is current when
+    both steps are called. The first call runs `StepAsync("Reserve")` up to its
+    `await` and makes `Reserve` current, but that value lives in an `AsyncLocal`:
+    when an async method returns to its caller, the caller's own value is back. So
+    the second call sees `Order` again, and `Charge` becomes a sibling of `Reserve`,
+    not its child. After `WhenAll` the caller still has `Order`, so `Ship` hangs
+    under it too.
+
+    The tempting answer a treats `Activity.Current` as one shared slot: `Reserve` is
+    still running when `Charge` starts, so it would be the parent. With a plain
+    static field that would be true.
+
+    This is why tracing works with `Task.WhenAll` without passing spans around.
+
+sources:
+  - kind: proof
+    title: ".NET distributed tracing concepts: Start and stop Activities"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-concepts#start-and-stop-activities
+    look_for: "If activity A is current when code starts a new activity B, B will by default treat A as its parent."
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: Activity.Current is kept in an AsyncLocal"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/Activity.cs#L65
+    look_for: "private static readonly AsyncLocal<Activity?> s_current = new AsyncLocal<Activity?>();"
+    checked: 2026-12-28
+  - kind: proof
+    title: "dotnet/runtime 10.0: starting an async method restores the caller's context"
+    url: https://github.com/dotnet/runtime/blob/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/AsyncMethodBuilderCore.cs#L30-L54
+    look_for: "Start saves the execution context, runs the method up to its first await, and restores the context, so that changes made in the method won't \"leak\" out of the first await."
+    checked: 2026-12-28
+  - kind: further
+    title: "AsyncLocal<T> Class: Examples"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.asynclocal-1?view=net-10.0#examples
+    look_for: "Two async calls started with different values each keep their own value across their await."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/distributed-tracing-009/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer d confirmed by rerunning the check; a-c refuted; all four sources opened. Round 2." }
+
+status: verified

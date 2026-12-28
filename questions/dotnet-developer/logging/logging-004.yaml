@@ -1,0 +1,74 @@
+id: logging-004
+roadmap: dotnet-developer
+node: logging
+concept: log-message-template-not-interpolated
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service on .NET 10 logs through `Microsoft.Extensions.Logging` to a
+  backend that stores each entry's message template and named properties, and
+  groups entries by template. A half-finished cleanup left this fragment, where
+  `logger` is an `ILogger`. What does the backend show for the three entries?
+
+code:
+  lang: csharp
+  text: |
+    foreach (var (orderId, carrier) in new[] { (41, "North"), (42, "South"), (43, "North") })
+    {
+        logger.LogInformation($"Order {orderId} shipped via {{Carrier}}", carrier);
+    }
+
+options:
+  - { id: a, text: "Three templates, with `Carrier` as the only named property" }
+  - { id: b, text: "One template, with `orderId` and `Carrier` as properties" }
+  - { id: c, text: "One template, with `Carrier` as the only named property" }
+  - { id: d, text: "Three templates, with no named property on any entry" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A `$` string is finished before the logger sees it, so interpolated values
+    become part of the template. Keep the template constant and pass every value as
+    an argument.
+  details: |
+    C# builds the `$` string first. `{orderId}` is replaced by the number, while the
+    escaped `{{Carrier}}` becomes the text `{Carrier}`. The logger therefore gets
+    `Order 41 shipped via {Carrier}`, then `Order 42 ...`, then `Order 43 ...`: three
+    different templates. The only hole left is `Carrier`, so it's the only named
+    property, and the order number can't be filtered on.
+
+    The tempting answer c has the right property but treats the three calls as one
+    template because they come from one line of code. The logger only sees the
+    string it's given.
+
+    With `"Order {OrderId} shipped via {Carrier}", orderId, carrier` there is one
+    template with two properties. Analyzer CA2254 flags templates that vary between
+    calls.
+
+sources:
+  - kind: proof
+    title: "Logging guidance for .NET library authors: Avoid string interpolation in logging"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/logging/library-guidance#avoid-string-interpolation-in-logging
+    look_for: "Using string interpolation to build log messages is a common mistake; use the message template with an argument list instead."
+    checked: 2026-12-28
+  - kind: proof
+    title: "CA2254: Template should be a static expression"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2254#rule-description
+    look_for: "The template should be constant, because interpolation or concatenation loses the structured values and gives a message that varies between calls."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Logging in .NET and ASP.NET Core: Log message template"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/logging/?view=aspnetcore-10.0#log-message-template
+    look_for: "The arguments themselves are passed to the logging system, not just the formatted message, so providers can store the values as fields."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/logging-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer a confirmed, CA2254 shown to fire on the snippet; b-d refuted; all three sources opened." }
+
+status: verified

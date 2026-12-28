@@ -74,4 +74,4 @@ verification:
   blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-04 }
   audit: { verdict: pass, date: 2026-12-04, notes: "Round 1 (stem narrowed to the Console.WriteLine call): ran the check; all three sources state their claims; no findings." }
 
-status: verified
+status: reviewed

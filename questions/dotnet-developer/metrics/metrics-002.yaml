@@ -1,0 +1,80 @@
+id: metrics-002
+roadmap: dotnet-developer
+node: metrics
+concept: metric-instrument-fits-question
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop checkout on .NET 10 records how long each checkout took, as below, with
+  `System.Diagnostics.Metrics`. The team wants to see and alert on the 95th
+  percentile of checkout duration over the last five minutes. Checkouts take from
+  100 ms to a few seconds, and the OpenTelemetry .NET SDK exports the metric with
+  default settings. Which change gives the backend the data it needs?
+
+code:
+  lang: csharp
+  text: |
+    public sealed class CheckoutMetrics
+    {
+        static readonly Meter Meter = new("Shop.Checkout");
+        static readonly Counter<double> Duration =
+            Meter.CreateCounter<double>("shop.checkout.duration", unit: "ms");
+
+        public void Completed(TimeSpan duration) => Duration.Add(duration.TotalMilliseconds);
+    }
+
+options:
+  - { id: a, text: "Keep it, and add a `Counter<long>` that counts checkouts" }
+  - { id: b, text: "Make it an `ObservableGauge<double>` of the last duration" }
+  - { id: c, text: "Make it an `UpDownCounter<double>` that adds each duration" }
+  - { id: d, text: "Make it a `Histogram<double>` that records each duration" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Pick the instrument by the question you'll ask. A counter keeps only a sum; a
+    histogram keeps the distribution, so percentiles can be worked out from it.
+  details: |
+    The SDK aggregates measurements before it exports them, and the instrument
+    decides what survives. A counter exports one running sum, so single checkouts are
+    gone. A histogram exports a count, a sum and how many durations fell into each
+    bucket, and the backend estimates the 95th percentile from the buckets.
+
+    The tempting answer a gives an average: total time divided by the number of
+    checkouts. Twenty checkouts of 1 s and a mix of faster and slower ones can have the
+    same sum and count.
+
+    A gauge (b) reports only the checkout that was last at export time. An up-down
+    counter (c) is still a sum.
+
+    The estimate is only as fine as the buckets. The SDK's default boundaries run
+    from 0 to 10,000, which suits milliseconds. For a histogram in seconds, set your
+    own, or every checkout under 5 s lands in one bucket.
+
+sources:
+  - kind: proof
+    title: "Creating Metrics: Best practices when selecting an instrument type"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-instrumentation#best-practices-when-selecting-an-instrument-type
+    look_for: "For timing things, Histogram is usually preferred; it is often useful to understand the tail of the distribution (90th, 95th, 99th percentile) rather than averages or totals."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Creating Metrics: Types of instruments"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-instrumentation#types-of-instruments
+    look_for: "A Counter tracks a value that increases over time, reported as a total and a rate; a Histogram tracks the distribution of measurements, and tools are recommended to use histograms or computed percentiles."
+    checked: 2026-12-28
+  - kind: further
+    title: "Creating Metrics: Using Advice to customize Histogram instruments"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-instrumentation#using-advice-to-customize-histogram-instruments
+    look_for: "OpenTelemetry's default boundaries are 0, 5, 10, 25 up to 10000, so sub-second durations recorded in seconds would all fall into one bucket; set boundaries that fit."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/metrics-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer d confirmed by rerunning the check; a-c refuted; all three sources opened and confirmed. Round 2." }
+
+status: verified

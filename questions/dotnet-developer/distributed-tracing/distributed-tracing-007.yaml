@@ -94,4 +94,4 @@ verification:
   blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
   audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds, check re-run; a, b, d refuted; all four sources confirmed. Nit: that a disposed listener stops listening is proven by the ActivitySource source." }
 
-status: verified
+status: reviewed
