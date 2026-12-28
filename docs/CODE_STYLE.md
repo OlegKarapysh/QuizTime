@@ -107,6 +107,7 @@ What makes a good question (no trivia, option lengths, explanations, sources) is
 - TypeScript in strict mode, built with Vite, tested with Vitest and jsdom, linted and formatted with Biome (warnings fail). `npm --prefix app run verify` runs all of it, and `tools/verify` runs that.
 - No packages in the shipped app: `package.json` has only `devDependencies`, with exact versions and a lock file. Adding one that ships needs a good reason.
 - No external requests, accounts, analytics or cookies. Results stay in `localStorage`. The Content-Security-Policy that `vite.config.ts` puts in the page enforces it, so don't loosen it to make something work.
+- The two fonts, Inter and JetBrains Mono, are files in `public/fonts/` with their licences beside them. `font-src 'self'` in the policy lets the app load them from its own address and nowhere else.
 - Bank text is data. Build elements with `h()` and show text with `inlineText` or `richText`, which only create text nodes. Never use `innerHTML`; the policy blocks it in browsers that support Trusted Types.
 - The app reads JSON that `tools/build-app-data` wrote, built into the bundle. It never parses YAML in the browser. Only `verified` and `reviewed` questions go in.
 - Keep rules apart from pages: `quiz.ts`, `scoring.ts` and `results.ts` don't touch the page, and `views/` holds what's on it.

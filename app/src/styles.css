@@ -1,3 +1,18 @@
+/* Latin only, weights 400 to 600. Until they load, and for any other character, the system fonts stand in. */
+@font-face {
+  font-family: Inter;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light dark;
   --paper: light-dark(#fbfbfd, #14131f);
@@ -10,7 +25,7 @@
   --good: light-dark(#146c43, #6fd39c);
   --bad: light-dark(#b3261e, #ff9d94);
   --partial: light-dark(#7d5200, #f0c05a);
-  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius: 0.5rem;
 }
 
@@ -25,7 +40,8 @@ body {
   background: var(--paper);
   color: var(--ink);
   font:
-    1.0625rem / 1.55 system-ui,
+    1.0625rem / 1.55 Inter,
+    system-ui,
     sans-serif;
   overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
