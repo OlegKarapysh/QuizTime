@@ -201,7 +201,8 @@ fieldset {
   border: 0;
 }
 
-legend {
+legend,
+.asked {
   margin-bottom: var(--space-2);
   padding: 0;
   font-weight: 600;
@@ -699,6 +700,15 @@ h2:has(+ .branch) {
 
 .review {
   margin: var(--space-5) 0 var(--space-4);
+}
+
+/* Stands where the legend was, with the same margins. */
+.asked {
+  margin-top: var(--space-5);
+}
+
+.asked + .review {
+  margin-top: 0;
 }
 
 .choices label,

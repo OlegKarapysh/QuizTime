@@ -356,6 +356,19 @@ describe('quiz', () => {
     expect(document.querySelectorAll('input')).toHaveLength(0);
   });
 
+  it('keeps a line above the options once the answer is checked, so that they stay in place', () => {
+    const lineAbove = () => element('.review').previousElementSibling?.textContent;
+
+    openQuizOf(single);
+    pick('First option');
+    click('Check answer');
+    expect(lineAbove()).toBe('Pick one option.');
+
+    openQuizOf(ordering);
+    click('Check answer');
+    expect(lineAbove()).toBe('The correct order, first at the top.');
+  });
+
   it('ends with the score and each gap with its sources', () => {
     takeQuiz();
 

@@ -123,6 +123,7 @@ A quiz reads like a test run: some questions pass, and what's left is a list of 
 - **Purple means you can act, or you are here.** Green and amber mean answers and nothing else. A wrong answer is an amber gap; red is only for something the app or a form couldn't do.
 - Dark and light are equals and follow the system, so write each colour as `light-dark(<light>, <dark>)`. Text needs a contrast of 4.5:1 on its ground, marks and control borders 3:1. Segments not answered yet are fainter on purpose, so words or a count beside the bar always say how many there are.
 - Depth comes from grounds and thin lines, never from shadows. Related rows share one border instead of being separate cards.
+- Checking an answer changes the options in place: nothing above or beside them moves. The tests have no layout to catch that, so check it in a browser.
 - Words are in Inter, code and counts that line up are in JetBrains Mono. Emphasis is weight, never italics or capitals.
 - The clean run, when every segment locks into one bar, is the only celebration. No praise, exclamation marks or emoji.
 - Syntax colours come from `highlight.ts`, which guesses from tokens. Never use one to point at the line that matters.

@@ -80,6 +80,12 @@ export function runQuiz(
       wrong: 'Not correct',
     };
     return [
+      // Takes the place of the legend, so that the options stay where they were.
+      h(
+        'p',
+        { class: 'asked' },
+        question.type === 'ordering' ? 'The correct order, first at the top.' : instructionOf(question),
+      ),
       answerReview(question, picks),
       h(
         'section',
@@ -94,6 +100,11 @@ export function runQuiz(
 
   const [first] = questions;
   if (first) ask(first);
+}
+
+function instructionOf({ type }: Question): string {
+  if (type === 'ordering') return 'Put these in order, first at the top.';
+  return type === 'multi-choice' ? 'Pick every correct option. A wrong pick costs a right one.' : 'Pick one option.';
 }
 
 interface AnswerFields {
@@ -114,7 +125,7 @@ function choiceFields(question: Question): AnswerFields {
   const fields = h(
     'fieldset',
     { class: 'choices' },
-    h('legend', {}, isMulti ? 'Pick every correct option. A wrong pick costs a right one.' : 'Pick one option.'),
+    h('legend', {}, instructionOf(question)),
     ...question.options.map((option, i) =>
       h(
         'label',
@@ -163,7 +174,7 @@ function orderingFields(question: Question, random: Random): AnswerFields {
   }
 
   return {
-    fields: h('fieldset', {}, h('legend', {}, 'Put these in order, first at the top.'), list, status),
+    fields: h('fieldset', {}, h('legend', {}, instructionOf(question)), list, status),
     picked: () => [...list.children].map((item) => item.getAttribute('data-id') ?? ''),
   };
 }
