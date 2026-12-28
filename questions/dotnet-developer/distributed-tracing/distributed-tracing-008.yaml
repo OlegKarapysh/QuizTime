@@ -1,0 +1,80 @@
+id: distributed-tracing-008
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: start-activity-null-without-listener
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop import is a console program on .NET 10. In this environment nothing
+  collects traces: there is no OpenTelemetry and no `ActivityListener`. This is the
+  whole program, with usings omitted. What happens when it runs?
+
+code:
+  lang: csharp
+  text: |
+    var source = new ActivitySource("Shop.Import");
+    var saved = 0;
+
+    foreach (var file in new[] { "north.csv", "south.csv" })
+    {
+        using var activity = source.StartActivity("ImportFile");
+        activity?.SetTag("import.file", file);
+        activity?.SetTag("import.rows", SaveRows(file));
+    }
+
+    Console.WriteLine($"Saved {saved} files");
+
+    int SaveRows(string file)
+    {
+        saved++;
+        return 120; // rows saved from the file
+    }
+
+options:
+  - { id: a, text: "It prints `Saved 2 files`" }
+  - { id: b, text: "It throws an exception" }
+  - { id: c, text: "It prints `Saved 0 files`" }
+  - { id: d, text: "It prints `Saved 1 files`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `StartActivity` returns null when nobody listens, and `activity?.SetTag(...)`
+    then skips its arguments too. Never put work the program needs inside a
+    tracing call.
+  details: |
+    With no listener for `Shop.Import`, `StartActivity` returns `null`. `using`
+    accepts null, and `?.` avoids the `NullReferenceException`, so nothing throws.
+    But `?.` short-circuits: when the activity is null, the whole call is skipped,
+    including the evaluation of its arguments. `SaveRows` never runs, and `saved`
+    stays 0.
+
+    The tempting answer a assumes that arguments are evaluated first and that only
+    the call itself is skipped. With a listener the program does print `Saved 2
+    files`, so the bug shows up only where tracing is off or the span isn't sampled.
+
+    Do the work first and tag afterwards: `var rows = SaveRows(file);`, then
+    `activity?.SetTag("import.rows", rows);`.
+
+sources:
+  - kind: proof
+    title: "ActivitySource.StartActivity Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitysource.startactivity?view=net-10.0
+    look_for: "Creates and starts a new Activity object if there is any listener to the Activity events, and returns null otherwise."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Member access operators: Null-conditional operators ?. and ?[]"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/member-access-operators#null-conditional-operators--and-
+    look_for: "The null-conditional operators are short-circuiting: in A?.B?.Do(C), C isn't evaluated if A or B evaluates to null."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/distributed-tracing-008/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer c confirmed by rerunning the check; a, b, d refuted; both sources state the claim." }
+
+status: verified

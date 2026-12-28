@@ -1,0 +1,95 @@
+id: distributed-tracing-010
+roadmap: dotnet-developer
+node: distributed-tracing
+concept: trace-context-crosses-queue-in-message
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 queues orders for a worker in the same process.
+  Spans are recorded by OpenTelemetry .NET with the default W3C format, and
+  `Tracing.Source` is one of its sources. The fragment omits usings. The worker's
+  `ProcessOrder` span should show up inside the trace of the `POST /orders/{id}`
+  request that queued the order. Which body of `Tracing.StartProcessing` does that?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders/{id:int}", async (int id, Channel<OrderMessage> queue) =>
+    {
+        await queue.Writer.WriteAsync(new OrderMessage(id, Activity.Current?.Id));
+        return Results.Accepted();
+    });
+
+    public sealed record OrderMessage(int OrderId, string? TraceParent);
+
+    public sealed class OrderProcessor(Channel<OrderMessage> queue) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await foreach (var message in queue.Reader.ReadAllAsync(stoppingToken))
+            {
+                using var activity = Tracing.StartProcessing(message);
+                // ... charge, reserve stock, send the confirmation ...
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "`Source.StartActivity(\"ProcessOrder\", ActivityKind.Consumer)?.SetTag(\"traceparent\", message.TraceParent)`" }
+  - { id: b, text: "`Source.StartActivity(\"ProcessOrder\", ActivityKind.Consumer, message.TraceParent)`" }
+  - { id: c, text: "`Source.StartActivity(\"ProcessOrder\", ActivityKind.Consumer)?.SetParentId(message.TraceParent!)`" }
+  - { id: d, text: "`Source.CreateActivity(\"ProcessOrder\", ActivityKind.Consumer, message.TraceParent)`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A `Channel<T>` carries no trace context by itself. Put the producer's `traceparent` in
+    the message, and pass it as the parent when the consumer starts its span.
+  details: |
+    For HTTP calls .NET sends and reads the `traceparent` header for you. A queue has
+    no such step, so the message carries `Activity.Current?.Id`, which holds the
+    request span's trace id and span id. The parent has to be known when the span
+    starts, because that decides its trace id. The overload in b takes it as
+    `parentId`, so `ProcessOrder` joins the request's trace as a child.
+
+    The tempting answer c comes too late: `StartActivity` has already started the
+    span as the root of a new trace, and `SetParentId` doesn't change a started
+    activity. The tag in a only attaches the text to a span in another trace.
+    `CreateActivity` (d) sets the right parent but doesn't start the span, so it's
+    never recorded.
+
+    When one span handles a batch of messages, it can't have several parents; add an
+    `ActivityLink` per message instead.
+
+sources:
+  - kind: proof
+    title: "ActivitySource.StartActivity Method, overload with parentId"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitysource.startactivity?view=net-10.0#system-diagnostics-activitysource-startactivity(system-string-system-diagnostics-activitykind-system-string-system-collections-generic-ienumerable((system-collections-generic-keyvaluepair((system-string-system-object))))-system-collections-generic-ienumerable((system-diagnostics-activitylink))-system-datetimeoffset)
+    look_for: "Creates and starts a new activity using the specified name, activity kind, parent Id, tags, optional activity links and optional start time."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ActivitySource.CreateActivity Method, overload with parentId"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitysource.createactivity?view=net-10.0#system-diagnostics-activitysource-createactivity(system-string-system-diagnostics-activitykind-system-string-system-collections-generic-ienumerable((system-collections-generic-keyvaluepair((system-string-system-object))))-system-collections-generic-ienumerable((system-diagnostics-activitylink))-system-diagnostics-activityidformat)
+    look_for: "If the Activity object is created, it will not start automatically; callers need to call Start() to start it."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Activity.SetParentId(String) Method: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activity.setparentid?view=net-10.0#system-diagnostics-activity-setparentid(system-string)
+    look_for: "This method has no effect if you call it after the Activity object has started."
+    checked: 2026-12-28
+  - kind: further
+    title: "OpenTelemetry semantic conventions: Messaging spans, Context propagation"
+    url: https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#context-propagation
+    look_for: "Consumer traces cannot be directly correlated with producer traces if the message creation context is not attached to and propagated with the message."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/distributed-tracing-010/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Round 3: b holds, also with the real OpenTelemetry SDK; a, c, d refuted; overload-anchored Learn pages state each claim." }
+
+status: verified

@@ -1,0 +1,86 @@
+id: metrics-001
+roadmap: dotnet-developer
+node: metrics
+concept: meter-needs-listener
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 exports metrics with the OpenTelemetry .NET 1.22
+  packages. The fragment is from Program.cs, after
+  `var builder = WebApplication.CreateBuilder(args);`, with usings omitted.
+  `http.server.request.duration` reaches the backend, but `shop.orders.placed`
+  never does, although orders are placed and nothing is logged. What fixes it?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddSingleton<OrderMetrics>();
+    builder.Services.AddOpenTelemetry().WithMetrics(m => m
+        .AddAspNetCoreInstrumentation()); // OTLP exporter setup omitted
+
+    var app = builder.Build();
+
+    app.MapPost("/orders", (OrderMetrics metrics) =>
+    {
+        // ... save the order ...
+        metrics.Placed();
+        return Results.Created();
+    });
+
+    public sealed class OrderMetrics(IMeterFactory factory)
+    {
+        readonly Counter<long> _placed = factory.Create("Shop.Orders")
+            .CreateCounter<long>("shop.orders.placed");
+
+        public void Placed() => _placed.Add(1);
+    }
+
+options:
+  - { id: a, text: "Create the counter with `CreateObservableCounter`: the exporter only reads instruments that have a callback" }
+  - { id: b, text: "Add `.AddMeter(\"Shop.Orders\")` inside `WithMetrics`: the SDK listens only to the meters it has been given" }
+  - { id: c, text: "Create the meter with `new Meter(\"Shop.Orders\")`: meters from `IMeterFactory` stay inside the container" }
+  - { id: d, text: "Resolve `OrderMetrics` before `app.Run()`: meters that are created after startup are ignored by the SDK" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A meter's measurements go nowhere until something listens. OpenTelemetry
+    listens only to meters you add by name with `AddMeter`, or that an
+    instrumentation package adds.
+  details: |
+    `Counter.Add` hands the measurement to whoever listens to the instrument. With no
+    listener it does nothing: no error, no log line. The OpenTelemetry SDK starts
+    with no meters at all. `AddAspNetCoreInstrumentation()` adds ASP.NET Core's own
+    meters, which is why the request duration arrives, but nobody asked for
+    `Shop.Orders`. `.AddMeter("Shop.Orders")` subscribes to it.
+
+    The tempting answer d mixes up two moments. The list of meter names is fixed when
+    the provider is built, but a meter with a listed name is picked up whenever it's
+    created, also in the middle of a request.
+
+    A plain `Counter` is exported like an observable one, so a changes nothing, and
+    the SDK sees meters from `IMeterFactory` just like those made with `new`. Without
+    `AddMeter`, neither helps.
+
+sources:
+  - kind: proof
+    title: "OpenTelemetry .NET: Customizing the metrics SDK, Meter"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/metrics/customizing-the-sdk/README.md#user-content-meter
+    look_for: "The SDK follows an explicit opt-in model: by default it listens to no meters, and every meter used to create instruments must be added to the meter provider."
+    checked: 2026-12-28
+  - kind: further
+    title: "OpenTelemetry .NET Metrics: Common issues that lead to missing metrics"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/metrics/README.md#user-content-common-issues-that-lead-to-missing-metrics
+    look_for: "The Meter used to create the instruments is not added to the MeterProvider; use AddMeter."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/metrics-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer b holds, a, c and d refuted by the check's variants; both sources opened and confirmed." }
+
+status: verified
