@@ -1,0 +1,81 @@
+id: ef-change-tracking-007
+roadmap: dotnet-developer
+node: ef-change-tracking
+concept: execute-update-bypasses-tracker
+area: EF Core & PostgreSQL
+level: advanced
+type: multi-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A Shop job runs this fragment with one `ShopContext` named `db` (EF Core 10, Npgsql 10,
+  PostgreSQL 16) and without a transaction of its own. Order 42 is the only order, its
+  `Total` is 100, and `Order` has no concurrency token. Which statements are true? Select
+  all that apply.
+
+code:
+  lang: csharp
+  text: |
+    var order = await db.Orders.SingleAsync(o => o.Id == 42);
+    order.Total = 120;
+
+    var rows = await db.Orders
+        .Where(o => o.Total == 120)
+        .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "Big"));
+
+    await db.Orders.Where(o => o.Id == 42).ExecuteDeleteAsync();
+
+    await db.SaveChangesAsync();
+
+options:
+  - { id: a, text: "`rows` is 0, because the new total isn't in the database at that moment" }
+  - { id: b, text: "`rows` is 1, because `ExecuteUpdateAsync` saves the pending change first" }
+  - { id: c, text: "After `ExecuteDeleteAsync` the row exists until `SaveChangesAsync` runs" }
+  - { id: d, text: "`SaveChangesAsync` throws, because its `UPDATE` doesn't find the row" }
+  - { id: e, text: "`SaveChangesAsync` sends nothing, because the order isn't tracked any more" }
+answer: [a, d]
+
+explanation:
+  takeaway: >-
+    `ExecuteUpdate` and `ExecuteDelete` go straight to the database. They neither see pending
+    changes nor update tracked entities, so don't mix them with tracked changes to the same rows.
+  details: |
+    `order.Total = 120` only changes the object in memory. `ExecuteUpdateAsync` runs its
+    `UPDATE` at once, and the database still holds 100, so no row matches. It returns the
+    number of affected rows, 0.
+
+    `ExecuteDeleteAsync` also runs at once and, without a transaction, takes effect at once.
+    Nobody tells the change tracker: for `db` the order still exists, with a changed `Total`.
+    So `SaveChangesAsync` sends an `UPDATE` for order 42, expects one affected row, gets none
+    and throws a `DbUpdateConcurrencyException`. That happens without a concurrency token too.
+
+    The tempting answer b expects a flush like the one some other ORMs do before a query.
+    EF Core never saves on its own.
+
+    If you need both, call `SaveChangesAsync` first, or run the bulk operation in a context
+    of its own.
+
+sources:
+  - kind: proof
+    title: "ExecuteUpdate and ExecuteDelete: Change tracking"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/execute-insert-update-delete#change-tracking
+    look_for: "They take effect immediately, at the point in which they are invoked; EF's change tracker is not updated, and it's usually a good idea to avoid mixing them with tracked SaveChanges modifications."
+    checked: 2026-12-28
+  - kind: proof
+    title: "ExecuteUpdate and ExecuteDelete: Concurrency control and rows affected"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/execute-insert-update-delete#concurrency-control-and-rows-affected
+    look_for: "Both methods return the number of rows that were affected by the operation."
+    checked: 2026-12-28
+  - kind: proof
+    title: "DbUpdateConcurrencyException class"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.dbupdateconcurrencyexception?view=efcore-10.0
+    look_for: "A concurrency violation occurs when an unexpected number of rows are affected during save."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/ef-change-tracking-007/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, d], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Answer derived; the check measures each statement directly; all three sources state the claims." }
+
+status: verified
