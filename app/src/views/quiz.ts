@@ -36,7 +36,10 @@ export function runQuiz(
         form.replaceWith(...check(question, picks));
         bar.replaceWith(progress(false));
       }
-      document.getElementById('outcome')?.focus();
+      // Focus alone may scroll the outcome to the middle of the screen, which takes the options away from the pointer.
+      const outcome = document.getElementById('outcome');
+      outcome?.focus({ preventScroll: true });
+      outcome?.scrollIntoView({ block: 'nearest' });
     });
 
     container.replaceChildren(

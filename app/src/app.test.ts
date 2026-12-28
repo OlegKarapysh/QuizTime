@@ -105,6 +105,7 @@ beforeEach(() => {
   localStorage.clear();
   // jsdom has no layout, so nothing to scroll.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
   stop();
@@ -367,6 +368,18 @@ describe('quiz', () => {
     openQuizOf(ordering);
     click('Check answer');
     expect(lineAbove()).toBe('The correct order, first at the top.');
+  });
+
+  it('scrolls no further than the outcome needs, so that the options stay in view', () => {
+    openQuizOf(single);
+    pick('First option');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    click('Check answer');
+
+    expect(document.activeElement?.id).toBe('outcome');
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
   });
 
   it('ends with the score and each gap with its sources', () => {
