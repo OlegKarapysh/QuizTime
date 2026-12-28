@@ -691,7 +691,7 @@ h2:has(+ .branch) {
   border-radius: var(--radius-md);
 }
 
-/* The options are one bordered list. Checking the answer keeps their geometry, so nothing jumps. */
+/* The options are one bordered list. It starts at the same place once the answer is checked, but a note can make a row taller. */
 
 .review,
 .ordering,
