@@ -39,8 +39,8 @@ static async Task<string> RunAsync<TWorker>(Action<IServiceCollection>? configur
     where TWorker : class, IHostedService
 {
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
-builder.Logging.ClearProviders();
-builder.WebHost.UseUrls("http://127.0.0.1:0");
+    builder.Logging.ClearProviders();
+    builder.WebHost.UseUrls("http://127.0.0.1:0");
     var stock = new Stock();
     builder.Services.AddSingleton(stock);
     builder.Services.AddHostedService<TWorker>();

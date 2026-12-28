@@ -11,11 +11,10 @@ using Microsoft.Extensions.Options;
 
 const string marked = "d";
 
-var results = new Dictionary<string, string>
-{
-    ["question"] = await RunAsync(builder =>
-    {
-        // --- snippet statements ---
+var root = await CreateRootAsync();
+var builder = CreateBuilder(root);
+
+// --- snippet statements ---
 builder.Services.Configure<ShippingOptions>(
     builder.Configuration.GetSection("Shipping"));
 
@@ -25,8 +24,9 @@ app.MapGet("/free-from", (IOptions<ShippingOptions> options) =>
     options.Value.FreeFrom);
 // --- end snippet statements ---
 
-        return app;
-    }),
+var results = new Dictionary<string, string>
+{
+    ["question"] = await RequestTwiceAsync(app, root),
     ["a"] = await RunAsync(builder =>
     {
         builder.Configuration.AddJsonFile("appsettings.json", false, reloadOnChange: true);
@@ -74,15 +74,31 @@ return 0;
 
 static async Task<string> RunAsync(Func<WebApplicationBuilder, WebApplication> build)
 {
+    var root = await CreateRootAsync();
+    return await RequestTwiceAsync(build(CreateBuilder(root)), root);
+}
+
+static async Task<string> CreateRootAsync()
+{
     var root = Directory.CreateTempSubdirectory("quiztime-").FullName;
+    await File.WriteAllTextAsync(Path.Combine(root, "appsettings.json"), """{ "Shipping": { "FreeFrom": 50 } }""");
+    return root;
+}
+
+static WebApplicationBuilder CreateBuilder(string root)
+{
+    var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = root });
+    builder.Logging.ClearProviders();
+    builder.WebHost.UseUrls("http://127.0.0.1:0");
+    return builder;
+}
+
+static async Task<string> RequestTwiceAsync(WebApplication app, string root)
+{
     try
     {
         var file = Path.Combine(root, "appsettings.json");
-        await File.WriteAllTextAsync(file, """{ "Shipping": { "FreeFrom": 50 } }""");
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = root });
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        await using var app = build(builder);
+        await using var running = app;
         await app.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
         var before = await client.GetStringAsync("/free-from");

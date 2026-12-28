@@ -75,6 +75,6 @@ verification:
   method: run
   check: checks/middlewares-019/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: [b, c, e], agreed: true, date: 2026-12-28 }
-  audit: { verdict: pass, date: 2026-12-28, notes: "Third round: answer derived, side claims about a and d reproduced, all four sections state the claims." }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Fourth round, after a check layout change: overload of e and the responses of a and d confirmed in a scratch run." }
 
 status: verified

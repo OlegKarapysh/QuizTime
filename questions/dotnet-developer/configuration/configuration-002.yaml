@@ -75,6 +75,6 @@ verification:
   method: run
   check: checks/configuration-002/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
-  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: check re-run; a, b, c refuted; both Learn sections state the claim." }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Third round, after a check layout change: check rerun with the same result; both options sections state the claims." }
 
 status: verified

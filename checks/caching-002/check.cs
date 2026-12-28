@@ -12,9 +12,9 @@ using Microsoft.Extensions.Caching.Memory;
 const string marked = "d";
 var minutes = TimeSpan.FromMinutes(5);
 
-var question = await RunAsync(app =>
-{
-    // --- snippet statements ---
+var (app, questionLoad) = CreateApp();
+
+// --- snippet statements ---
 app.MapGet("/products/{id:int}", (int id, IMemoryCache cache, ProductDb db) =>
     cache.GetOrCreateAsync($"product:{id}", entry =>
     {
@@ -22,7 +22,8 @@ app.MapGet("/products/{id:int}", (int id, IMemoryCache cache, ProductDb db) =>
         return db.LoadAsync(id);
     }));
 // --- end snippet statements ---
-});
+
+var question = await CountQueriesAsync(app, questionLoad);
 var a = await RunAsync(app => app.MapGet("/products/{id:int}", async (int id, IMemoryCache cache, ProductDb db) =>
     cache.TryGetValue($"product:{id}", out string? product) ? product : await cache.GetOrCreateAsync($"product:{id}", entry =>
     {
@@ -66,15 +67,22 @@ return 0;
 
 static async Task<int> RunAsync(Action<WebApplication> map, bool singleton = false)
 {
+    var (app, load) = CreateApp(singleton);
+    map(app);
+    return await CountQueriesAsync(app, load);
+}
+
+static (WebApplication App, Load Load) CreateApp(bool singleton = false)
+{
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
-builder.Logging.ClearProviders();
-builder.WebHost.UseUrls("http://127.0.0.1:0");
+    builder.Logging.ClearProviders();
+    builder.WebHost.UseUrls("http://127.0.0.1:0");
     builder.Services.AddMemoryCache();
     builder.Services.AddHybridCache();
     var load = new Load();
     builder.Services.AddSingleton(load);
     builder.Services.Add(new ServiceDescriptor(typeof(ProductDb), typeof(ProductDb), singleton ? ServiceLifetime.Singleton : ServiceLifetime.Scoped));
-    await using var app = builder.Build();
+    var app = builder.Build();
     app.Use((HttpContext context, RequestDelegate next) =>
     {
         if (Interlocked.Increment(ref load.Requests) == 50)
@@ -84,7 +92,12 @@ builder.WebHost.UseUrls("http://127.0.0.1:0");
 
         return next(context);
     });
-    map(app);
+    return (app, load);
+}
+
+static async Task<int> CountQueriesAsync(WebApplication app, Load load)
+{
+    await using var running = app;
     await app.StartAsync();
     using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
     var bodies = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => http.GetStringAsync("/products/7")));
