@@ -1,0 +1,81 @@
+id: rest-004
+roadmap: dotnet-developer
+node: rest
+concept: partial-update-must-know-what-was-sent
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's price page sends `PATCH /products/7` with the body `{"price":120}` to this
+  fragment (ASP.NET Core 10, default JSON options). `products` is a dictionary. The new
+  price is right, but the stock of the product is 0 afterwards. A request must change
+  each field that it sends and no other, and a product always has a price and a stock.
+  Which change does that?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPatch("/products/{id:int}", (int id, ProductChange change) =>
+    {
+        var product = products[id];
+        product.Price = change.Price;
+        product.Stock = change.Stock;
+        return product;
+    });
+
+    record ProductChange(decimal Price, int Stock);
+
+options:
+  - { id: a, text: "Copy a value only if it isn't 0, since 0 stands for a field that wasn't sent" }
+  - { id: b, text: "Make both properties nullable and copy a value only if it isn't null" }
+  - { id: c, text: "Send the body as `application/merge-patch+json`, made for partial changes" }
+  - { id: d, text: "Mark both properties as required, so that a missing field isn't read as 0" }
+answer: b
+
+explanation:
+  takeaway: >-
+    By default, a number that's missing from the JSON body is read as 0, just like a 0 that
+    was sent. Nullable properties keep the two apart.
+  details: |
+    The body has no `stock`, so `change.Stock` is 0, the default of `int`, and the handler
+    copies it. With `decimal?` and `int?`, a missing field is null and is left alone, while
+    a 0 that was sent is copied.
+
+    a is the tempting one, because it fixes the request of the price page. But then no
+    request can set the stock to 0 when a product is sold out, and the API still answers
+    200.
+
+    With d, the price page gets a 400, because its body has no `stock`. c changes nothing:
+    the API reads this type like `application/json`, and the handler still copies both
+    values.
+
+    Null can mean "not sent" here because a product always has both values. If a request
+    must be able to remove a value, use a format that says what to change, such as JSON
+    Patch.
+
+sources:
+  - kind: proof
+    title: "System.Text.Json: Non-optional constructor parameters"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/required-properties#non-optional-constructor-parameters
+    look_for: "Constructor parameters are required only if you set a flag that exists since .NET 9; in the example without it, the missing Age is 0."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Nullable value types: Declaration and assignment"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types#declaration-and-assignment
+    look_for: "The default value of a nullable value type represents null."
+    checked: 2026-12-29
+  - kind: further
+    title: "Web API design best practices: PATCH requests"
+    url: https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design#patch-requests
+    look_for: "A patch contains only the changes; merge patch gives null a special meaning, and JSON Patch lists operations instead."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/rest-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "A missing number binds to 0 and a missing nullable to null; both sources state it, only b passes both requests." }
+
+status: verified

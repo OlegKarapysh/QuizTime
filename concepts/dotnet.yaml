@@ -300,8 +300,8 @@
   area: ASP.NET Core / APIs
   nodes: [rest, ef-querying]
 
-- id: additive-response-changes-are-compatible
-  idea: "Adding a field to a response is safe for clients that ignore unknown fields; renaming a field, changing its type or adding an enum value isn't"
+- id: partial-update-must-know-what-was-sent
+  idea: "A number that's missing from a JSON body is read as 0 by default, so a partial update needs a type that keeps a field that wasn't sent apart from a 0"
   area: ASP.NET Core / APIs
   nodes: [rest]
 

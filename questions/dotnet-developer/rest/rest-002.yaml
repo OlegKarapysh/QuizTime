@@ -1,0 +1,68 @@
+id: rest-002
+roadmap: dotnet-developer
+node: rest
+concept: offset-paging-shifts-on-insert
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's back office gets its order list from this fragment (ASP.NET Core 10, EF
+  Core 10) and loads the next page when the user scrolls down. On busy days, the last
+  order of a page often appears again as the first one of the next page. Why?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/orders", (int page, ShopContext db) => db.Orders
+        .OrderByDescending(o => o.Id)
+        .Skip((page - 1) * 20)
+        .Take(20)
+        .ToListAsync());
+
+options:
+  - { id: a, text: "New orders have moved the older ones down the list between the two requests" }
+  - { id: b, text: "The context still tracks the first page and mixes its orders into the next" }
+  - { id: c, text: "`Skip` is applied after `Take`, so that two pages always overlap by a row" }
+  - { id: d, text: "Rows with an equal sort value can come back in another order in each query" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Offset paging counts rows from the top of the list each time. If rows are added above
+    in the meantime, the next page starts too early and repeats some.
+  details: |
+    Page 2 means "skip 20 rows". After one new order at the top, the row that was
+    number 20 is number 21, so it's the first row of page 2. If an order above is
+    deleted, the opposite happens: one order is never shown, which nobody notices.
+
+    Ask for the rows after the last one the user has seen instead: `.Where(o => o.Id <
+    lastSeenId)` in place of `Skip`.
+
+    New orders don't matter then, and with an index on the key it's also fast on late
+    pages. The price: users can't jump to page 7.
+
+    The tempting answer d is a real cause of such duplicates when many rows share a
+    sort value. `Id` is unique, so there's only one possible order here. b is wrong
+    because every request gets a new context.
+
+sources:
+  - kind: proof
+    title: "Pagination: Offset pagination"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/pagination#offset-pagination
+    look_for: "If updates occur concurrently, offset pagination may skip entries or show them twice, because the whole result set shifts."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Pagination: Keyset pagination"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/pagination#keyset-pagination
+    look_for: "A WHERE clause that continues after the last entry isn't sensitive to concurrent changes in the earlier rows and is efficient with an index."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/rest-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "A new order shifts the pages; both sources state it, a quiet run shows no overlap." }
+
+status: verified

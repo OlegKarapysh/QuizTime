@@ -1,0 +1,76 @@
+id: rest-001
+roadmap: dotnet-developer
+node: rest
+concept: idempotency-key-needs-a-unique-constraint
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10, EF Core 10, PostgreSQL 16) has the endpoint in this
+  fragment. Clients send a new key with each order, and the same key when they repeat a
+  request after a timeout. Still, some keys have two orders: the second request came
+  while the first one was running on another server. Which change prevents that?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders", async (
+        [FromHeader(Name = "Idempotency-Key")] Guid key, NewOrder request, ShopContext db) =>
+    {
+        var existing = await db.Orders.SingleOrDefaultAsync(o => o.RequestKey == key);
+        if (existing is not null) return Results.Ok(existing);
+
+        var order = new Order { RequestKey = key, Total = request.Total };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+        return Results.Created($"/orders/{order.Id}", order);
+    });
+
+options:
+  - { id: a, text: "Add a unique index on `RequestKey`, and return the stored order on a violation" }
+  - { id: b, text: "Keep the used keys in a static `ConcurrentDictionary`, and look there first" }
+  - { id: c, text: "Run both steps in `BeginTransactionAsync`, so the second request sees the first one" }
+  - { id: d, text: "Look for the key again right before `SaveChangesAsync`, to find a late order" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Checking first and inserting later leaves a gap for a second request. A unique
+    constraint in the shared database closes it.
+  details: |
+    Both requests look for the key before either has saved its order, so both find
+    nothing and both insert. With a unique index PostgreSQL refuses the second insert.
+    Catch the `DbUpdateException` whose inner `PostgresException` has the `SqlState`
+    for a unique violation, load the order that the first request has stored, and
+    return it.
+
+    The lookup can stay as a shortcut for later repeats.
+
+    The tempting answer c expects too much of a transaction. In Read Committed, the
+    default, one transaction doesn't see the rows of another that isn't committed, and
+    it doesn't wait for them.
+
+    d makes the gap smaller but doesn't close it. b knows only the requests of its own
+    server and forgets them at a restart.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Index Uniqueness Checks"
+    url: https://www.postgresql.org/docs/16/index-unique-checks.html
+    look_for: "An insert that conflicts with a row of another uncommitted transaction waits for it and fails with a uniqueness violation if that one commits."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Read Committed Isolation Level"
+    url: https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED
+    look_for: "A SELECT sees only data committed before the query began, never uncommitted data of other transactions."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/rest-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only the unique index stops the second insert; both sources state it, c is Read Committed." }
+
+status: verified
