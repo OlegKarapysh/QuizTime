@@ -1,0 +1,66 @@
+id: microservices-001
+roadmap: dotnet-developer
+node: microservices
+concept: liveness-must-not-check-dependencies
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Kubernetes restarts a container of the orders service (ASP.NET Core 10) if
+  `/healthz/live` fails several times, and sends it no requests while `/healthz/ready`
+  fails. `DatabaseCheck` returns `Unhealthy` if the database doesn't answer. When the
+  database is down for ten minutes, all containers are restarted again and again. That
+  should stop, but a container that can't reach the database should still get no requests.
+  Which change does that?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddHealthChecks().AddCheck<DatabaseCheck>("database");
+    var app = builder.Build();
+
+    app.MapHealthChecks("/healthz/live");
+    app.MapHealthChecks("/healthz/ready");
+
+options:
+  - { id: a, text: "Set `Predicate = _ => false` in the options of `/healthz/live` only" }
+  - { id: b, text: "Return `Degraded` instead of `Unhealthy` from the class `DatabaseCheck`" }
+  - { id: c, text: "Remove the check of the database and keep the two addresses as they are" }
+  - { id: d, text: "Set `Predicate = _ => false` in the options of `/healthz/ready` only" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A liveness check should answer only whether a restart would help. Leave dependencies such
+    as the database out of it, and put them into the readiness check.
+  details: |
+    Both addresses run every registered check, so an outage of the database looks like a
+    broken process. Restarting doesn't bring the database back. It makes things worse, since
+    all containers start again at the same time.
+
+    With a `Predicate` that selects no check, `/healthz/live` answers 200 as long as the app
+    can answer at all. `/healthz/ready` still answers 503 without a database.
+
+    b is the tempting one, because it sounds milder. But `Degraded` gives a 200 by default, on
+    both addresses, so the containers would go on getting requests. c has the same effect. d
+    turns it around: the restarts go on, and the requests keep coming.
+
+    Before you put a dependency into the readiness check, think about what an outage does: all
+    containers are then unready together, and callers get no answer from the service at all.
+
+sources:
+  - kind: proof
+    title: "Health checks in ASP.NET Core: Separate readiness and liveness probes"
+    url: https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks?view=aspnetcore-10.0#separate-readiness-and-liveness-probes
+    look_for: "The liveness endpoint excludes all checks with a predicate that returns false, and the readiness endpoint runs the checks."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/microservices-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only a predicate that skips all checks for liveness keeps the app running and still takes it out of the traffic; the 10.0 page states it." }
+
+status: verified

@@ -1,0 +1,77 @@
+id: microservices-002
+roadmap: dotnet-developer
+node: microservices
+concept: standard-resilience-retries-every-method
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop calls its payment service with this client (.NET 10, the package
+  `Microsoft.Extensions.Http.Resilience` with its default options). The payment service
+  books each request that it gets and answers within a second. Now and then it answers
+  with 500 although it has booked the payment. Some customers are charged twice,
+  although the Shop called `ChargeAsync` only once for them. What's the cause?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services
+        .AddHttpClient<PaymentClient>(http => http.BaseAddress = new Uri("https://payments.example"))
+        .AddStandardResilienceHandler();
+
+    class PaymentClient(HttpClient http)
+    {
+        public async Task ChargeAsync(Payment payment)
+        {
+            using var response = await http.PostAsJsonAsync("/payments", payment);
+            response.EnsureSuccessStatusCode();
+        }
+    }
+
+options:
+  - { id: a, text: "The handler sends a second request while the first still waits for an answer" }
+  - { id: b, text: "The handler keeps requests while its circuit is open and sends them later" }
+  - { id: c, text: "`HttpClient` repeats a POST by itself when the service answers with 500" }
+  - { id: d, text: "The handler sends a request again after a 500, even if it's a POST" }
+answer: d
+
+explanation:
+  takeaway: >-
+    The standard resilience handler retries every HTTP method. A failed answer doesn't mean
+    that nothing happened, so turn retries off for requests that aren't safe to repeat.
+  details: |
+    By default, the handler retries up to three times after an answer such as 500, 408
+    or 429, after a connection error, or if an attempt takes longer than 10 seconds.
+    It can't know that the payment was booked before the 500.
+
+    a is the tempting one. Sending a second request beside a slow one is called
+    hedging, and there's another method for it: `AddStandardHedgingHandler`. The
+    standard handler ends an attempt that takes too long and only then starts the next
+    one. An open circuit (b) rejects requests at once with a `BrokenCircuitException`
+    and doesn't store them. A plain `HttpClient` returns the 500 to the caller (c).
+
+    Call `options.Retry.DisableForUnsafeHttpMethods()`, or let the service recognize a
+    repeated payment, for example by an idempotency key that the Shop sends along. The
+    second way also helps if a customer clicks twice.
+
+sources:
+  - kind: proof
+    title: "Build resilient HTTP apps: Disable retries for a given list of HTTP methods"
+    url: https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience#disable-retries-for-a-given-list-of-http-methods
+    look_for: "By default the standard handler retries all HTTP methods, and a retried POST can lead to duplicate data."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Build resilient HTTP apps: Standard resilience handler defaults"
+    url: https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience#standard-resilience-handler-defaults
+    look_for: "The table lists retry with at most 3 retries and an attempt timeout of 10 seconds."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/microservices-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check: the default retry strategy repeats a POST after a 500, and DisableForUnsafeHttpMethods stops it; the docs table states the defaults." }
+
+status: verified
