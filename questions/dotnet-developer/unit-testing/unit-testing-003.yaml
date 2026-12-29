@@ -1,0 +1,73 @@
+id: unit-testing-003
+roadmap: dotnet-developer
+node: unit-testing
+concept: unawaited-task-hides-its-exception
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Somebody removed the check for an empty cart from the Shop's `Checkout` (.NET 10), so
+  `CheckoutAsync` now accepts such a cart. This xUnit test (a fragment) should fail, but
+  it's still green. Why?
+
+code:
+  lang: csharp
+  text: |
+    class CheckoutTests
+    {
+        [Fact]
+        public void Refuses_an_empty_cart()
+        {
+            AssertRefusedAsync(new Cart());
+        }
+
+        private static async Task AssertRefusedAsync(Cart cart)
+        {
+            var result = await new Checkout().CheckoutAsync(cart);
+            Assert.False(result.Accepted);
+        }
+    }
+
+options:
+  - { id: a, text: "An async method catches the exceptions in it, so awaiting it changes nothing" }
+  - { id: b, text: "An assert counts only in the test method itself, not in a method that it calls" }
+  - { id: c, text: "xUnit checks only the result of tests that return a `Task`, not of `void` ones" }
+  - { id: d, text: "The test doesn't await the helper, so a failed assert is lost with its task" }
+answer: d
+
+explanation:
+  takeaway: >-
+    An exception in an async method ends up in its task. If nobody awaits the task, nobody
+    sees the exception, and a test without an exception is green.
+  details: |
+    `Assert.False` throws, as it should. But it runs inside an async method, which
+    stores the exception in the task it returns. The test ignores that task and ends
+    normally, so for xUnit everything is fine.
+
+    Make the test an `async Task` method and await the helper: `await
+    AssertRefusedAsync(new Cart());`.
+
+    The compiler does warn about the call (CS4014), but a warning is easy to miss in a
+    long build. Treating it as an error stops such tests from getting in.
+
+    The tempting answer c is close, but a `void` test does fail when it throws. This
+    one never throws.
+
+    To trust a new test, break the code once and see the test turn red.
+
+sources:
+  - kind: proof
+    title: "Resolve errors and warnings in async methods: Async practices"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/async-await-errors#async-practices
+    look_for: "Without await, an exception of the asynchronous operation is silently lost, and the caller continues before the operation is finished."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/unit-testing-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The exception stays in the unawaited task; source states it, confirmed with the real xUnit runner." }
+
+status: verified

@@ -1,0 +1,84 @@
+id: unit-testing-002
+roadmap: dotnet-developer
+node: unit-testing
+concept: test-time-comes-from-timeprovider
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  This fragment is from a unit test of the Shop (.NET 10). `api` is a stub that answers
+  at once, first with 0 pieces and then with 3. The test should finish immediately, but
+  it takes five minutes. Why?
+
+code:
+  lang: csharp
+  text: |
+    var time = new FakeTimeProvider();
+    var waiting = new StockPoller(api, time).WaitForStockAsync(7);
+    time.Advance(TimeSpan.FromMinutes(5));
+    Assert.Equal(3, await waiting);
+
+    class StockPoller(IStockApi api, TimeProvider time)
+    {
+        public DateTimeOffset LastChecked { get; private set; }
+
+        public async Task<int> WaitForStockAsync(int productId)
+        {
+            while (true)
+            {
+                var count = await api.GetCountAsync(productId);
+                LastChecked = time.GetUtcNow();
+                if (count > 0) return count;
+                await Task.Delay(TimeSpan.FromMinutes(5));
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "`await waiting` blocks the thread on which the fake clock completes its delays" }
+  - { id: b, text: "`Advance` changes only what `GetUtcNow` returns, and never completes a delay" }
+  - { id: c, text: "`Task.Delay` waits on the real clock, because it doesn't get the `TimeProvider`" }
+  - { id: d, text: "`Advance` runs before the delay starts, so its five minutes come too early" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A fake clock controls only the code that uses it. Pass the `TimeProvider` to
+    `Task.Delay`, `PeriodicTimer` and `CancellationTokenSource` too, not just to code that
+    reads the time.
+  details: |
+    `StockPoller` reads the time from the fake clock, but never passes that clock to
+    `Task.Delay`. This overload always uses the system clock, so the test waits five
+    real minutes. The fix is the overload with a provider,
+    `Task.Delay(TimeSpan.FromMinutes(5), time)`. Then `Advance` completes the delay,
+    and the test is done at once.
+
+    The tempting answer d describes a real trap in such tests: if the call before the
+    delay is slow, `Advance` can run too early. Here the stub answers at once. So the
+    method has already reached its delay when it returns to the test, and a second
+    `Advance` wouldn't help either.
+
+    b is wrong because timers created from a `FakeTimeProvider` do fire when it
+    advances.
+
+sources:
+  - kind: proof
+    title: "TimeProvider overview: Use with .NET"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/datetime/timeprovider-overview#use-with-net
+    look_for: "Task.Delay and other time-based members have overloads that take a TimeProvider."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Task.Delay Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.delay?view=net-10.0
+    look_for: "Remarks of Delay(TimeSpan): this method depends on the system clock. The overload Delay(TimeSpan, TimeProvider) measures the delay with the given provider."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/unit-testing-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Task.Delay without a provider uses the system clock; both sources state it, Advance completes the fixed delay." }
+
+status: verified
