@@ -1,0 +1,84 @@
+id: manual-mapping-003
+roadmap: dotnet-developer
+node: manual-mapping
+concept: binding-to-an-entity-allows-overposting
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0" }
+
+stem: |
+  Customers of the Shop place orders with a form that sends only the address, as JSON,
+  to this endpoint (a fragment, ASP.NET Core 10 and EF Core 10). Discounts are given by
+  employees, who set them in the database later. The column has no default value. One
+  morning there's a new order with a discount of 100 that no employee has given. How can
+  that happen?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders", async (Order order, ShopDb db) =>
+    {
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+        return Results.Created($"/orders/{order.Id}", null);
+    });
+
+    class Order
+    {
+        public int Id { get; set; }
+        public required string Address { get; set; }
+        public int DiscountPercent { get; set; }
+    }
+
+options:
+  - { id: a, text: "Someone added the field `discountPercent` to the JSON body of the request" }
+  - { id: b, text: "The object `order` was reused and still had the value of an earlier request" }
+  - { id: c, text: "Someone added `?discountPercent=100` to the address that the form sends to" }
+  - { id: d, text: "Someone sent the id of an order that already had a discount of 100 percent" }
+answer: a
+
+explanation:
+  takeaway: >-
+    An endpoint that takes an entity as its body lets the caller set the entity's
+    writable properties, whatever the form shows. Take a DTO with only the allowed
+    fields.
+  details: |
+    The form is only one way to call the endpoint. Anyone can send
+    `{"address":"...","discountPercent":100}`, and the JSON serializer fills each
+    writable property whose name matches. `Add` and `SaveChangesAsync` then store what
+    they're given.
+
+    c is the tempting one, because simple parameters do come from the query string.
+    But `Order` is a complex type and is read from the body only. b can't happen,
+    because each request gets a new object. With d, the request has no discount, so a
+    new row would get 0, and `Add` doesn't read or change the order with that id.
+
+    Bind the request to a type such as `NewOrder(string Address)` and copy the fields
+    to an `Order`. A field that you add to the entity later then stays closed until
+    somebody maps it. This kind of attack is called over-posting or mass assignment.
+
+sources:
+  - kind: proof
+    title: "OWASP Mass Assignment Cheat Sheet: General solutions"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html#general-solutions
+    look_for: "Don't bind input directly to domain objects; use DTOs with only the fields that the user may edit."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Tutorial: Create a Minimal API: Prevent over-posting"
+    url: https://learn.microsoft.com/en-us/aspnet/core/tutorials/min-web-api?view=aspnetcore-10.0#prevent-over-posting
+    look_for: "Use a subset of the model, a DTO, to restrict the data that clients can input and receive; security is a major reason."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Parameter binding in Minimal API applications: Binding precedence"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0#binding-precedence
+    look_for: "Strings and types with TryParse come from the route or the query string; a type that is none of these and no service comes from the body."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/manual-mapping-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The endpoint reads Order from the body only, so an extra JSON field sets the discount; all three sources state their claims." }
+
+status: verified
