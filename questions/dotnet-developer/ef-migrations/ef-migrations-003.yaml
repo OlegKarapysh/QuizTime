@@ -1,0 +1,77 @@
+id: ef-migrations-003
+roadmap: dotnet-developer
+node: ef-migrations
+concept: migrate-refuses-pending-model-changes
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A developer adds the currencies with their first row to a Shop API on EF Core 10 and
+  PostgreSQL 16. They create a migration with `dotnet ef migrations add`, change nothing else
+  and start the API, which calls `MigrateAsync` with default settings. What happens?
+
+code:
+  lang: csharp
+  text: |
+    public class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Currency>().HasData(
+                new Currency { Id = 1, Code = "EUR", UpdatedAt = DateTime.UtcNow });
+        }
+    }
+
+    public class Currency
+    {
+        public int Id { get; set; }
+        public required string Code { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
+options:
+  - { id: a, text: "`MigrateAsync` throws, and adding one more migration wouldn't change that" }
+  - { id: b, text: "The row is inserted with the time at which the migration was created" }
+  - { id: c, text: "The row is inserted, and `UpdatedAt` moves on with every later start" }
+  - { id: d, text: "The row is inserted, but the next start fails, as the key 1 is taken" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `MigrateAsync` refuses to run if the model differs from the last migration. Seed data
+    with a clock or a new GUID in it differs every time the model is built.
+  details: |
+    `HasData` is part of the model. `dotnet ef migrations add` evaluated `UtcNow` once and
+    wrote that time into the migration and the snapshot. When the API starts, it builds the
+    model again with a later time. To EF Core that's a change without a migration, so it
+    throws an `InvalidOperationException` (`PendingModelChangesWarning`) before it touches the
+    database. Another migration only stores another time that is already over.
+
+    The tempting answer b was right up to EF Core 8. EF Core 9 made the difference an error.
+
+    Use a fixed value: `new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)`, and create the
+    migration again. If the value really has to be dynamic, insert the row with `UseSeeding`
+    and `UseAsyncSeeding` instead. Turning the warning off only hides the changes that you did
+    forget.
+
+sources:
+  - kind: proof
+    title: "Breaking changes in EF Core 9: Exception is thrown when applying migrations if there are pending model changes"
+    url: https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-9.0/breaking-changes#pending-model-changes
+    look_for: "Migrate and MigrateAsync throw if the model has changes compared to the last migration; DateTime.UtcNow or Guid.NewGuid() in HasData causes that, and the fix is a hardcoded value."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Data seeding: Limitations of model managed data"
+    url: https://learn.microsoft.com/en-us/ef/core/modeling/data-seeding#limitations-of-model-managed-data
+    look_for: "Data that isn't fixed and deterministic, such as DateTime.Now, doesn't belong in HasData; use UseSeeding and UseAsyncSeeding for it."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/ef-migrations-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Reran the check and confirmed that MigrateAsync throws before it creates the database; both sources opened and confirmed; no findings." }
+
+status: verified

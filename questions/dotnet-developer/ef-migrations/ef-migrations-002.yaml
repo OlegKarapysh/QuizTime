@@ -1,0 +1,62 @@
+id: ef-migrations-002
+roadmap: dotnet-developer
+node: ef-migrations
+concept: migrations-tracked-by-id-only
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop API (EF Core 10, PostgreSQL 16) calls `MigrateAsync` at startup. Last week the
+  migration `AddOrderNote`, which adds a `Note` column to the orders, was applied to the
+  staging database. Today a developer adds a `Priority` property to the `Order` class. Instead
+  of adding a migration, they edit `AddOrderNote` so that its `Up` adds both columns, update
+  the model snapshot to match, and deploy. What happens on staging?
+
+options:
+  - { id: a, text: "The start fails, because EF Core notices that an applied migration has changed" }
+  - { id: b, text: "The start succeeds without adding `Priority`, and queries for orders then fail" }
+  - { id: c, text: "The start fails, because `Up` runs a second time and `Note` already exists" }
+  - { id: d, text: "The start succeeds, and EF Core adds the one column that is missing, `Priority`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    EF Core remembers which migrations ran, not what was in them. An edit to an applied
+    migration doesn't reach that database; add a new migration instead.
+  details: |
+    `__EFMigrationsHistory` holds one row per applied migration, with its id and the EF Core
+    version. The id of `AddOrderNote` is there, so `MigrateAsync` has nothing to do and
+    succeeds. The first query for whole orders then selects `Priority`, and PostgreSQL answers
+    that the column doesn't exist (42703).
+
+    The tempting answer a expects a checksum. Some other migration tools store one, but EF
+    Core doesn't. What `MigrateAsync` does compare is the model with the snapshot, and those
+    two agree here.
+
+    The mistake is hard to see because a new database, such as the one in the tests, runs the
+    edited `Up` and gets both columns.
+
+    Edit a migration only as long as it has run nowhere but on your machine: roll it back with
+    `dotnet ef database update <previous>`, remove it and create it again.
+
+sources:
+  - kind: proof
+    title: "EF Core: Migrations overview"
+    url: https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/
+    look_for: "EF Core records all applied migrations in a history table, which tells it which migrations have been applied and which haven't."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Managing migrations: If the migration was applied to a shared database"
+    url: https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/managing#if-the-migration-was-applied-to-a-shared-database
+    look_for: "Keep a migration that was applied to a shared, test or production database, and add a new corrective migration."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/ef-migrations-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the stem says that the property was added to the Order class): traced the history, the snapshot comparison and the failing query; both sources opened and confirmed; no findings." }
+
+status: verified
