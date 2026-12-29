@@ -1,0 +1,92 @@
+id: cqrs-mediator-003
+roadmap: dotnet-developer
+node: cqrs-mediator
+concept: retry-must-wrap-the-transaction
+area: "Async, DI & architecture"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  In the Shop, each command runs through a pipeline of steps, and its handler uses the same
+  connection as the steps (a fragment, Npgsql 10, PostgreSQL 16). Now and then, the first
+  attempt of a handler ends in a deadlock (`40P01`). The second attempt then always fails at
+  its first statement with the error `25P02`. Why?
+
+code:
+  lang: csharp
+  text: |
+    pipeline = new TransactionStep(connection, new RetryStep(handler));
+
+    class TransactionStep(NpgsqlConnection connection, IStep next) : IStep
+    {
+        public async Task RunAsync()
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            await next.RunAsync();
+            await transaction.CommitAsync();
+        }
+    }
+
+    class RetryStep(IStep next) : IStep
+    {
+        public async Task RunAsync()
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await next.RunAsync();
+                    return;
+                }
+                catch (PostgresException e) when (e.SqlState == "40P01" && attempt < 3)
+                {
+                }
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "It runs in the transaction of the first attempt, which PostgreSQL has aborted" }
+  - { id: b, text: "It runs on the connection of the first attempt, which the deadlock has closed" }
+  - { id: c, text: "It runs without a transaction, because `await using` has already ended the first" }
+  - { id: d, text: "It runs into the locks of the other transaction, which are still held by then" }
+answer: a
+
+explanation:
+  takeaway: >-
+    After an error, PostgreSQL accepts no more statements in the same transaction. A retry
+    must therefore start a new one, so the retry step belongs outside the transaction step.
+  details: |
+    The pipeline opens one transaction and repeats the handler inside it. The deadlock has
+    aborted that transaction. Until it's rolled back, PostgreSQL answers every statement with
+    `25P02` (`in_failed_sql_transaction`).
+
+    c is the tempting one, because the exception does look like the end of the transaction. But
+    `RetryStep` catches it further inside, so `TransactionStep` never sees it, and its `await
+    using` hasn't run yet. b is wrong, because the connection stays open and works again after
+    a rollback. d would make the second attempt wait or end in another deadlock.
+
+    Swap the steps: `new RetryStep(new TransactionStep(connection, handler))`. Each attempt
+    then has a transaction of its own and also reads its data again. The same applies to every
+    pipeline, such as the behaviors of a mediator library: their order is part of the logic.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Serialization failure handling"
+    url: https://www.postgresql.org/docs/16/mvcc-serialization-failure-handling.html
+    look_for: "It may be advisable to retry deadlock failures, and it's important to retry the complete transaction."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Transactions"
+    url: https://www.postgresql.org/docs/16/tutorial-transactions.html
+    look_for: "An error puts the transaction block in an aborted state; only a rollback, to a savepoint or of all of it, gives back control."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/cqrs-mediator-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The second attempt runs in the aborted transaction and gets 25P02; both PostgreSQL 16 pages state their claims." }
+
+status: verified

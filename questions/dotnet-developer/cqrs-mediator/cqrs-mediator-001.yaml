@@ -1,0 +1,76 @@
+id: cqrs-mediator-001
+roadmap: dotnet-developer
+node: cqrs-mediator
+concept: read-model-lags-behind-writes
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0" }
+
+stem: |
+  The Shop separates commands from queries (a fragment, ASP.NET Core 10, EF Core 10). A
+  background service in the same process reads the channel, which has no size limit, and
+  writes `OrderViews`. The client opens the address from the `Location` header right
+  after the POST. Sometimes the answer is 404, but the same request works a second
+  later. What's the cause?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders", async (NewOrder request, ShopDb db, Channel<OrderPlaced> events) =>
+    {
+        var order = new Order { Address = request.Address };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+        await events.Writer.WriteAsync(new OrderPlaced(order.Id));
+        return Results.Created($"/orders/{order.Id}", null);
+    });
+
+    app.MapGet("/orders/{id:int}", async (int id, ShopDb db) =>
+        await db.OrderViews.FindAsync(id) is { } view ? Results.Ok(view) : Results.NotFound());
+
+options:
+  - { id: a, text: "`SaveChangesAsync` returns before the order is committed in the database" }
+  - { id: b, text: "`Results.Created` sends the answer before the event is in the channel" }
+  - { id: c, text: "The channel drops the event while the service is busy with another one" }
+  - { id: d, text: "The client sometimes asks before the service has added the view's row" }
+answer: d
+
+explanation:
+  takeaway: >-
+    If the read model is updated in the background, a query right after a command can still
+    see the old state. Expect that, or read from the write side.
+  details: |
+    The POST waits until the order is saved and the event is in the channel. It doesn't wait
+    for the service that handles the event. Until that has added its row, the GET finds
+    nothing, although the order exists.
+
+    a is the tempting one, but `SaveChangesAsync` returns only after its transaction is
+    committed. The query simply reads another table. b is wrong, because the result is
+    created after both `await`s. And if the channel dropped events (c), the row would still
+    be missing a second later; without a size limit it drops nothing.
+
+    This is the price of a separate read model. Some ways to live with it: return the data of
+    the new order from the POST, read a single order from `Orders`, or answer with 202 and
+    let the client ask again. If the view must never be behind, write it in the same
+    transaction as the order.
+
+sources:
+  - kind: proof
+    title: "Materialized View pattern: Problems and considerations"
+    url: https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#problems-and-considerations
+    look_for: "The maximum staleness window is a direct consequence of the refresh interval or event-processing lag."
+    checked: 2026-12-29
+  - kind: proof
+    title: "CQRS pattern: When to use this pattern"
+    url: https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#when-to-use-this-pattern
+    look_for: "The read model is eventually consistent with the write model."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/cqrs-mediator-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check: the view lags behind until the service has run, and both sources state the lag word for word." }
+
+status: verified
