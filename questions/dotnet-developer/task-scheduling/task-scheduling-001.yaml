@@ -1,0 +1,79 @@
+id: task-scheduling-001
+roadmap: dotnet-developer
+node: task-scheduling
+concept: in-process-schedule-runs-on-every-instance
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (.NET 10) sends payment reminders with this hosted service (a
+  fragment). In the last release the API got a second instance and a slower mail
+  provider, so a round can now take 15 minutes. Since then, some customers get the same
+  reminder more than once. Why?
+
+code:
+  lang: csharp
+  text: |
+    class ReminderJob(ReminderSender sender, TimeProvider time) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(10), time);
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                // Sends each reminder that is due and then marks it as sent.
+                await sender.SendDueAsync(stoppingToken);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "Each instance runs a loop of its own, so both can send the same reminder" }
+  - { id: b, text: "`PeriodicTimer` saves all missed ticks and starts a round for each of them" }
+  - { id: c, text: "The timer starts its next round while the slow one is still sending mails" }
+  - { id: d, text: "The service is created for each scope, so one instance runs several loops" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A hosted service runs in every instance of the app, so each runs the scheduled
+    job. Let one instance claim the work, or make it safe to repeat.
+  details: |
+    Both instances start the same program, so each has a `ReminderJob` with its own
+    timer. If their rounds overlap, both can read a reminder before either of them
+    marks it, and then both send it. The slow provider makes that more likely, but it
+    isn't the cause.
+
+    The tempting answer c can't happen in this loop, because it waits for a round to
+    end before it waits for the next tick. b is wrong as well: all ticks missed in a
+    slow round count as one, and the round that follows skips what is marked. d is
+    wrong because a hosted service is a singleton.
+
+    Ways to send each reminder once:
+
+    - Let an instance claim the round or the reminder in the shared database before it
+      sends.
+    - Start the job from outside: a cron job of the platform or a scheduler with a
+      shared store.
+
+sources:
+  - kind: proof
+    title: "Background jobs guidance: Schedule-driven triggers"
+    url: https://learn.microsoft.com/en-us/azure/architecture/best-practices/background-jobs#schedule-driven-triggers
+    look_for: "If the instance that runs the scheduler is scaled out, there are several scheduler instances, and each can start a copy of the task; make scheduled tasks idempotent."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PeriodicTimer.WaitForNextTickAsync Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.periodictimer.waitfornexttickasync?view=net-10.0
+    look_for: "The timer behaves like an auto-reset event: ticks between two calls are coalesced into one."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/task-scheduling-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Each instance runs its own loop on the same reminders; both sources state it, the check rules out b c d." }
+
+status: verified

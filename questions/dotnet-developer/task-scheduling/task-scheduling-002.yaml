@@ -1,0 +1,72 @@
+id: task-scheduling-002
+roadmap: dotnet-developer
+node: task-scheduling
+concept: in-process-timer-restarts-with-the-app
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  This hosted service (a fragment) of the Shop's API (.NET 10) should delete old carts
+  once a week. The API runs as one instance and is deployed every two or three days.
+  Months later no cart has been deleted, and the log shows no error. Why?
+
+code:
+  lang: csharp
+  text: |
+    class CartCleanupJob(CartStore carts, TimeProvider time) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromDays(7), time);
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                await carts.DeleteOldAsync(stoppingToken);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "A `PeriodicTimer` can't wait longer than a day, so the loop ends at the start" }
+  - { id: b, text: "The timer remembers the last run, and it skips weeks that had a deployment" }
+  - { id: c, text: "The first tick comes after seven days, and every deployment starts from zero" }
+  - { id: d, text: "Nobody awaits `ExecuteAsync`, so its loop is cancelled when the start is over" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A timer in the app counts from the start of the process and keeps nothing over a
+    restart. For long intervals, store the time of the last run.
+  details: |
+    `PeriodicTimer` ticks for the first time after one full period. A new version of
+    the API means a new process with a new timer, which starts at zero. No process
+    here lives for seven days, so the line with the delete never runs. Nothing fails,
+    so nothing is logged.
+
+    Keep the time of the last run in the database, let the timer tick every hour, and
+    run the job when seven days have passed. A cron job outside the app works as well.
+
+    The tempting answer a doesn't fit: seven days are allowed, and in a process that
+    lives long enough the job runs every week. A period that is too long isn't silent
+    either, because the constructor throws.
+
+sources:
+  - kind: proof
+    title: "dotnet/runtime: PeriodicTimer.cs in .NET 10"
+    url: https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Threading/PeriodicTimer.cs#L69-L75
+    look_for: "The timer is created with the period as the due time too, so the first tick comes after one period."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Background jobs guidance: Observability considerations"
+    url: https://learn.microsoft.com/en-us/azure/architecture/best-practices/background-jobs#observability-considerations
+    look_for: "Alert on missed schedules: if a scheduled job doesn't run, there is no error to catch, so compare the actual run times with the expected schedule."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/task-scheduling-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The first tick comes after a full period; pinned source shows it, check re-run." }
+
+status: verified
