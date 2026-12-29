@@ -1,0 +1,79 @@
+id: http-001
+roadmap: dotnet-developer
+node: http
+concept: idempotent-methods-safe-to-retry
+area: ASP.NET Core / APIs
+level: intermediate
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A partner's client calls the Shop API (ASP.NET Core 10). Now and then the connection breaks
+  after the API has handled a request, but before the client has the response. The client
+  can't tell this from a request that never arrived. In this fragment `orders` is a list, and
+  the other three are dictionaries that hold all the entries used below. Which requests can
+  the client simply send again without a risk of changing the data of the API a second time?
+  Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders", (Order order) => orders.Add(order));
+
+    app.MapPut("/orders/{id:int}/address", (int id, Address address) =>
+        addresses[id] = address);
+
+    app.MapPatch("/products/{id:int}/stock", (int id, StockChange change) =>
+        stock[id] += change.By);
+
+    app.MapDelete("/carts/{id:int}", (int id) => carts.Remove(id));
+
+options:
+  - { id: a, text: "`POST /orders` with an order for one pack of tea" }
+  - { id: b, text: "`PUT /orders/7/address` with the new address" }
+  - { id: c, text: "`PATCH /products/3/stock` with a change of -1" }
+  - { id: d, text: "`DELETE /carts/12`, which throws the cart away" }
+answer: [b, d]
+
+explanation:
+  takeaway: >-
+    Repeat a request blindly only if doing it twice has the same effect as doing it once.
+    HTTP promises that for `PUT` and `DELETE`, but not for `POST` and `PATCH`.
+  details: |
+    A second `PUT` writes the same address again, and a second `DELETE` finds no cart to
+    remove. The answer to it may differ, and some APIs return a 404 there, but the outcome is
+    the same. That's what idempotent means.
+
+    The second `POST` adds a second order. The `PATCH` is the tempting one: it looks like an
+    update, but it says "one less", so the stock drops by two. A `PATCH` that sets the stock
+    to 41 could be repeated.
+
+    To make the `POST` safe, let the client send a key of its own with each order, and have
+    the API ignore a key it has already seen. Watch out for automatic retries too: the
+    standard resilience handler for `HttpClient` retries every method by default, `POST`
+    included, until you call `DisableForUnsafeHttpMethods` or `DisableFor`.
+
+sources:
+  - kind: proof
+    title: "RFC 9110: Idempotent Methods"
+    url: https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2
+    look_for: "PUT, DELETE and the safe methods are idempotent and can be repeated after a communication failure, even if the response differs; a client shouldn't automatically retry other methods."
+    checked: 2026-12-29
+  - kind: proof
+    title: "RFC 5789: The PATCH Method"
+    url: https://www.rfc-editor.org/rfc/rfc5789.html#section-2
+    look_for: "PATCH is neither safe nor idempotent, but a PATCH request can be written so that it is idempotent."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Build resilient HTTP apps: Disable retries for a given list of HTTP methods"
+    url: https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience#disable-retries-for-a-given-list-of-http-methods
+    look_for: "The standard resilience handler retries all HTTP methods by default, which can duplicate the data that a POST inserts; DisableFor and DisableForUnsafeHttpMethods turn that off."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/http-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [b, d], agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the stem asks about the API's data, not about the result): traced all four requests and the resilience advice; all three sources opened and confirmed; no findings." }
+
+status: verified

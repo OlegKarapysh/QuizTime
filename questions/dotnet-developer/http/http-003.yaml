@@ -1,0 +1,69 @@
+id: http-003
+roadmap: dotnet-developer
+node: http
+concept: redirect-can-turn-post-into-get
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop API (ASP.NET Core 10) has moved its orders endpoint and redirects the old address;
+  the fragment shows all of its endpoints. A client on .NET 10 still uses the old one:
+  `await client.PostAsJsonAsync("/orders", order)`. Its `HttpClient` has default settings,
+  and the order is valid. Which response does the client end up with?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders", () => Results.Redirect("/v2/orders"));
+
+    app.MapPost("/v2/orders", (Order order) => Results.Ok(order));
+
+options:
+  - { id: a, text: "200, because the client sends the same `POST` again to the new address" }
+  - { id: b, text: "405, because the client sends a `GET` without a body to the new address" }
+  - { id: c, text: "302, because the client follows a redirect only if it has sent a `GET`" }
+  - { id: d, text: "400, because the client sends a `POST` without a body to the new address" }
+answer: b
+
+explanation:
+  takeaway: >-
+    After a 301 or 302, `HttpClient` repeats a `POST` as a `GET` without its body. To move an
+    endpoint that takes data, answer 307 or 308.
+  details: |
+    `Results.Redirect` sends a 302 by default. For historical reasons HTTP allows a client to
+    turn a `POST` into a `GET` then, and `HttpClient` does, as browsers do. It drops the body
+    as well. The API has no `GET /v2/orders`, so routing answers 405 Method Not Allowed.
+
+    That's the lucky case. If `/v2/orders` also had a `GET` that lists orders, the client
+    would get a 200 and take the order for saved, although it never arrived.
+
+    The tempting answer a describes 307 and 308, which keep the method and the body:
+    `Results.Redirect("/v2/orders", preserveMethod: true)` gives a 307, and with
+    `permanent: true` as well a 308.
+
+sources:
+  - kind: proof
+    title: "RFC 9110: 302 Found"
+    url: https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.3
+    look_for: "For historical reasons a client may change POST to GET for the next request; the 307 status code avoids that."
+    checked: 2026-12-29
+  - kind: proof
+    title: "dotnet/runtime 10.0: RedirectHandler, RequestRequiresForceGet"
+    url: https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/RedirectHandler.cs#L147-L160
+    look_for: "For 300, 301 and 302 a POST becomes a GET (lines 66-74 set the method and remove the content); 307 and 308 aren't in the list."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Results.Redirect"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.results.redirect?view=aspnetcore-10.0#definition
+    look_for: "302 by default; preserveMethod gives a 307, and permanent and preserveMethod together a 308."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/http-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Read the pinned RedirectHandler source: a 302 turns POST into GET and drops the body, 307 and 308 keep it; all three sources opened and confirmed; no findings." }
+
+status: verified
