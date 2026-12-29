@@ -1,0 +1,71 @@
+id: dotnet-cli-002
+roadmap: dotnet-developer
+node: dotnet-cli
+concept: launch-settings-only-for-dotnet-run
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  You have created `Shop.Api` from the template `webapi` (.NET 10). The connection string
+  is only in `appsettings.Development.json`, and the build copies this file to the output
+  folder. No environment variables are set on your computer. The app starts with the first
+  command, but with the second one it reports that the connection string is missing. Why?
+
+code:
+  lang: shell
+  text: |
+    # in the project folder
+    dotnet run
+
+    # in the output folder bin/Debug/net10.0
+    dotnet Shop.Api.dll
+
+options:
+  - { id: a, text: "Only `dotnet run` applies `launchSettings.json`, which sets `Development`" }
+  - { id: b, text: "Only `dotnet run` starts a Debug build, which uses the `Development` file" }
+  - { id: c, text: "Only `dotnet run` starts in the project folder, where the file is read from" }
+  - { id: d, text: "Only `dotnet run` loads the user secrets, which contain the settings" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `launchSettings.json` is for starting an app during development, for example with
+    `dotnet run`. The built app doesn't read it, and without a setting it runs in `Production`.
+  details: |
+    ASP.NET Core loads `appsettings.json` and then the file for the current environment. The
+    template's launch profile sets `ASPNETCORE_ENVIRONMENT` to `Development`, and `dotnet run`
+    passes that on to the app. `dotnet Shop.Api.dll` starts the app without a profile. No
+    variable is set, so the environment is `Production`, and the Development file isn't
+    loaded.
+
+    c is the tempting one, because settings are indeed read from the folder in which the app
+    is started. But here the output folder has the same file. If you set
+    `ASPNETCORE_ENVIRONMENT=Development` for the second command, it works there too.
+
+    b is wrong, because both commands start the same Debug build, and the environment doesn't
+    depend on the configuration. d is wrong, because the connection string isn't in the user
+    secrets.
+
+    On a server, it's the same: the app doesn't get anything from `launchSettings.json`.
+
+sources:
+  - kind: proof
+    title: "ASP.NET Core runtime environments: Set the environment with the launch settings file"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/environments?view=aspnetcore-10.0#set-the-environment-with-the-launch-settings-file-launchsettingsjson
+    look_for: "The file sets the environment for local development, is only used on the local machine and isn't deployed; the CLI uses its first project profile."
+    checked: 2026-12-29
+  - kind: proof
+    title: "ASP.NET Core runtime environments: Environment variables that determine the environment"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/environments?view=aspnetcore-10.0#environment-variables-that-determine-the-runtime-environment
+    look_for: "If neither environment variable is set, the environment is Production."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/dotnet-cli-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Dotnet run applies the launch profile and the DLL doesn't, so it runs in Production; both sources state their claims on the 10.0 page." }
+
+status: verified

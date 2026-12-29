@@ -1,0 +1,72 @@
+id: dotnet-cli-001
+roadmap: dotnet-developer
+node: dotnet-cli
+concept: publish-builds-release-by-default
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A script builds, tests and publishes the Shop with the .NET 10 SDK. No configuration is
+  set in the projects or in the environment. The last command fails, because files in
+  `obj/Release` are missing. The script should publish an optimized build, and the tests
+  should have run on this same build. Which change does that?
+
+code:
+  lang: shell
+  text: |
+    dotnet build Shop.slnx
+    dotnet test Shop.slnx --no-build
+    dotnet publish src/Shop.Api --no-build -o out
+
+options:
+  - { id: a, text: "Remove `--no-build` from the command `dotnet publish`" }
+  - { id: b, text: "Add `-c Debug` to the command `dotnet publish`" }
+  - { id: c, text: "Add `-c Release` to `dotnet build` and `dotnet test`" }
+  - { id: d, text: "Move `dotnet publish` up, so that it follows the build" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `dotnet build` and `dotnet test` use the configuration Debug by default, but
+    `dotnet publish` uses Release for .NET 8 and later. In scripts, set `-c` on every command.
+  details: |
+    The first command builds Debug, and the tests run on that build. `dotnet publish` looks
+    for a Release build, and with `--no-build` it doesn't make one. With `-c Release` on the
+    first two commands, all three use the same files.
+
+    a is the tempting one, because the script then succeeds. But `dotnet publish` makes a new
+    build in Release, and no test has ever run on it. A Release build can behave differently,
+    for example if code depends on `#if DEBUG` or `Debug.Assert`.
+
+    With b, the published build is the tested one, but it isn't optimized. With d, the Release
+    build is still missing.
+
+    Write `-c Release` on `dotnet publish` too. It's the default here, but then a reader
+    doesn't have to know that.
+
+sources:
+  - kind: proof
+    title: "dotnet publish: Options"
+    url: https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish#options
+    look_for: "With the .NET 8 SDK or later, -c is Release by default for projects that target net8.0 or later."
+    checked: 2026-12-29
+  - kind: proof
+    title: "dotnet build: Options"
+    url: https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build#options
+    look_for: "The default configuration for most projects is Debug."
+    checked: 2026-12-29
+  - kind: proof
+    title: ".NET application publishing overview: Publishing basics"
+    url: https://learn.microsoft.com/en-us/dotnet/core/deploying/#publishing-basics
+    look_for: "With --no-build, use the same options for publishing that the app was built with."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/dotnet-cli-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Publish uses Release and test uses Debug, so only one configuration for all three commands works; all three sources state their claims." }
+
+status: verified
