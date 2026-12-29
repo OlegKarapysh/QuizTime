@@ -65,15 +65,10 @@ explanation:
 
 sources:
   - kind: proof
-    title: "WHATWG URL Standard: relative slash state"
-    url: https://url.spec.whatwg.org/#relative-slash-state
-    look_for: "If url is special and c is U+002F (/) or U+005C (\\), then set state to special authority ignore slashes state (a backslash only adds a validation error)."
-    checked: 2026-12-05
-  - kind: proof
-    title: "WHATWG URL Standard: special authority ignore slashes state"
-    url: https://url.spec.whatwg.org/#special-authority-ignore-slashes-state
-    look_for: "If c is neither U+002F (/) nor U+005C (\\), then set state to authority state: any mix of slashes and backslashes leads into the host."
-    checked: 2026-12-05
+    title: "OWASP Server-Side Request Forgery Prevention Cheat Sheet: URL"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#url
+    look_for: "A parser that follows the WHATWG URL Standard reads a backslash as a path separator when the scheme is special, such as http."
+    checked: 2026-12-29
   - kind: proof
     title: "Prevent open redirect attacks in ASP.NET Core: Validate return URLs in Blazor apps"
     url: https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0#validate-return-urls-in-blazor-apps
@@ -84,11 +79,16 @@ sources:
     url: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html#preventing-unvalidated-redirects-and-forwards
     look_for: "For local return URLs, use a framework helper that rejects non-local destinations, such as ASP.NET Core's LocalRedirect or IsLocalUrl."
     checked: 2026-12-05
+  - kind: further
+    title: "WHATWG URL Standard: relative slash state"
+    url: https://url.spec.whatwg.org/#relative-slash-state
+    look_for: "If url is special and c is U+002F (/) or U+005C (\\), then set state to special authority ignore slashes state (a backslash only adds a validation error)."
+    checked: 2026-12-05
 
 verification:
   method: run
   check: checks/web-vulnerabilities-002/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
-  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after fixing the Uri sentence: answer b holds, Uri and IsLocalUrl claims re-tested, all four sources confirmed. Nits: MS example is a different backslash form." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; re-tested the Uri claim; the OWASP and Learn sections together state the parsing rule, and all four sources confirmed" }
 
 status: verified
