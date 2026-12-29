@@ -1,0 +1,81 @@
+id: jwt-003
+roadmap: dotnet-developer
+node: jwt
+concept: jwt-lifetime-clock-skew
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  To limit the damage of a stolen token, the Shop's identity provider now issues access
+  tokens that expire 2 minutes after they're issued. A tester gets a new token, waits,
+  and sends it for the first time 5 minutes after it was issued, so 3 minutes after its
+  `exp`. The API on ASP.NET Core 10 is set up as in this fragment, and the clocks of all
+  machines agree. The tester gets a 200. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication().AddJwtBearer(o =>
+    {
+        o.Authority = "https://id.example.com";
+        o.Audience = "shop";
+    });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+
+    app.MapGet("/orders", () => new[] { "ORD-1", "ORD-2" })
+        .RequireAuthorization();
+
+options:
+  - { id: a, text: "The handler accepts tokens for a few minutes after `exp`, in case clocks differ" }
+  - { id: b, text: "The handler checks `exp` only if `ValidateLifetime` is set, which is off by default" }
+  - { id: c, text: "The handler gives very short-lived tokens a minimum lifetime, whatever `exp` says" }
+  - { id: d, text: "The handler starts to count the lifetime when it first sees a token, not at `iat`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    The JWT bearer handler allows five minutes of clock difference by default, so a token
+    keeps working for up to five minutes after its `exp`.
+  details: |
+    The clock of the machine that issues a token and the clock of the API rarely agree
+    exactly. So lifetime validation has a tolerance, `TokenValidationParameters.ClockSkew`,
+    which is five minutes unless you change it. It applies even when the clocks agree. A
+    2-minute token therefore works for up to 7 minutes.
+
+    The tempting answer b is wrong because `ValidateLifetime` is on by default: this API
+    refuses a token that expired ten minutes ago. That also rules out d, since it refuses
+    such a token on its first use as well. And c is out because an hour-long token gets the
+    same extra minutes.
+
+    If short lifetimes matter, set a smaller tolerance, for example
+    `o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30)`. With zero, small
+    clock differences can make the API refuse valid tokens.
+
+sources:
+  - kind: proof
+    title: "IdentityModel 8.19.2 (used by JwtBearer 10.0.16): TokenValidationParameters.DefaultClockSkew"
+    url: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.2/src/Microsoft.IdentityModel.Tokens/TokenValidationParameters.cs#L31-L35
+    look_for: "The default clock skew is 300 seconds (5 minutes). Line 138 of the same file sets ValidateLifetime to true by default."
+    checked: 2026-12-29
+  - kind: proof
+    title: "IdentityModel 8.19.2 (used by JwtBearer 10.0.16): ValidatorUtilities.ValidateLifetime"
+    url: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.2/src/Microsoft.IdentityModel.Tokens/ValidatorUtilities.cs#L46-L50
+    look_for: "A token counts as expired only when its expiry is earlier than the current time minus ClockSkew."
+    checked: 2026-12-29
+  - kind: further
+    title: "RFC 7519, section 4.1.4: \"exp\" (Expiration Time) Claim"
+    url: https://www.rfc-editor.org/info/rfc7519/#section-4.1.4
+    look_for: "Implementers MAY provide for some small leeway, usually no more than a few minutes, to account for clock skew."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/jwt-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: fail, date: 2026-12-29, notes: "Answer, check and explanation hold; the default is stated only in IdentityModel, which PLAN.md does not list as a proof source" }
+
+status: draft

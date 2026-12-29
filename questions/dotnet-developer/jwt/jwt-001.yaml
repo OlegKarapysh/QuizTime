@@ -1,0 +1,74 @@
+id: jwt-001
+roadmap: dotnet-developer
+node: jwt
+concept: signed-jwt-is-readable
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's sign-in service on .NET 10 puts a customer's internal risk score in the
+  access token, as in this fragment, so that the API doesn't have to look it up. `key` is
+  the service's signing key. The browser app then sends the token with every request.
+  Customers must not be able to find out their own score. Which change to the token
+  achieves that?
+
+code:
+  lang: csharp
+  text: |
+    var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = "https://id.example.com",
+        Audience = "shop",
+        Expires = DateTime.UtcNow.AddHours(1),
+        Claims = new Dictionary<string, object> { ["sub"] = "c-1042", ["risk_score"] = 87 },
+        SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+    });
+
+options:
+  - { id: a, text: "Sign it with an RSA private key, which only the sign-in service holds" }
+  - { id: b, text: "Leave the score out, and have the API look it up by the token's `sub`" }
+  - { id: c, text: "Send it in an `HttpOnly` cookie, which scripts on the page can't read" }
+  - { id: d, text: "Cut its lifetime to one minute, so that it expires before it's of use" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A signed JWT can be read by anyone who holds it. The signature protects it against
+    changes, not against reading, so keep secrets out of the payload.
+  details: |
+    The payload of a signed JWT is JSON in base64url, which is an encoding, not
+    encryption. Decoding it needs no key: the customer copies the token from the
+    browser's developer tools and reads `"risk_score":87`. Of these changes, only leaving the
+    score out keeps it from them.
+
+    The tempting answer a changes who can create a valid signature, not who can read the
+    payload. An RSA signature leaves the claims just as readable.
+
+    `HttpOnly` (c) hides a cookie from scripts on the page, which helps against token
+    theft through XSS. The customer still sees the cookie in the developer tools. An
+    expired token (d) is refused by the API, but its text can be read forever.
+
+    If a claim has to travel inside the token, encrypt the token (JWE) with a key that
+    only the API can use to decrypt it.
+
+sources:
+  - kind: proof
+    title: "OWASP JSON Web Token Cheat Sheet: Signed JWTs are not confidential"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html#signed-jwts-are-not-confidential
+    look_for: "The payload of a signed JWT is only base64url encoded, so anyone who gets the token can read every claim; sensitive data is best kept on the server."
+    checked: 2026-12-29
+  - kind: proof
+    title: "RFC 7519, section 12: Privacy Considerations"
+    url: https://www.rfc-editor.org/info/rfc7519/#section-12
+    look_for: "Leaving privacy-sensitive information out of a JWT is the simplest way to minimize privacy issues; encrypting the JWT is another way."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/jwt-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; every option worked out, and both sources state that a signed payload can be read" }
+
+status: verified
