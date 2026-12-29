@@ -1,0 +1,72 @@
+id: messaging-002
+roadmap: dotnet-developer
+node: messaging
+concept: dual-write-needs-outbox
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's order service (EF Core 10, PostgreSQL 16) runs this fragment. The invoice
+  service gets the message and asks the order service for the order. Sometimes the
+  answer is 404, but a second later the order is there. Why?
+
+code:
+  lang: csharp
+  text: |
+    await using var transaction = await db.Database.BeginTransactionAsync();
+
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+    await broker.PublishAsync(new OrderPlaced(order.Id));
+
+    await transaction.CommitAsync();
+
+options:
+  - { id: a, text: "The message is sent before the commit, and until then nobody else sees the order" }
+  - { id: b, text: "The broker doesn't keep the order of messages, so this one has come too early" }
+  - { id: c, text: "The request for the order gets an older state from a context that has cached it" }
+  - { id: d, text: "`SaveChangesAsync` sends no SQL before the commit, so `order.Id` is just a guess" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A message can be handled before the transaction that it belongs to is committed.
+    Publish only what's committed, with an outbox if nothing may get lost.
+  details: |
+    After `SaveChangesAsync` the order is in the database, but only this transaction
+    can see it. `PublishAsync` doesn't wait for the commit. If the invoice service is
+    fast, its question arrives before `CommitAsync` is done. If the commit fails, that
+    order never existed.
+
+    Answer d is tempting if you think that EF Core holds the `INSERT` back until the
+    commit. But `SaveChangesAsync` sends it, and the id comes from the database. A
+    wrong id would also not lead to the order a second later.
+
+    Moving `PublishAsync` below the commit removes the 404, but now a crash between
+    the two lines loses the message. An outbox solves both: save the message as a row
+    in the same transaction, and let a worker publish it after the commit.
+
+    Waiting and trying again in the invoice service only hides the problem, and it
+    can't succeed for an order that was rolled back.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Read Committed Isolation Level"
+    url: https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED
+    look_for: "A query sees only data committed before it began, never uncommitted data of another transaction."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Subscribing to events: Designing atomicity and resiliency when publishing to the event bus"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/multi-container-microservice-net-applications/subscribe-events#designing-atomicity-and-resiliency-when-publishing-to-the-event-bus
+    look_for: "Updating the database and publishing an event aren't atomic; storing the event in a table in the same transaction and publishing it afterwards solves this."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/messaging-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Other connections never see uncommitted rows; both sources state it, 404 before and 200 after the commit." }
+
+status: verified
