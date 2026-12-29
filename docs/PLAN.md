@@ -32,6 +32,7 @@ All of these were settled with Oleh; treat them as requirements, not suggestions
 | Difficulty target | 70–80% first-try accuracy per area. Above 85% for a week → harder; below 60% → easier. |
 | Where the rules live | The question-writing skill and subagents live in the repo. A small daily-picking skill lives on Oleh's claude.ai account. |
 | Roadmap scope | Every topic of the in-house .NET Developer roadmap, plus the topics this bank added itself, such as LINQ and async/await. In-house topics that cover the same ground share a node. (Changed on 2026-12-29; before that, the 41 nodes mirrored first.) |
+| Areas | Seven: C# language features; ASP.NET Core / APIs; EF Core & PostgreSQL; Async, DI & architecture; Security; Observability; Tools, DevOps & cloud. The last one also takes the .NET CLI, Git and the databases other than PostgreSQL. (Added on 2026-12-29; before that, the first six.) |
 | Roadmap app questions | `verified` and `reviewed` ones, so a node opens as soon as 3 of its questions have passed the gates. The app doesn't wait for Oleh's ratings; a question he rates 1–2 for a wrong or doubly defensible answer is quarantined and leaves the app. (Changed on 2026-12-25; before that, `reviewed` only.) |
 | Past quiz questions | The 66 questions served Oct 16 – Nov 17 are rebuilt into the bank (new ids, .NET 10 targets, full code and options) and pass all five gates like any other. Only question content is carried over, never answers or results. Rebuilt questions are not marked as seen, so they may come back in the daily quiz. |
 
@@ -82,7 +83,7 @@ id: middlewares-012                # <node-id>-<3-digit seq>, unique, never reus
 roadmap: dotnet-developer
 node: middlewares                  # must exist in roadmaps/dotnet-developer.yaml
 concept: middleware-order-wraps-later   # must exist in concepts/dotnet.yaml
-area: ASP.NET Core / APIs          # one of the six daily-quiz areas
+area: ASP.NET Core / APIs          # one of the seven daily-quiz areas
 level: advanced                    # beginner | intermediate | advanced
 type: single-choice                # single-choice | multi-choice | ordering
 targets: { dotnet: "10.0" }        # add efcore / npgsql / postgres when relevant
@@ -323,6 +324,6 @@ None of these block milestone 1.
 - [x] Choose the repo name and owner: `OlegKarapysh/QuizTime`.
 - [ ] Decide how beginner-level roadmap questions get reviewed, since Oleh's daily quiz only covers intermediate and advanced.
 - [x] Add the other in-house roadmap topics (2026-12-29).
-- [ ] Decide which area questions on topics outside the six daily-quiz areas use (Git, Docker, CI/CD, cloud and others). Every question needs an area, and those nodes have no `areas` yet.
+- [x] Decide which area questions on topics outside the first six areas use: a seventh, "Tools, DevOps & cloud" (2026-12-29).
 - [ ] Schedule the weekly batch once manual runs are stable.
 - [ ] After the first week, check whether 7 questions with three taps each fit in 10–15 minutes, using the saved timings.

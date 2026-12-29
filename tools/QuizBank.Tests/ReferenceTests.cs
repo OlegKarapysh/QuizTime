@@ -42,6 +42,16 @@ public sealed class ReferenceTests : IDisposable
     }
 
     [Fact]
+    public void Tools_devops_and_cloud_is_an_area()
+    {
+        _repo.Replace(TestRepo.RoadmapPath, "areas: [C# language features]", "areas: [\"Tools, DevOps & cloud\"]");
+        _repo.Replace(TestRepo.ConceptsPath, "area: C# language features", "area: Tools, DevOps & cloud");
+        _repo.Replace(TestRepo.QuestionPath, "area: C# language features", "area: Tools, DevOps & cloud");
+
+        Assert.Empty(_repo.Validate().Errors);
+    }
+
+    [Fact]
     public void Node_must_be_listed_on_the_concept()
     {
         _repo.Replace(TestRepo.QuestionPath, "id: csharp-001", "id: linq-001");

@@ -24,14 +24,15 @@
       "pattern": "^[0-9]+(\\.[0-9]+){0,2}$"
     },
     "area": {
-      "description": "One of the six daily-quiz areas.",
+      "description": "One of the seven daily-quiz areas.",
       "enum": [
         "C# language features",
         "ASP.NET Core / APIs",
         "EF Core & PostgreSQL",
         "Async, DI & architecture",
         "Security",
-        "Observability"
+        "Observability",
+        "Tools, DevOps & cloud"
       ]
     }
   }
