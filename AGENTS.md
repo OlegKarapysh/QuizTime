@@ -36,7 +36,7 @@ A public, verified question bank for .NET 10 developers, the tooling that verifi
 
 ## Commands
 
-Needs the .NET 10 SDK, Node 26 for the app, and Docker for database checks. Once per clone, enable the pre-commit hook: `git config core.hooksPath .githooks`. It runs gate 1 on the staged files, not the working tree.
+Needs the .NET 10 SDK, Node 26 for the app, and Docker for the database checks and the checks on container images. Once per clone, enable the pre-commit hook: `git config core.hooksPath .githooks`. It runs gate 1 on the staged files, not the working tree.
 
 This table is the canonical command list. Other docs show a subset and link here. `tools/validate`, `tools/run-checks`, `tools/check-links`, `tools/solver-input`, `tools/recheck-report` and `tools/build-app-data` print every option with `--help`.
 
@@ -94,6 +94,7 @@ Never force-push `main`, rewrite published history, or skip hooks with `--no-ver
 - `tools/Directory.Build.props` (net10.0, nullable, warnings as errors) and `tools/Directory.Packages.props` apply to everything under `tools/`. Keep file-based apps (checks, calibration checks) out of `tools/`. There they inherit both and fail with `NU1008`, and inside a project folder such as `tools/QuizBank.Tests/` the project also compiles them (`CS9298`).
 - Checks run with `dotnet run checks/<id>/check.cs`. They take `#:sdk` and `#:package Name@1.2.3` directives at the top. The first run restores packages and is slow.
 - Database checks use PostgreSQL 16 in Docker, never a local server: `tools/run-checks` starts `postgres:16.15` itself, locally and in CI. `QUIZTIME_PG` overrides it, but run-checks refuses a server that isn't 16, and local installs are often newer.
+- Checks on container images (`docker-*`) call `docker` themselves, so they need it even when `QUIZTIME_PG` is set. They build with BuildKit, give each image a name of its own and remove it at the end.
 - The bank's YAML is read with YAML 1.2 core rules: `yes` and `no` stay strings, but an unquoted `10.0` becomes a number and fails the schema. Quote versions: `dotnet: "10.0"`.
 - Merging a question to `main` as `verified` puts it in the coworker-facing app right away. Quarantining it takes it out with the next push to `main`.
 - `tools/QuizBank/App/AppData.cs` and `app/src/bank.ts` describe the same JSON. Change them together; `app/src/bank.test.ts` fails when they differ.
