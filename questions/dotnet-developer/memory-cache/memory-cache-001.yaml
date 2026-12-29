@@ -1,0 +1,63 @@
+id: memory-cache-001
+roadmap: dotnet-developer
+node: memory-cache
+concept: sliding-expiration-needs-an-absolute-cap
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 caches prices as in this fragment. Two hours ago all prices
+  were changed in the database. Products that are rarely viewed show the new price. The
+  bestseller, which gets several requests every minute, still shows the old one. Which change
+  makes sure that no price is ever more than ten minutes old?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/prices/{id:int}", (int id, IMemoryCache cache, PriceDb db) =>
+        cache.GetOrCreateAsync($"price:{id}", entry =>
+        {
+            entry.SlidingExpiration = TimeSpan.FromMinutes(10);
+            return db.LoadAsync(id);
+        }));
+
+options:
+  - { id: a, text: "Shorten the entry's `SlidingExpiration` from ten minutes to a single minute" }
+  - { id: b, text: "Set the entry's `Priority` to `CacheItemPriority.Low`, so that it's evicted first" }
+  - { id: c, text: "Read the price with `cache.TryGetValue` first, which doesn't extend its life" }
+  - { id: d, text: "Set the entry's `AbsoluteExpirationRelativeToNow` to ten minutes as well" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Every read restarts a sliding expiration, so an entry in demand never expires. Only an
+    absolute expiration limits how old a value can get.
+  details: |
+    The sliding expiration counts from the last read, not from the moment the price was
+    loaded. The rarely viewed products had ten quiet minutes and were loaded again. The
+    bestseller never does, so its entry could live until the next restart.
+
+    A shorter window (a) is the tempting fix, but with several requests a minute there isn't
+    a quiet minute either. `TryGetValue` is a read like any other and extends the entry too
+    (c). The priority only matters when the cache has to make room (b).
+
+    With both settings, whichever ends first counts, so nothing is used for longer than ten
+    minutes. If both are ten minutes, the absolute expiration alone does the same. A sliding
+    one only adds something if it's shorter: products nobody asks for then expire earlier.
+
+sources:
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: Create an instance of IMemoryCache"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#create-an-instance-of-imemorycache
+    look_for: "An item with only a sliding expiration may never expire if it's read often enough; adding an absolute expiration sets an upper bound, and whichever passes first evicts the item."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/memory-cache-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the details no longer say that equal windows drop unused entries early): traced the check's two hours for every option; the source opened and confirmed; no findings." }
+
+status: verified

@@ -1,0 +1,62 @@
+id: memory-cache-003
+roadmap: dotnet-developer
+node: memory-cache
+concept: memory-cache-evicts-only-on-use
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  No customer of the Shop should have to wait for the exchange rates, so the API (ASP.NET
+  Core 10) loads them again from an eviction callback. In this fragment `cache` is the app's
+  `IMemoryCache`, and `ReloadAsync` loads the rates and caches them again in the same way.
+  The rates are cached at 23:00. After that nothing uses the cache until a customer's request
+  reads the rates at 06:00. When does the callback run?
+
+code:
+  lang: csharp
+  text: |
+    cache.Set("rates", rates, new MemoryCacheEntryOptions()
+        .SetAbsoluteExpiration(TimeSpan.FromMinutes(5))
+        .RegisterPostEvictionCallback((_, _, _, _) => _ = ReloadAsync()));
+
+options:
+  - { id: a, text: "At 23:05, because the entry starts a timer for its own expiration time" }
+  - { id: b, text: "By 23:06, because the cache looks for expired entries once a minute" }
+  - { id: c, text: "At 06:00, because the entry is only evicted when the cache is used again" }
+  - { id: d, text: "Never, because expired entries are skipped when reading, but not evicted" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `MemoryCache` has no timer of its own. An entry past its expiration time is only noticed,
+    and its eviction callback only runs, when something uses the cache.
+  details: |
+    At 23:05 the entry expires, but no code runs. The request at 06:00 finds the expired
+    entry, gets nothing from the cache and removes the entry, and only that starts the
+    callback. So the customer has to wait after all, which the callback was meant to prevent.
+
+    The tempting answer b comes from `ExpirationScanFrequency`, which is one minute by
+    default. It's the shortest time between two scans, and a scan also starts only when the
+    cache is used.
+
+    To reload on time, use something with a timer: a `BackgroundService` with a
+    `PeriodicTimer` that sets the rates again before they expire. Or add an expiration token
+    from a `CancellationTokenSource(TimeSpan)`, whose timer evicts the entry on time and runs
+    the callback.
+
+sources:
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: Review notes about in-memory caching"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#review-notes-about-in-memory-caching
+    look_for: "Expiration doesn't happen in the background and no timer scans the cache; using the cache can trigger a scan. A CancellationTokenSource with a delay evicts the entry and fires the callbacks when it fires."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/memory-cache-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the takeaway is limited to entries past their expiration time): traced the lazy eviction and the check's three clocks; the source opened and confirmed; no findings." }
+
+status: verified
