@@ -1,0 +1,69 @@
+id: data-structures-algorithms-001
+roadmap: dotnet-developer
+node: data-structures-algorithms
+concept: priority-queue-ties-have-no-order
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's support desk answers tickets by priority, 1 first, and tickets of the same
+  priority in the order they came in. This code on .NET 10 gets the priorities right, but
+  tickets of the same priority come out in the wrong order. `incoming` holds pairs of a
+  ticket and its priority, oldest first. Which change fixes that?
+
+code:
+  lang: csharp
+  text: |
+    var queue = new PriorityQueue<string, int>();
+
+    foreach (var (ticket, priority) in incoming)
+    {
+        queue.Enqueue(ticket, priority);
+    }
+
+    while (queue.TryDequeue(out var next, out _))
+    {
+        Console.WriteLine(next);
+    }
+
+options:
+  - { id: a, text: "Add all tickets with a single `EnqueueRange` call, which keeps their order" }
+  - { id: b, text: "Give the queue a comparer that returns 1 for two tickets of equal priority" }
+  - { id: c, text: "Enqueue with the priority `(priority, number)`, and count `number` up by one" }
+  - { id: d, text: "Use a `SortedList<int, string>` with the priority as the key of each ticket" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `PriorityQueue` looks only at the priority and promises no order among equal ones. If
+    first in, first out matters, make it part of the priority.
+  details: |
+    Inside, the queue is a heap. It keeps the smallest priority at the top and moves other
+    elements around as it goes, so equal ones lose the order they were added in. A growing
+    number as the second part, `PriorityQueue<string, (int, long)>`, leaves no ties: tuples
+    compare the priority first and the number after that.
+
+    The tempting answer b also tries to break ties, but "the first one is greater" is then
+    true both ways round. The heap gets contradictory answers, and the order stays wrong.
+    `EnqueueRange` (a) builds the same kind of heap. A `SortedList` (d) can't hold two
+    tickets with the same priority: `Add` throws for the second one.
+
+    If all tickets are known up front, `incoming.OrderBy(t => t.Priority)` is enough,
+    because `OrderBy` keeps equal elements in their order.
+
+sources:
+  - kind: proof
+    title: "PriorityQueue<TElement,TPriority>: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.priorityqueue-2?view=net-10.0#remarks
+    look_for: "The type doesn't guarantee first-in-first-out semantics for elements of equal priority."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/data-structures-algorithms-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Reran the check: only the tuple priority keeps the order, the question's code, a and b mix up ties and d throws; the source opened and confirmed; no findings." }
+
+status: verified

@@ -1,0 +1,75 @@
+id: data-structures-algorithms-003
+roadmap: dotnet-developer
+node: data-structures-algorithms
+concept: sorted-set-comparer-decides-equality
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A page of the Shop shows products from the cheapest to the most expensive. `Product` is a
+  record with a `Name` and a `Price`, and the code runs on .NET 10. What does `byPrice` hold
+  at the end?
+
+code:
+  lang: csharp
+  text: |
+    var byPrice = new SortedSet<Product>(
+        Comparer<Product>.Create((x, y) => x.Price.CompareTo(y.Price)));
+
+    byPrice.Add(new Product("Tea", 5m));
+    byPrice.Add(new Product("Coffee", 8m));
+    byPrice.Add(new Product("Cocoa", 5m));
+
+options:
+  - { id: a, text: "Tea, Cocoa and Coffee, since equal prices keep the order of the `Add` calls" }
+  - { id: b, text: "Tea and Coffee, since Cocoa counts as a duplicate of Tea and isn't added" }
+  - { id: c, text: "Cocoa and Coffee, since Cocoa takes the place of Tea, which costs the same" }
+  - { id: d, text: "Cocoa, Tea and Coffee, since equal prices are then sorted by their names" }
+answer: b
+
+explanation:
+  takeaway: >-
+    In a `SortedSet` the comparer also decides what a duplicate is. If it returns 0 for two
+    different items, the second one is silently left out.
+  details: |
+    A set holds each item once. `SortedSet` doesn't use the record's `Equals` for that, it
+    only asks the comparer. For Tea and Cocoa the comparer returns 0, so they are the same
+    item to the set. `Add` keeps the first one and returns false, without an exception.
+
+    The tempting answer a mixes this up with sorting a list: `OrderBy` keeps products of equal
+    price, in their original order. A set can't, because to the set they aren't two items.
+
+    If you need the set, compare something unique last, like the name if no two products
+    share one:
+
+    `x.Price != y.Price ? x.Price.CompareTo(y.Price) : string.CompareOrdinal(x.Name, y.Name)`
+
+    The keys of a `SortedDictionary` work the same way, except that its `Add` throws. For a
+    page that's built once, `products.OrderBy(p => p.Price)` is simpler.
+
+sources:
+  - kind: proof
+    title: "SortedSet<T>.Add"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.sortedset-1.add?view=net-10.0#definition
+    look_for: "SortedSet doesn't accept duplicate elements; if the item is already in the set, Add returns false and doesn't throw."
+    checked: 2026-12-29
+  - kind: proof
+    title: "dotnet/runtime 10.0: SortedSet<T>.AddIfNotPresent"
+    url: https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Collections/src/System/Collections/Generic/SortedSet.cs#L299-L336
+    look_for: "Add calls AddIfNotPresent, which compares the item with the ones in the tree and returns false without adding it as soon as the comparer returns 0. Equals isn't called."
+    checked: 2026-12-29
+  - kind: proof
+    title: "IComparer<T>.Compare"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.icomparer-1.compare?view=net-10.0#definition
+    look_for: "A result of zero means that x equals y."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/data-structures-algorithms-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the pinned SortedSet source is cited for the comparer deciding duplicates): reran the check; all three sources opened and confirmed; no findings." }
+
+status: verified

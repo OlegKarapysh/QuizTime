@@ -1,0 +1,65 @@
+id: data-structures-algorithms-002
+roadmap: dotnet-developer
+node: data-structures-algorithms
+concept: hash-lookup-degrades-with-collisions
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop service on .NET 10 serves many tenants and keeps their orders in memory, in a
+  `Dictionary<OrderKey, Order>` with this key. One tenant has 50,000 orders. What does the
+  hash code mean for looking up one of them by its key?
+
+code:
+  lang: csharp
+  text: |
+    public readonly record struct OrderKey(int TenantId, int OrderId)
+    {
+        public override int GetHashCode() => TenantId;
+    }
+
+options:
+  - { id: a, text: "It may return another order of the tenant, since their hash codes are equal" }
+  - { id: b, text: "It stays as fast, since the dictionary adds buckets when there are too many" }
+  - { id: c, text: "It finds only the last one added, since equal hash codes replace each other" }
+  - { id: d, text: "It finds the right one, but may compare the key with all 50,000 on the way" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Equal hash codes never return the wrong entry, but they make a dictionary search one by
+    one. The hash code should use every field that makes keys differ.
+  details: |
+    The hash code only chooses the bucket. Within a bucket the dictionary compares keys with
+    `Equals`, which looks at both fields here, so the result is right (a) and nothing is
+    replaced (c). But all 50,000 orders share one hash code, so they share one bucket, and
+    a lookup walks through them until it finds its key. Adding walks through all of them, so
+    filling the dictionary slows down as well.
+
+    The tempting answer b trusts resizing. More buckets separate keys whose hash codes differ.
+    Keys with the same hash code stay together, however many buckets there are.
+
+    Here the best fix is to delete the override: a record struct computes its hash code from
+    all fields. If you write one yourself, use `HashCode.Combine(TenantId, OrderId)`.
+
+sources:
+  - kind: proof
+    title: "Dictionary<TKey,TValue>: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.dictionary-2?view=net-10.0#remarks
+    look_for: "Retrieval is close to O(1) because it's a hash table, but its speed depends on the quality of the key type's hashing algorithm."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Object.GetHashCode: Notes to Inheritors"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.object.gethashcode?view=net-10.0#notes-to-inheritors
+    look_for: "Objects that aren't equal may return the same hash code; for the best performance a hash function should give an even distribution."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/data-structures-algorithms-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Traced the lookup and the check's Equals counts; confirmed that the randomized fallback is for string keys only; both sources opened and confirmed; no findings." }
+
+status: verified
