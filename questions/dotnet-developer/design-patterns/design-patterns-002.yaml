@@ -1,0 +1,77 @@
+id: design-patterns-002
+roadmap: dotnet-developer
+node: design-patterns
+concept: decorator-must-not-resolve-itself
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  All parts of the Shop's API (.NET 10) get prices through `IPrices`. A decorator should
+  add a cache around `DbPrices`. With this fragment (`services` is `builder.Services`),
+  the container throws "A circular dependency was detected for the service of type
+  'IPrices'". Which change gives the callers cached prices?
+
+code:
+  lang: csharp
+  text: |
+    services.AddMemoryCache();
+    services.AddScoped<IPrices, DbPrices>();
+    services.AddScoped<IPrices, CachedPrices>();
+
+    class CachedPrices(IPrices inner, IMemoryCache cache) : IPrices
+    {
+        public decimal Get(int id) => cache.GetOrCreate(id, _ => inner.Get(id));
+    }
+
+options:
+  - { id: a, text: "Register `DbPrices` as itself, so that a factory for `IPrices` can pass it in" }
+  - { id: b, text: "Swap the last two lines, so that the decorator gets the class registered last" }
+  - { id: c, text: "Use `TryAddScoped` for the decorator, so that the container keeps both classes" }
+  - { id: d, text: "Register both as singletons, so that the container creates them one by one" }
+answer: a
+
+explanation:
+  takeaway: >-
+    The container gives a constructor's single `IPrices` parameter the last
+    registration, here the decorator itself. Give the decorator the wrapped class by
+    its own type.
+  details: |
+    Whoever asks for one `IPrices` gets the last registration, `CachedPrices`. Its
+    constructor asks for `IPrices` too and gets the same answer, so the container goes
+    in circles and throws.
+
+    Tell it exactly what to wrap: register the class with
+    `services.AddScoped<DbPrices>()`, and `IPrices` only with the factory `sp => new
+    CachedPrices(sp.GetRequiredService<DbPrices>(),
+    sp.GetRequiredService<IMemoryCache>())`.
+
+    The tempting answer c makes the exception go away, which looks like a fix, and so
+    does b in Production. But then `IPrices` is `DbPrices`, and nothing is cached:
+    `TryAddScoped` skips the decorator, because the service type is already there. In
+    Development, b still fails at startup, because the app checks all registrations
+    there.
+
+    A lifetime decides how long an object lives, not which class is chosen, so d still
+    throws.
+
+sources:
+  - kind: proof
+    title: "Service registration: registration methods"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/service-registration#registration-methods
+    look_for: "A single service resolves to the last registered implementation; TryAdd registers only if there is no implementation yet; a factory such as sp => new ... decides itself what it creates."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Generic Host in ASP.NET Core: default builder settings"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/host/generic-host?view=aspnetcore-10.0#configure-default-builder-settings
+    look_for: "The default builder enables scope validation and dependency validation when the environment is Development."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/design-patterns-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "A factory for IPrices with DbPrices registered as itself breaks the cycle; both sources support it, check re-run in both environments." }
+
+status: verified

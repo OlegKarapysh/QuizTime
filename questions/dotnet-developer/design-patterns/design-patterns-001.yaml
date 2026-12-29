@@ -1,0 +1,72 @@
+id: design-patterns-001
+roadmap: dotnet-developer
+node: design-patterns
+concept: lazy-caches-the-factory-exception
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  This class (a fragment) is a singleton in the Shop's API (.NET 10). `Load` calls the
+  rate service, which was down for a minute at the first use this morning. The service
+  works again, but every call to `GetRate` still fails with the same
+  `HttpRequestException` until the API is restarted. Why?
+
+code:
+  lang: csharp
+  text: |
+    class RateTable(RateClient client)
+    {
+        private readonly Lazy<Dictionary<string, decimal>> _rates = new(() => client.Load());
+
+        public decimal GetRate(string currency) => _rates.Value[currency];
+    }
+
+options:
+  - { id: a, text: "`Lazy<T>` keeps the exception of the first call and throws it again each time" }
+  - { id: b, text: "The DI container keeps the failed attempt to create `RateTable` as its singleton" }
+  - { id: c, text: "`Lazy<T>` calls `Load` each time, but the client has stored the failed answer" }
+  - { id: d, text: "`Load` runs each time, but `HttpClient` still uses the connection that broke then" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A `Lazy<T>` with a factory runs it once by default, also when it throws: the exception
+    is cached and thrown again for every later `Value`.
+  details: |
+    In the default mode, `ExecutionAndPublication`, all threads must see the same
+    result, and an exception counts as a result too. So `Load` ran once this morning
+    and never again.
+
+    The tempting answers c and d look in the wrong place. The rate service isn't
+    called at all after the first failure, which its logs would show. b is wrong
+    because creating `RateTable` doesn't call `Load`, so the container has a working
+    object.
+
+    With `new Lazy<T>(factory, LazyThreadSafetyMode.PublicationOnly)` an exception
+    isn't kept, and the next call tries again. The price is that several threads may
+    run `Load` at the same time until one has finished.
+
+    For rates that change, a cache with an expiration time fits better anyway, because
+    this class never loads new ones.
+
+sources:
+  - kind: proof
+    title: "Lazy<T> Class: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.lazy-1?view=net-10.0#remarks
+    look_for: "With a factory method, exceptions are cached: the same exception is thrown on every later access of Value. With PublicationOnly they are never cached."
+    checked: 2026-12-29
+  - kind: proof
+    title: "LazyThreadSafetyMode Enum"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.threading.lazythreadsafetymode?view=net-10.0
+    look_for: "ExecutionAndPublication and None cache an exception of the initialization method, PublicationOnly doesn't, and there several threads may run the method at once."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/design-patterns-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The default Lazy mode caches the exception; both sources state it." }
+
+status: verified
