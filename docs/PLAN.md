@@ -31,7 +31,7 @@ All of these were settled with Oleh; treat them as requirements, not suggestions
 | Question Labels | Area and difficulty are shown before answering. Review questions are not marked as reviews. |
 | Difficulty target | 70–80% first-try accuracy per area. Above 85% for a week → harder; below 60% → easier. |
 | Where the rules live | The question-writing skill and subagents live in the repo. A small daily-picking skill lives on Oleh's claude.ai account. |
-| Roadmap scope | Start with the 41 mirrored nodes. |
+| Roadmap scope | Every topic of the in-house .NET Developer roadmap, plus the topics this bank added itself, such as LINQ and async/await. In-house topics that cover the same ground share a node. (Changed on 2026-12-29; before that, the 41 nodes mirrored first.) |
 | Roadmap app questions | `verified` and `reviewed` ones, so a node opens as soon as 3 of its questions have passed the gates. The app doesn't wait for Oleh's ratings; a question he rates 1–2 for a wrong or doubly defensible answer is quarantined and leaves the app. (Changed on 2026-12-25; before that, `reviewed` only.) |
 | Past quiz questions | The 66 questions served Oct 16 – Nov 17 are rebuilt into the bank (new ids, .NET 10 targets, full code and options) and pass all five gates like any other. Only question content is carried over, never answers or results. Rebuilt questions are not marked as seen, so they may come back in the daily quiz. |
 
@@ -53,7 +53,7 @@ One public repo holds the bank, the checks, the tooling, the skill and the roadm
 ```
 <repo>/
 ├─ docs/PLAN.md                         # this plan
-├─ roadmaps/dotnet-developer.yaml       # roadmap mirror, 41 of 96 nodes
+├─ roadmaps/dotnet-developer.yaml       # roadmap: the in-house topics plus our own
 ├─ concepts/dotnet.yaml                 # concept registry
 ├─ questions/dotnet-developer/<node-id>/<question-id>.yaml
 ├─ checks/<question-id>/check.cs        # runnable check (or check.sql)
@@ -181,7 +181,7 @@ The `write-quiz-batch` skill runs once a week in Claude Code and ends with one P
 1. **Load the latest export** from `private/`. If there is none yet, use the bootstrap targets below.
 2. **Apply ratings.** Quality 4–5 on a verified question → `reviewed`. Quality 1–2 → `quarantined` with its reason, then fix or retire. Value ratings never go into the repo; they only steer planning.
 3. **Plan the batch.**
-   - New slots: 35 a week (5 a day). Three a day target weak spots: lowest first-try accuracy and confident misses first, Observability and Security weighted up, Async/DI down, difficulty steered toward the 70–80% target. Two a day fill roadmap gaps: the mirrored nodes with the fewest verified intermediate or advanced questions.
+   - New slots: 35 a week (5 a day). Three a day target weak spots: lowest first-try accuracy and confident misses first, Observability and Security weighted up, Async/DI down, difficulty steered toward the 70–80% target. Two a day fill roadmap gaps: the nodes with the fewest verified intermediate or advanced questions.
    - Reviews: one unseen question for every concept falling due in the next 7 days.
    - Spare: about 20% extra for questions that fail gates.
    - Value ratings shift topics and formats toward what Oleh found useful.
@@ -286,7 +286,7 @@ One JSON file a week carries Oleh's answers, ratings and concept schedule into t
 
 A static app in `app/`, deployed to GitHub Pages, lets coworkers self-assess per roadmap node using `verified` and `reviewed` questions.
 
-- Shows the roadmap tree (the 41 mirrored nodes). Each node has a quiz of 3–15 questions depending on its depth; a node with fewer than 3 of those questions shows "coming soon".
+- Shows the whole roadmap tree. Each node has a quiz of 3–15 questions depending on its depth; a node with fewer than 3 of those questions shows "coming soon".
 - Results stay in the browser's localStorage only. No backend, accounts or tracking.
 - After a quiz, gaps are listed with the questions' sources, so each gap links to its reading.
 - Each node has a stable deep link (`#/dotnet-developer/<node-id>`), so the in-house roadmap app can link in later.
@@ -322,6 +322,7 @@ None of these block milestone 1.
 
 - [x] Choose the repo name and owner: `OlegKarapysh/QuizTime`.
 - [ ] Decide how beginner-level roadmap questions get reviewed, since Oleh's daily quiz only covers intermediate and advanced.
-- [ ] Add the other 55 roadmap nodes, ideally from an export of the in-house app.
+- [x] Add the other in-house roadmap topics (2026-12-29).
+- [ ] Decide which area questions on topics outside the six daily-quiz areas use (Git, Docker, CI/CD, cloud and others). Every question needs an area, and those nodes have no `areas` yet.
 - [ ] Schedule the weekly batch once manual runs are stable.
 - [ ] After the first week, check whether 7 questions with three taps each fit in 10–15 minutes, using the saved timings.

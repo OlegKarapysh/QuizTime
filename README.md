@@ -11,7 +11,7 @@ The full plan, decisions and milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 | Path | What it holds |
 | --- | --- |
-| `roadmaps/<roadmap>.yaml` | Roadmap mirror: the nodes questions attach to |
+| `roadmaps/<roadmap>.yaml` | The roadmap: the nodes questions attach to |
 | `concepts/<domain>.yaml` | Concept registry: one entry per idea; every question tests exactly one |
 | `questions/<roadmap>/<node>/<id>.yaml` | One question each: stem, options, answer, explanation, sources, verification |
 | `checks/<id>/check.cs` | Runnable check for a question (a .NET 10 file-based app), or `check.sql` |
