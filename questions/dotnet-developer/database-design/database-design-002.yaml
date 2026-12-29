@@ -1,0 +1,70 @@
+id: database-design-002
+roadmap: dotnet-developer
+node: database-design
+concept: composite-index-needs-its-first-column
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  The table `orders` of the Shop has millions of rows, and this is its only index
+  besides the primary key. The daily report below is slow on PostgreSQL 16, because it
+  reads the whole table or the whole index. Which change lets it read only the rows of
+  that day?
+
+code:
+  lang: sql
+  text: |
+    CREATE INDEX orders_customer_created
+        ON orders (customer_id, created_at);
+
+    SELECT count(*) AS orders, sum(total) AS total
+    FROM orders
+    WHERE created_at >= '2026-12-28'
+      AND created_at < '2026-12-29';
+
+options:
+  - { id: a, text: "Recreate this index with `created_at DESC`, so that new orders come first" }
+  - { id: b, text: "Add an index that starts with `created_at`, so that a day's rows are together" }
+  - { id: c, text: "Compare `created_at::date` with the day, so that one condition is enough" }
+  - { id: d, text: "Run `ANALYZE orders`, so that PostgreSQL knows how few orders match it" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A B-tree index is sorted by its first column. On PostgreSQL 16, a query without a
+    condition on it can't jump to its rows and needs another index.
+  details: |
+    In this index the orders are sorted by customer, and only within one customer by
+    date. The orders of one day are spread over all customers, like all people named
+    Ann in a phone book sorted by last name. So PostgreSQL 16 has to read the whole
+    table, or the whole index, to find them.
+
+    With an index on `created_at` the orders of a day are neighbours. The old index is
+    still right for "the orders of customer 7 since May", which has a condition on its
+    first column.
+
+    The tempting answer a changes only the order within each customer. c doesn't help
+    either, and even an index on `created_at` couldn't be used for the converted
+    value.
+
+    `ANALYZE` helps the planner choose between ways that exist. Here a good one is
+    missing.
+
+    If no query needs the old index, replace it: every index makes writes slower.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Multicolumn Indexes"
+    url: https://www.postgresql.org/docs/16/indexes-multicolumn.html
+    look_for: "A multicolumn B-tree index is most efficient with conditions on its leading (leftmost) columns; conditions on columns to the right don't reduce the part of the index that is scanned."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/database-design-002/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only an index that starts with created_at limits the scan in PostgreSQL 16; source states it, a c d still read everything." }
+
+status: verified
