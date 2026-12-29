@@ -1,0 +1,70 @@
+id: metrics-004
+roadmap: dotnet-developer
+node: metrics
+concept: observable-callback-returns-total
+area: Observability
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop mailer on .NET 10 creates one `EmailMetrics` at startup and calls `Sent` for each
+  email. The OpenTelemetry .NET 1.22 SDK collects and exports the metric once a minute,
+  with its default cumulative temporality. In the first three minutes 10, 5 and 8 emails
+  are sent. Which totals does the SDK export for `shop.emails.sent` after each of the
+  three minutes?
+
+code:
+  lang: csharp
+  text: |
+    public sealed class EmailMetrics
+    {
+        static readonly Meter Meter = new("Shop.Email");
+        long _sent;
+
+        public EmailMetrics() => Meter.CreateObservableCounter(
+            "shop.emails.sent",
+            () => Interlocked.Exchange(ref _sent, 0));
+
+        public void Sent() => Interlocked.Increment(ref _sent);
+    }
+
+options:
+  - { id: a, text: "10, 15 and 23: the SDK adds each value that the callback returns to the total" }
+  - { id: b, text: "0, 0 and 0: the callback sets the field to 0 before the SDK reads the value" }
+  - { id: c, text: "10, 10 and 10: the SDK ignores a counter value that is lower than the last" }
+  - { id: d, text: "10, 5 and 8: the SDK takes each value that the callback returns as the total" }
+answer: d
+
+explanation:
+  takeaway: >-
+    The callback of an observable counter must return the running total, not the change
+    since the last collection. The SDK exports the returned value as the total.
+  details: |
+    With a `Counter<T>` you report changes, and the SDK adds them up. With an
+    `ObservableCounter<T>` you keep the total yourself. At each collection the SDK calls
+    the callback and takes the returned value as the total so far. This callback also
+    resets the field, so it returns only the emails since the last collection, and 10, 5
+    and 8 are exported as if they were totals.
+
+    The tempting answer a mixes up the two instruments. To export 10, 15 and 23, return
+    `Volatile.Read(ref _sent)` and don't reset the field.
+
+    b is wrong because `Interlocked.Exchange` returns the value from before the reset. c
+    is wrong because the SDK exports the lower value as it is. That a counter should only
+    go up is a rule for your callback.
+
+sources:
+  - kind: proof
+    title: "Creating metrics: Types of instruments"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-instrumentation#types-of-instruments
+    look_for: "ObservableCounter: the caller is responsible for maintaining the aggregated total, and the tool reports the values that the callback returns unchanged as the totals. ObservableUpDownCounter works the same way."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/metrics-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second audit after the stem and options were rewritten: callback values worked out by hand and matched to the check and its two controls; the source says the values are reported unchanged as the totals." }
+
+status: verified

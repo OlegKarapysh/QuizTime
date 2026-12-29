@@ -1,0 +1,76 @@
+id: linq-003
+roadmap: dotnet-developer
+node: linq
+concept: orderby-starts-a-new-sort
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop job sorts orders before it prints their ids. What does this complete program
+  print?
+
+code:
+  lang: csharp
+  text: |
+    Order[] orders =
+    [
+        new("A", Priority: 2, Total: 40m),
+        new("B", Priority: 1, Total: 90m),
+        new("C", Priority: 2, Total: 15m),
+        new("D", Priority: 1, Total: 40m),
+    ];
+
+    var sorted = orders
+        .OrderBy(o => o.Priority)
+        .OrderBy(o => o.Total);
+
+    Console.WriteLine(string.Join(" ", sorted.Select(o => o.Id)));
+
+    record Order(string Id, int Priority, decimal Total);
+
+options:
+  - { id: a, text: "D B C A" }
+  - { id: b, text: "C A D B" }
+  - { id: c, text: "B D A C" }
+  - { id: d, text: "C D A B" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A second `OrderBy` starts a new sort. The earlier order survives only among equal
+    keys, because the sort is stable. Use `ThenBy` to add a second key.
+  details: |
+    The first `OrderBy` gives B, D, A, C. The second one sorts that sequence by total: C
+    (15) comes first, then the two orders of 40, then B (90).
+
+    LINQ to Objects sorts are stable: elements with equal keys keep the order they came
+    in. D stood before A after the first sort, so it still does, and the result is
+    `C D A B`. `C A D B` would be the order by total alone, with the tie in the order of
+    the array.
+
+    The tempting `D B C A` is sorted by priority, then by total. That takes
+    `.OrderBy(o => o.Priority).ThenBy(o => o.Total)`: `ThenBy` only orders elements that
+    the earlier keys left equal. With two `OrderBy` calls the last one decides, and the
+    priority is no more than a tiebreaker.
+
+sources:
+  - kind: proof
+    title: "Enumerable.OrderBy method: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.orderby?view=net-10.0#system-linq-enumerable-orderby-2(system-collections-generic-ienumerable((-0))-system-func((-0-1)))
+    look_for: "Calling OrderBy on the result of an OrderBy introduces a new primary ordering that ignores the previously established ordering; the method performs a stable sort, so elements with equal keys keep their order."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Sorting data (C#): Methods"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/linq/standard-query-operators/sorting-data#methods
+    look_for: "The table lists OrderBy as sorting values in ascending order and ThenBy as performing a secondary sort in ascending order."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/linq-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Order worked out by hand and with a rerun of the check; both sources state the new primary order and the stable sort." }
+
+status: verified

@@ -1,0 +1,75 @@
+id: model-binding-validation-003
+roadmap: dotnet-developer
+node: model-binding-validation
+concept: required-on-value-type-never-fails
+area: ASP.NET Core / APIs
+level: advanced
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 has an `[ApiController]` with default options. Its action
+  for `POST /lines` takes this type from the JSON body. A client that forgot the discount
+  posted `{"sku":"A-1"}`, got a 200, and the line was saved with a discount of 0. Which
+  declarations of `Discount` make that request fail with a 400, while
+  `{"sku":"A-1","discount":0}` is still accepted? Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    public class OrderLineRequest
+    {
+        public string Sku { get; set; } = "";
+        public decimal Discount { get; set; }
+    }
+
+options:
+  - { id: a, text: "`[Required] public decimal Discount { get; set; }`" }
+  - { id: b, text: "`[Required] public decimal? Discount { get; set; }`" }
+  - { id: c, text: "`[BindRequired] public decimal Discount { get; set; }`" }
+  - { id: d, text: "`[JsonRequired] public decimal Discount { get; set; }`" }
+  - { id: e, text: "`public required decimal Discount { get; set; }`" }
+answer: [b, d, e]
+
+explanation:
+  takeaway: >-
+    For a number, `[Required]` rejects only null, and a plain `decimal` is never null.
+    Make it nullable and keep `[Required]`, or use `required` or `[JsonRequired]`.
+  details: |
+    When the JSON has no `discount`, the serializer leaves the property at its default, 0.
+    Validation runs after that and can't tell this 0 from one that was sent. That's why
+    `[Required]` on a plain `decimal` (a), the tempting answer, never fails.
+
+    With `decimal?` (b) a missing discount stays null, and `[Required]` rejects it.
+
+    `[JsonRequired]` (d) and the C# modifier `required` (e) mean the same to
+    System.Text.Json: the property must be in the JSON, or deserialization fails. MVC
+    turns that into a 400 too. A value of 0 passes, because only its presence counts.
+
+    `[BindRequired]` (c) works for form data and other values that model binding reads.
+    JSON bodies are read by an input formatter, which ignores it.
+
+sources:
+  - kind: proof
+    title: "Model validation in ASP.NET Core MVC: [Required] validation on the server"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/models/validation?view=aspnetcore-10.0#required-validation-on-the-server
+    look_for: "A required value is considered missing if the property is null. A non-nullable field is always valid, and the [Required] attribute's error message is never displayed."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Require properties for deserialization (System.Text.Json)"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/required-properties
+    look_for: "If a required property is not present, Deserialize throws a JsonException. The C# required modifier and [JsonRequired] are equivalent for the serializer."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Model binding in ASP.NET Core: No source for a model property"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/models/model-binding?view=aspnetcore-10.0#no-source-for-a-model-property
+    look_for: "[BindRequired] applies to model binding from posted form data, not from JSON or XML data in a request body, which is handled by input formatters."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/model-binding-validation-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [b, d, e], agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Second audit after the takeaway fix: check rerun with the same statuses for every option; all three sources state the claims." }
+
+status: verified

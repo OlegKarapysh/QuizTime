@@ -1,0 +1,80 @@
+id: ef-core-003
+roadmap: dotnet-developer
+node: ef-core
+concept: query-filter-call-overwrites
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0" }
+
+stem: |
+  A multi-tenant Shop API on EF Core 10 with the Npgsql provider kept tenants apart with
+  the first `HasQueryFilter` call. For soft deletion the team has now added the second
+  one. The table has four orders: 1 (tenant 1), 2 (tenant 1, deleted), 3 (tenant 2) and 4
+  (tenant 2, deleted). What does `db.Orders.ToListAsync()` return when `db.TenantId` is 1?
+
+code:
+  lang: csharp
+  text: |
+    class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+    {
+        public int TenantId { get; set; }
+        public DbSet<Order> Orders => Set<Order>();
+
+        protected override void OnModelCreating(ModelBuilder model)
+        {
+            model.Entity<Order>().HasQueryFilter(o => o.TenantId == TenantId);
+            model.Entity<Order>().HasQueryFilter(o => !o.IsDeleted);
+        }
+    }
+
+    class Order
+    {
+        public int Id { get; set; }
+        public int TenantId { get; set; }
+        public bool IsDeleted { get; set; }
+    }
+
+options:
+  - { id: a, text: "Orders 1 and 3: the second call replaces the filter that the first one set" }
+  - { id: b, text: "Orders 1 and 2: the filter of the first call stays, and the second is ignored" }
+  - { id: c, text: "Order 1 only: EF Core combines the filters of both calls with a logical AND" }
+  - { id: d, text: "Nothing, it throws: an entity type can't have two filters without a name" }
+answer: a
+
+explanation:
+  takeaway: >-
+    An entity type has only one unnamed query filter, so the last `HasQueryFilter` call
+    wins. Combine the conditions with `&&`, or give each filter a name (new in EF Core
+    10).
+  details: |
+    `HasQueryFilter` without a name sets the filter of the entity type. It doesn't add to
+    it. After the second call only `!o.IsDeleted` is left, so the deleted orders are
+    hidden and order 3 of tenant 2 shows up for tenant 1. No exception tells you that the
+    tenant filter is gone.
+
+    The tempting answer c is what the team wanted. It takes one call with
+    `o => o.TenantId == TenantId && !o.IsDeleted`, or two named filters:
+    `HasQueryFilter("Tenant", ...)` and `HasQueryFilter("SoftDelete", ...)`. With names, a
+    query can also turn off one of them, such as `IgnoreQueryFilters(["SoftDelete"])`, and
+    the tenants stay apart.
+
+sources:
+  - kind: proof
+    title: "EF Core: Global Query Filters, Using multiple query filters"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/filters#using-multiple-query-filters
+    look_for: "Calling HasQueryFilter with a simple filter overwrites any previous filter; to define multiple filters on one entity type, they must be named."
+    checked: 2026-12-28
+  - kind: further
+    title: "EF Core: Global Query Filters, Disabling filters"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/filters#disabling-filters
+    look_for: "IgnoreQueryFilters disables all filters; starting with EF 10, a list of filter names disables only those."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/ef-core-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Overwrite confirmed in the docs and the check; the suggested fixes are covered by its controls; no other option is defensible." }
+
+status: verified

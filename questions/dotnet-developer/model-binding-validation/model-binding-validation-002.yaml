@@ -1,0 +1,73 @@
+id: model-binding-validation-002
+roadmap: dotnet-developer
+node: model-binding-validation
+concept: minimal-api-validation-opt-in
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A team moves an endpoint of its Shop API (ASP.NET Core 10) from an `[ApiController]`
+  controller to a minimal API and keeps the request type. The code is all of the new
+  Program.cs, except that it starts after `builder` was created with
+  `WebApplication.CreateBuilder(args)` and leaves out the usings and the final
+  `app.Run()`. A client posts `{"sku":"A-1","quantity":0}` to `/orders` as
+  `application/json`. What does it get?
+
+code:
+  lang: csharp
+  text: |
+    var app = builder.Build();
+
+    app.MapPost("/orders", (CreateOrder order) =>
+        Results.Ok($"{order.Quantity} x {order.Sku}"));
+
+    public record CreateOrder(
+        [Required] string Sku,
+        [Range(1, 100)] int Quantity);
+
+options:
+  - { id: a, text: "200 with `0 x A-1`, because nothing in this app checks the `[Range]` attribute" }
+  - { id: b, text: "400 with validation errors, because `[Range]` is checked before the handler runs" }
+  - { id: c, text: "400 without details, because 0 can't be bound to a parameter that has a `[Range]`" }
+  - { id: d, text: "500, because the `[Range]` check fails in the handler with a `ValidationException`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Minimal APIs don't check validation attributes by default. In .NET 10, call
+    `builder.Services.AddValidation()` to have them checked before the handler and get a
+    400.
+  details: |
+    `[Required]` and `[Range]` are only metadata. Somebody has to read them. In a
+    controller with `[ApiController]`, MVC validates the bound model and answers 400 on
+    its own. Minimal APIs bind the JSON body and call the handler: 0 is a valid `int`, so
+    binding succeeds and the handler runs with a quantity of 0.
+
+    The tempting answer b is what the old controller did, and what this app does once
+    `AddValidation()` is called. It registers the validation services and adds an endpoint
+    filter that validates the parameters and returns 400 with the errors.
+
+    So a move from controllers to minimal APIs can drop validation without a compiler
+    error or a warning at startup. A test that posts a bad request catches it.
+
+sources:
+  - kind: proof
+    title: "What's new in ASP.NET Core in .NET 10: Enable built-in validation support for Minimal APIs"
+    url: https://learn.microsoft.com/en-us/aspnet/core/release-notes/aspnetcore-10.0?view=aspnetcore-10.0#enable-built-in-validation-support-for-minimal-apis
+    look_for: "Built-in validation is enabled by calling AddValidation, which registers the required services; an endpoint filter that performs the validation is added for each endpoint."
+    checked: 2026-12-28
+  - kind: proof
+    title: "Create web APIs with ASP.NET Core: Automatic HTTP 400 responses"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/?view=aspnetcore-10.0#automatic-http-400-responses
+    look_for: "The [ApiController] attribute makes model validation errors automatically trigger an HTTP 400 response."
+    checked: 2026-12-28
+
+verification:
+  method: run
+  check: checks/model-binding-validation-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-28 }
+  audit: { verdict: pass, date: 2026-12-28, notes: "Check rerun: 200 without AddValidation, 400 with it and with [ApiController]; the stem rules out a hidden AddValidation; both sources state the claims." }
+
+status: verified
