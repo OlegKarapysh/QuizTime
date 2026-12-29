@@ -1,0 +1,78 @@
+id: sql-injection-002
+roadmap: dotnet-developer
+node: sql-injection
+concept: parameter-protects-one-statement
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop API uses Npgsql 10 on PostgreSQL 16. It searches with
+  `SELECT * FROM find_products(@term)`, where `term` is a real Npgsql parameter that holds
+  the customer's search text. Products with `visible = false` must stay hidden, but a
+  tester found a search text that lists them. Which change stops that?
+
+code:
+  lang: sql
+  text: |
+    CREATE FUNCTION find_products(term text) RETURNS SETOF products
+    LANGUAGE plpgsql AS $$
+    BEGIN
+        RETURN QUERY EXECUTE
+            'SELECT * FROM products
+             WHERE visible AND name ILIKE ''%' || term || '%''';
+    END $$;
+
+options:
+  - { id: a, text: "Declare `term` as `varchar(20)`, so that it's too short to hold an attack" }
+  - { id: b, text: "Mark the function `STABLE`, so that the SQL inside it can only read data" }
+  - { id: c, text: "Prepare the command in the API, so that its SQL is fixed before `term` arrives" }
+  - { id: d, text: "Pass `term` to `EXECUTE` with `USING`, so that it isn't part of the SQL text" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A parameter protects only the statement it's sent with. A function that pastes its raw
+    arguments into SQL text is injectable, however safely you call it.
+  details: |
+    The API's own statement is safe: `term` reaches the function as a value. The function
+    then pastes that value into a new string, and `EXECUTE` parses the string as SQL.
+    With `' OR true --` the condition becomes `visible AND name ILIKE '%' OR true`, and
+    every product matches. In d the string says `ILIKE $1`, and
+    `USING '%' || term || '%'` passes the pattern as a value.
+
+    The tempting answer c fixes the text of the outer statement, which was never the
+    problem. The inner one is still built on each call.
+
+    PostgreSQL ignores a length limit on a function's argument (a), and the attack has only
+    12 characters. `STABLE` (b) keeps the function from changing data, but the attack only
+    reads.
+
+    This function doesn't need `EXECUTE` at all: a plain
+    `RETURN QUERY SELECT ... ILIKE '%' || term || '%'` treats `term` as a value too.
+
+sources:
+  - kind: further
+    title: "PostgreSQL 16: CREATE FUNCTION, Notes"
+    url: https://www.postgresql.org/docs/16/sql-createfunction.html#SQL-CREATEFUNCTION-NOTES
+    look_for: "CREATE FUNCTION discards type modifiers in parentheses: an argument declared as varchar(10) is the same as varchar."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Executing Dynamic Commands"
+    url: https://www.postgresql.org/docs/16/plpgsql-statements.html#PLPGSQL-STATEMENTS-EXECUTING-DYN
+    look_for: "Values passed with USING are referenced as $1, $2 in the command string; this is much less prone to SQL injection than inserting them as text."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP SQL Injection Prevention Cheat Sheet: SQL Injection inside stored Procedures and Functions"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html#sql-injection-inside-stored-procedures-and-functions
+    look_for: "Binding a procedure's arguments protects the call, not dynamic SQL that's built inside the procedure; values there must be bound separately."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/sql-injection-002/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; worked out the injected query and each option by hand, and all three sources state the claim" }
+
+status: verified

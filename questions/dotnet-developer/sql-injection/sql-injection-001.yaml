@@ -1,0 +1,78 @@
+id: sql-injection-001
+roadmap: dotnet-developer
+node: sql-injection
+concept: sql-parameter-is-only-a-value
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  Customers of the Shop can choose the column that a product list is sorted by. The API
+  uses Npgsql 10 on PostgreSQL 16. In this fragment `dataSource` is an `NpgsqlDataSource`,
+  and `sort` is a string taken straight from the query string. What happens when `sort`
+  is `price`?
+
+code:
+  lang: csharp
+  text: |
+    await using var command = dataSource.CreateCommand(
+        "SELECT name, price FROM products ORDER BY @sort");
+    command.Parameters.AddWithValue("sort", sort);
+
+    await using var reader = await command.ExecuteReaderAsync();
+
+options:
+  - { id: a, text: "The rows come back sorted by price, and no input can change the SQL" }
+  - { id: b, text: "No input can change the SQL, but the query doesn't sort by the price" }
+  - { id: c, text: "PostgreSQL rejects the query, as `ORDER BY` can't take a parameter" }
+  - { id: d, text: "The rows come back sorted by price, but `sort` can change the SQL" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A parameter is always a value, never a column name. To sort by a column the user
+    picks, map their choice to column names fixed in your code.
+  details: |
+    PostgreSQL gets the text `price` separately, as a value. `ORDER BY @sort` then sorts by
+    that text, which is the same for every row. So all rows are equal, and they come back in
+    whatever order suits the database.
+
+    The Npgsql docs warn that a parameter in place of a table or column name "will fail".
+    After `FROM` that's an error, but not here (c): PostgreSQL accepts the parameter as an
+    expression to sort by, so the failure is silent.
+
+    The tempting answer a treats the parameter as if the word stood in the SQL. If it did,
+    `sort` could change the statement too, and parameters wouldn't prevent injection.
+
+    Don't "fix" it by concatenating `sort` into the string. That's injectable. Choose the
+    SQL in code instead:
+
+    `var column = sort switch { "price" => "price", _ => "name" };`
+
+    A sort direction (`ASC`, `DESC`) needs the same treatment.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: SELECT, ORDER BY Clause"
+    url: https://www.postgresql.org/docs/16/sql-select.html#SQL-ORDERBY
+    look_for: "ORDER BY can sort by an expression, not only by a column name; rows that are equal according to all of them are returned in an implementation-dependent order."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Npgsql basic usage: Parameters"
+    url: https://www.npgsql.org/doc/basic-usage.html#parameters
+    look_for: "Parameter data is sent to PostgreSQL separately from the SQL and is never interpreted as SQL. A parameter can't stand for a table or column name; the explanation says how that fails here."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP SQL Injection Prevention Cheat Sheet: Allow-List Input Validation"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html#allow-list-input-validation
+    look_for: "Parameter markers stand for data values, not for table names, column names or keywords such as ASC and DESC; map the user's choice to a small set of values owned by the application."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/sql-injection-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; the text sorts every row as equal without an error, and all three sources state what they're cited for" }
+
+status: verified
