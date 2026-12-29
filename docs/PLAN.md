@@ -138,6 +138,8 @@ Rules:
 A question tests understanding of one concept through a realistic scenario or code, and nothing about it should give the answer away.
 
 - **No trivia.** Don't ask for namespace names, signatures or flags that people look up instead of knowing.
+- **Worth knowing.** A working .NET developer would plausibly meet the behavior in ordinary code, or it's rare but costly to miss. Being surprising isn't enough.
+- **More than "what happens".** At least 40% of a batch asks for a cause or a fix (why does this happen, which change solves it), not only what the code does or prints.
 - **Neutral names only:** Shop, Orders, Billing and similar. Never client or project names, because the repo is public. `private/denylist.txt` lists names the lint must reject.
 - **State versions and config** whenever the behavior depends on them.
 - **Options:** 4 for single-choice, each a full, plausible answer in the same structure. Within a question, the longest option is at most 1.3× the shortest. Across a batch, the correct option is the longest in at most 35% of questions (chance is 25%).
@@ -164,7 +166,7 @@ Each question passes five gates before merge and keeps being re-checked after it
 1. **Schema and lint** (`tools/validate`): schema, unique ids, answer ids exist, node and concept exist, option-length rules, denylist.
 2. **Run it** (`tools/run-checks`): each runnable question has `checks/<id>/check.cs`, a .NET 10 file-based app using `#:package` and `#:sdk Microsoft.NET.Sdk.Web` as needed, with PostgreSQL 16 from Docker. The check reproduces the exact snippet and asserts the marked answer: printed output, exception type, HTTP status, or the SQL sent (`ToQueryString()` or EF logging). For "what does this print" questions it also asserts that exactly one option matches the real output. `method: sql` questions run a `.sql` script with expected results. `method: docs` is allowed only when there is no runnable behavior.
 3. **Blind solve** (`blind-solver` subagent): it starts with a fresh context and gets only the stem, code and options, never the answer, explanation or sources. It returns its pick, reasoning and confidence. Disagreement blocks the question until it's resolved. Give this subagent no file, search or shell tools, so it can't look the answer up in `questions/`, and run it on a different model from the writer.
-4. **Adversarial audit** (`adversarial-reviewer` subagent): it sees everything and tries to break it. Is a second option defensible? Does the answer depend on an unstated version or config? Is any sentence in the explanation false? Does each source say what it's cited for (it opens every link)? Is the setup ambiguous or unrealistic? Does length give the answer away? It returns pass or a fix list.
+4. **Adversarial audit** (`adversarial-reviewer` subagent): it sees everything and tries to break it. Is a second option defensible? Does the answer depend on an unstated version or config? Is any sentence in the explanation false? Does each source say what it's cited for (it opens every link)? Is the setup ambiguous or unrealistic? Would a working developer ever run into this? Does length give the answer away? It returns pass or a fix list.
 5. **Fix loop:** failures go back to the writer for at most two rounds. Anything still failing is dropped and listed in the PR.
 
 After merge:
@@ -184,11 +186,12 @@ The `write-quiz-batch` skill runs once a week in Claude Code and ends with one P
 3. **Plan the batch.**
    - New slots: 35 a week (5 a day). Three a day target weak spots: lowest first-try accuracy and confident misses first, Observability and Security weighted up, Async/DI down, difficulty steered toward the 70–80% target. Two a day fill roadmap gaps: the nodes with the fewest verified intermediate or advanced questions.
    - Reviews: one unseen question for every concept falling due in the next 7 days.
+   - Topics: a new concept needs a reason to matter. Its topic is in at least two current interview question lists by different authors, or it matches a weak spot, or, where the lists don't cover the node, the official docs warn about the mistake. The lists only suggest topics: their wording is never copied and their answers are never proof.
    - Spare: about 20% extra for questions that fail gates.
    - Value ratings shift topics and formats toward what Oleh found useful.
 4. **Write** the questions under the writing rules. Add new concepts to `concepts/dotnet.yaml` when needed.
 5. **Run gates 1–5.**
-6. **Open a PR** whose description shows counts by area, node and level, dropped questions with reasons, and every blind-solve disagreement with how it was resolved.
+6. **Open a PR** whose description shows counts by area, node, level and what the questions ask (predict, diagnose or fix), dropped questions with reasons, and every blind-solve disagreement with how it was resolved.
 
 Tune the batch size from `tools/pool-stats` once the first few weeks show how many questions Oleh actually uses.
 
