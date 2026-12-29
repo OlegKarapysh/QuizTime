@@ -1,0 +1,76 @@
+id: xss-002
+roadmap: dotnet-developer
+node: xss
+concept: encode-for-the-output-context
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Sellers on the Shop enter the address of their website, and this endpoint on ASP.NET
+  Core 10 shows it as a link. `seller.Website` is the text exactly as the seller typed it.
+  A tester shows that a seller can still make a script run when a customer clicks the
+  link. Which change stops that and keeps links such as
+  `https://mugs.example/shop?a=1&b=2` working?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/sellers/{id}", async (int id, SellerStore sellers) =>
+    {
+        var seller = await sellers.GetAsync(id);
+        var website = HtmlEncoder.Default.Encode(seller.Website);
+
+        return Results.Content($"<a href=\"{website}\">Website</a>", "text/html");
+    });
+
+options:
+  - { id: a, text: "Encode the address with `JavaScriptEncoder` first, then with `HtmlEncoder`" }
+  - { id: b, text: "Encode the address with `UrlEncoder` first, and then with `HtmlEncoder`" }
+  - { id: c, text: "Show the link only if the address parses as an absolute `http` or `https` URI" }
+  - { id: d, text: "Remove every `javascript:` from the address, in any casing, before encoding it" }
+answer: c
+
+explanation:
+  takeaway: >-
+    HTML encoding keeps a value inside its attribute, but it can't make a link's target
+    safe. For links from users, allow only the schemes you expect.
+  details: |
+    The encoder stops a seller from closing the `href` attribute. But
+    `javascript:alert(1)` has no character that needs encoding. It's a valid address, and a
+    click runs it. So the address itself has to be checked: c accepts `http` and `https`
+    and nothing else.
+
+    The tempting answer d looks for what's bad instead of what's good. One pass over
+    `javajavascript:script:alert(1)` leaves `javascript:alert(1)`. A tab inside the word
+    gets past it too, because browsers remove tabs from addresses.
+
+    `JavaScriptEncoder` (a) is for text inside a script and leaves `javascript:alert(1)`
+    as it is. `UrlEncoder` (b) is for one part of an address, such as a query value.
+    Applied to a whole address, it encodes `://` too, so the normal links break.
+
+sources:
+  - kind: proof
+    title: "OWASP Cross Site Scripting Prevention Cheat Sheet: XSS Prevention Rules Summary"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html#xss-prevention-rules-summary
+    look_for: "The row for an untrusted URL in an href or src attribute: validate the URL, allow-list http and https URLs only, and use an attribute encoder."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP Cross Site Scripting Prevention Cheat Sheet: Output Encoding"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html#output-encoding
+    look_for: "HTML encoding alone does not protect values inside JavaScript, CSS, or URLs."
+    checked: 2026-12-29
+  - kind: proof
+    title: "URL Standard: basic URL parser"
+    url: https://url.spec.whatwg.org/#concept-basic-url-parser
+    look_for: "The parser removes every ASCII tab and newline from its input before it reads the scheme."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/xss-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; tested each option in a scratch program, and the sources state the rule and the tab claim" }
+
+status: verified
