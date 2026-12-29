@@ -1,0 +1,79 @@
+id: integration-testing-002
+roadmap: dotnet-developer
+node: integration-testing
+concept: navigation-empty-unless-loaded
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  In production this method of the Shop (EF Core 10, no lazy loading) returns 0 for
+  every order. Its test, which runs on a real PostgreSQL 16, is green. The code shows a
+  fragment of each. Why doesn't the test find the bug?
+
+code:
+  lang: csharp
+  text: |
+    // The test. `db` is a ShopContext for an empty test database.
+    db.Orders.Add(new Order { Id = 7, Lines = { new OrderLine { Price = 50 } } });
+    await db.SaveChangesAsync();
+
+    var total = await new OrderService(db).GetTotalAsync(7);
+
+    Assert.Equal(50, total);
+
+    class OrderService(ShopContext db)
+    {
+        public async Task<decimal> GetTotalAsync(int id)
+        {
+            var order = await db.Orders.SingleAsync(o => o.Id == id);
+            return order.Lines.Sum(l => l.Price);
+        }
+    }
+
+options:
+  - { id: a, text: "`SingleAsync` loads related rows when there's one order, as in the test database" }
+  - { id: b, text: "A new order's lines are saved in its own row, so they are loaded along with it" }
+  - { id: c, text: "The order is read from the context's memory, so the test sends no query for it" }
+  - { id: d, text: "The query returns the same object that the test has added, with its lines in it" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A tracking query returns the object that its context already tracks. A test that
+    seeds and reads with one context can hide a missing `Include`.
+  details: |
+    The method forgets `Include(o => o.Lines)`, so its query reads only the order's
+    own row. But in the test the context already tracks order 7, so EF Core returns
+    that object instead of a new one, and the test itself has filled its `Lines`. In
+    production each request has a new context. There EF Core creates a new order, and
+    its list stays empty.
+
+    Separate the steps of the test, as the app does: call `db.ChangeTracker.Clear()`
+    after `SaveChangesAsync`, or use a new context for each step. Then the test fails
+    with 0 instead of 50 and shows the bug.
+
+    The tempting answer c is close, but `SingleAsync` always sends a query. Only then
+    does EF Core see that it already has this order. `FindAsync` is the method that
+    looks in memory first.
+
+sources:
+  - kind: proof
+    title: "Tracking vs. No-Tracking Queries: Identity resolution"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/tracking#identity-resolution
+    look_for: "When EF Core materializes an entity in a tracking query, it returns the same instance from the change tracker if that entity is already tracked."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Testing against your production database system: Tests which modify data"
+    url: https://learn.microsoft.com/en-us/ef/core/testing/testing-with-the-database#tests-which-modify-data
+    look_for: "The sample clears the change tracker, so that the entity is really loaded from the database afterwards."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/integration-testing-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Identity resolution returns the tracked order; both sources state it, one query observed." }
+
+status: verified

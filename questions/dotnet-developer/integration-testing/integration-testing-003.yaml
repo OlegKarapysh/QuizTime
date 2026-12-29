@@ -1,0 +1,75 @@
+id: integration-testing-003
+roadmap: dotnet-developer
+node: integration-testing
+concept: uncommitted-rows-invisible-to-others
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  This fragment is from a test that starts the Shop's API (ASP.NET Core 10) with
+  `WebApplicationFactory`. `client` calls the API, and `db` uses the same PostgreSQL 16
+  database. To leave no data behind, the test rolls its transaction back. But the API
+  answers 404. Why?
+
+code:
+  lang: csharp
+  text: |
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    db.Orders.Add(new Order { Id = 7 });
+    await db.SaveChangesAsync();
+
+    var response = await client.GetAsync("/orders/7");
+
+    Assert.Equal(200, (int)response.StatusCode);
+    await transaction.RollbackAsync();
+
+options:
+  - { id: a, text: "The API began before the test's insert, so it reads an older snapshot" }
+  - { id: b, text: "`SaveChangesAsync` keeps the order in memory until the test commits it" }
+  - { id: c, text: "The API reads on its own connection, which can't see uncommitted rows" }
+  - { id: d, text: "The factory gives the API an empty database that only it can write to" }
+answer: c
+
+explanation:
+  takeaway: >-
+    An open transaction's changes are visible only on its own connection. An app that
+    a test calls over HTTP normally uses another one, so it can't see them.
+  details: |
+    The order is in the database, but as a part of the test's transaction. The API
+    opens another connection, unless the test hands it its own, and in PostgreSQL no
+    isolation level shows it rows that aren't committed.
+
+    The tempting answer b is wrong: `SaveChangesAsync` does send the `INSERT`, and a
+    query in the same transaction finds the order.
+
+    The rollback trick works for tests that call the code directly with the same
+    context. When the test calls the API over HTTP:
+
+    - commit the test data and clean up afterwards, or give each test class its own
+      database
+    - or commit with new ids in each test, so that old data doesn't matter
+
+    a would mean that the API never sees new orders. In Read Committed, the default,
+    each query sees everything that was committed before it started.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Read Committed Isolation Level"
+    url: https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED
+    look_for: "A SELECT sees only data committed before the query began and never uncommitted data, except for the changes of its own transaction."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Testing against your production database system: Tests which modify data"
+    url: https://learn.microsoft.com/en-us/ef/core/testing/testing-with-the-database#tests-which-modify-data
+    look_for: "Wrapping a test in a transaction that is rolled back isolates it, because nothing is committed and other tests don't see the changes."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/integration-testing-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Another connection never sees uncommitted rows; both sources state it, 200 after a commit rules out a and d." }
+
+status: verified
