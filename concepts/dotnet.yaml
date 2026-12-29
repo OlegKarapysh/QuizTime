@@ -83,6 +83,21 @@
   area: C# language features
   nodes: [data-structures-algorithms]
 
+- id: gc-never-calls-dispose
+  idea: "The garbage collector never calls Dispose: it only frees memory and runs finalizers, so whatever Dispose would write or release waits until code calls it"
+  area: C# language features
+  nodes: [dotnet]
+
+- id: large-objects-wait-for-gen2
+  idea: "Objects of 85,000 bytes or more go to the large object heap, which only a generation 2 collection cleans, so short-lived large arrays are expensive"
+  area: C# language features
+  nodes: [dotnet, memory-management]
+
+- id: arraypool-rents-at-least
+  idea: "ArrayPool.Rent returns an array of at least the requested length, with old content in it, so only the requested part may be used"
+  area: C# language features
+  nodes: [dotnet, memory-management]
+
 # ASP.NET Core / APIs
 
 - id: middleware-order-wraps-later
@@ -235,6 +250,126 @@
   area: ASP.NET Core / APIs
   nodes: [memory-cache, caching]
 
+- id: bind-property-skips-get
+  idea: "[BindProperty] doesn't bind a property on GET requests unless SupportsGet is set"
+  area: ASP.NET Core / APIs
+  nodes: [razor-pages]
+
+- id: page-result-does-not-run-onget
+  idea: "Every request gets a new page model, and return Page() renders it without running OnGet, so a POST handler must load what the page shows"
+  area: ASP.NET Core / APIs
+  nodes: [razor-pages]
+
+- id: razor-pages-posts-need-antiforgery-token
+  idea: "Razor Pages checks an antiforgery token on every POST; forms send it by themselves, scripts must add it, or the answer is 400"
+  area: ASP.NET Core / APIs
+  nodes: [razor-pages]
+
+- id: in-process-schedule-runs-on-every-instance
+  idea: "A schedule inside the app runs once in every instance of the app, so a job that must run once needs a claim or a scheduler that all instances share"
+  area: ASP.NET Core / APIs
+  nodes: [task-scheduling, background-services]
+
+- id: in-process-timer-restarts-with-the-app
+  idea: "A timer in the app counts from the start of the process and its state is lost at a restart, so long intervals must be based on stored times"
+  area: ASP.NET Core / APIs
+  nodes: [task-scheduling, background-services]
+
+- id: distributed-memory-cache-is-per-process
+  idea: "AddDistributedMemoryCache stores entries in the memory of one process, so servers don't share them in spite of the interface's name"
+  area: ASP.NET Core / APIs
+  nodes: [distributed-cache]
+
+- id: hybrid-cache-removal-stays-local
+  idea: "Removing a key or tag from HybridCache clears this server's memory and the shared store, but not the in-memory copies of other servers"
+  area: ASP.NET Core / APIs
+  nodes: [distributed-cache]
+
+- id: hybrid-cache-stampede-per-instance
+  idea: "HybridCache lets concurrent callers of a key share one factory call within one server; every other server runs its own"
+  area: ASP.NET Core / APIs
+  nodes: [distributed-cache]
+
+- id: idempotency-key-needs-a-unique-constraint
+  idea: "Checking for a request's key and then inserting is a race; only a unique constraint makes two concurrent requests with one key have one effect"
+  area: ASP.NET Core / APIs
+  nodes: [rest]
+
+- id: offset-paging-shifts-on-insert
+  idea: "Offset paging counts rows from the start, so rows added or removed between two requests make a page repeat or skip rows; keyset paging doesn't"
+  area: ASP.NET Core / APIs
+  nodes: [rest, ef-querying]
+
+- id: additive-response-changes-are-compatible
+  idea: "Adding a field to a response is safe for clients that ignore unknown fields; renaming a field, changing its type or adding an enum value isn't"
+  area: ASP.NET Core / APIs
+  nodes: [rest]
+
+- id: grpc-has-no-default-deadline
+  idea: "A gRPC call has no time limit unless the caller passes a deadline, which also cancels the work on the server"
+  area: ASP.NET Core / APIs
+  nodes: [grpc]
+
+- id: grpc-exception-becomes-unknown
+  idea: "An exception in a gRPC service method reaches the client as the status Unknown, unless it's an RpcException with a status of its own"
+  area: ASP.NET Core / APIs
+  nodes: [grpc]
+
+- id: protobuf-field-number-is-the-contract
+  idea: "A Protobuf message identifies fields by number, not by name, so renaming is safe on the wire and reusing a number is not"
+  area: ASP.NET Core / APIs
+  nodes: [grpc]
+
+- id: websocket-receive-returns-a-fragment
+  idea: "One ReceiveAsync call returns at most a part of a WebSocket message; the message is complete only when EndOfMessage is true"
+  area: ASP.NET Core / APIs
+  nodes: [websockets]
+
+- id: websocket-closes-with-its-request
+  idea: "A WebSocket lives only as long as the request that accepted it, so the handler must not return before the socket is done"
+  area: ASP.NET Core / APIs
+  nodes: [websockets]
+
+- id: cors-does-not-guard-websockets
+  idea: "CORS doesn't apply to WebSockets, so the server has to check the Origin header of the handshake itself"
+  area: ASP.NET Core / APIs
+  nodes: [websockets]
+
+- id: signalr-groups-end-with-the-connection
+  idea: "A SignalR group holds connection ids, so a client that reconnects with a new id is in no group until it joins again"
+  area: ASP.NET Core / APIs
+  nodes: [signalr]
+
+- id: signalr-server-knows-only-its-own-connections
+  idea: "A SignalR server sends only to its own connections; several servers need a backplane or a service between them"
+  area: ASP.NET Core / APIs
+  nodes: [signalr]
+
+- id: hub-instance-lives-for-one-call
+  idea: "SignalR creates a new hub object for each method call, so state of a connection belongs in Context.Items or outside the hub"
+  area: ASP.NET Core / APIs
+  nodes: [signalr]
+
+- id: in-memory-provider-ignores-constraints
+  idea: "The EF Core in-memory provider isn't a relational database: it doesn't enforce unique indexes or foreign keys, so a green test proves nothing about them"
+  area: ASP.NET Core / APIs
+  nodes: [integration-testing]
+
+- id: adddbcontext-calls-add-up
+  idea: "Each AddDbContext call adds its options to those of earlier calls for the same context, so a test must remove the app's configuration before it adds another provider"
+  area: ASP.NET Core / APIs
+  nodes: [webapplicationfactory]
+
+- id: test-client-follows-redirects
+  idea: "A client of WebApplicationFactory follows redirects by default, so a test sees the last response instead of the redirect"
+  area: ASP.NET Core / APIs
+  nodes: [webapplicationfactory]
+
+- id: one-factory-one-host
+  idea: "A WebApplicationFactory starts the app once, so all tests that share the factory share its singletons, caches and data"
+  area: ASP.NET Core / APIs
+  nodes: [webapplicationfactory]
+
 # EF Core & PostgreSQL
 
 - id: ef-update-detached-marks-all-modified
@@ -330,7 +465,7 @@
 - id: navigation-empty-unless-loaded
   idea: "A query fills a navigation only when it is told to load it or the related entities are already tracked, while a projection reads related data without Include"
   area: EF Core & PostgreSQL
-  nodes: [ef-loading, ef-querying]
+  nodes: [ef-loading, ef-querying, integration-testing]
 
 - id: check-constraint-passes-on-null
   idea: "A CHECK constraint refuses a row only when its condition is false; a null result passes, so the column also needs NOT NULL"
@@ -361,6 +496,41 @@
   idea: "Migrate throws when the model differs from the last migration's snapshot, and seed data that changes on every build always differs"
   area: EF Core & PostgreSQL
   nodes: [ef-migrations]
+
+- id: float-cannot-hold-decimal-money
+  idea: "double precision stores binary approximations of decimal amounts, so sums drift and comparisons fail; money needs numeric"
+  area: EF Core & PostgreSQL
+  nodes: [database-design]
+
+- id: composite-index-needs-its-first-column
+  idea: "A B-tree index is sorted by its first column, so a query without a condition on that column can't use it to find its rows quickly"
+  area: EF Core & PostgreSQL
+  nodes: [database-design]
+
+- id: sequence-numbers-have-gaps
+  idea: "A sequence never takes a number back, so failed inserts and rollbacks leave gaps in identity values"
+  area: EF Core & PostgreSQL
+  nodes: [database-design, constraints]
+
+- id: only-procedures-control-transactions
+  idea: "Only a procedure whose CALL is outside a transaction may commit; a function always runs inside the transaction of its caller"
+  area: EF Core & PostgreSQL
+  nodes: [stored-procedures, transactions]
+
+- id: uncommitted-rows-invisible-to-others
+  idea: "Under Read Committed another connection doesn't see rows of a transaction that isn't committed yet"
+  area: EF Core & PostgreSQL
+  nodes: [integration-testing, transactions]
+
+- id: before-trigger-returns-the-stored-row
+  idea: "A BEFORE row trigger decides with its return value what is stored: NEW stores the row, null skips it; an AFTER trigger can't change the row any more"
+  area: EF Core & PostgreSQL
+  nodes: [triggers]
+
+- id: ef-rereads-only-generated-columns
+  idea: "After SaveChanges EF Core reads back only properties that are configured as generated, so a value set by a trigger stays unknown to the entity otherwise"
+  area: EF Core & PostgreSQL
+  nodes: [triggers, ef-change-tracking]
 
 # Async, DI & architecture
 
@@ -427,7 +597,32 @@
 - id: last-registration-wins
   idea: "Registering a service type twice keeps both: a single resolve returns the last one, IEnumerable returns all in order, and TryAdd skips a type that is already there"
   area: Async, DI & architecture
-  nodes: [dependency-injection]
+  nodes: [dependency-injection, design-patterns]
+
+- id: at-least-once-needs-idempotent-consumer
+  idea: "A broker with at-least-once delivery can deliver a message again, so the consumer must recognize messages it has handled, in the same transaction as its work"
+  area: Async, DI & architecture
+  nodes: [messaging]
+
+- id: lazy-caches-the-factory-exception
+  idea: "Lazy<T> with a factory caches its exception by default and throws it at every later access; PublicationOnly tries again"
+  area: Async, DI & architecture
+  nodes: [design-patterns]
+
+- id: decorator-must-not-resolve-itself
+  idea: "A decorator registered for the interface it wraps gets itself injected, so it needs the wrapped class by its own type or key"
+  area: Async, DI & architecture
+  nodes: [design-patterns, dependency-injection]
+
+- id: test-time-comes-from-timeprovider
+  idea: "A test controls time only if all the code it runs gets the TimeProvider, for reading the clock as well as for delays and timers"
+  area: Async, DI & architecture
+  nodes: [unit-testing]
+
+- id: unawaited-task-hides-its-exception
+  idea: "An exception in an async method stays in its task, so a caller that doesn't await the task never sees it"
+  area: Async, DI & architecture
+  nodes: [unit-testing, async-await]
 
 # Security
 
