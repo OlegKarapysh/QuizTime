@@ -1,0 +1,74 @@
+id: cbac-002
+roadmap: dotnet-developer
+node: cbac
+concept: require-claim-compares-whole-values
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Orders API on ASP.NET Core 10 gets JWT access tokens. Their `scope` claim is one
+  string that holds all granted scopes, separated by spaces and in no fixed order. With the
+  endpoint in this fragment, a valid token with `"scope": "orders.read orders.write"` gets a
+  403. Some clients only have the scope `orders.write.drafts`, which must not be enough
+  here. Which policy lets in exactly the tokens that were granted `orders.write`?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/orders", () => Results.Ok())
+        .RequireAuthorization(policy => policy.RequireClaim("scope", "orders.write"));
+
+options:
+  - { id: a, text: "`RequireClaim(\"scope\", \"orders.read\", \"orders.write\")`, with both scopes" }
+  - { id: b, text: "`RequireAssertion`, splitting the claim at spaces to find `orders.write`" }
+  - { id: c, text: "`RequireAssertion`, checking that the claim's text contains `orders.write`" }
+  - { id: d, text: "`RequireClaim(\"scope\", \"orders.read orders.write\")`, with the whole text" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `RequireClaim` compares a claim's whole text with each allowed value. A claim that packs
+    several scopes into one string must be split first.
+  details: |
+    To the policy, the token has a single claim with the text `orders.read orders.write`.
+    That's not equal to `orders.write`, hence the 403. In b the text is split into scopes,
+    and one of them has to be equal to `orders.write`:
+
+    `context.User.FindFirst("scope")?.Value.Split(' ').Contains("orders.write") == true`
+
+    The values passed to `RequireClaim` are alternatives, and each is compared with the whole
+    text. So a still refuses the token above, and it lets in one that only has
+    `orders.read`. Answer d works for exactly this combination in exactly this order.
+
+    The tempting answer c finds `orders.write` inside `orders.write.drafts` as well. Text
+    search is a common way to grant too much.
+
+    Some providers send scopes as a JSON array instead. That becomes one claim per scope,
+    and then `RequireClaim` is enough.
+
+sources:
+  - kind: proof
+    title: "RFC 6749, section 3.3: Access Token Scope"
+    url: https://www.rfc-editor.org/rfc/rfc6749.html#section-3.3
+    look_for: "A scope value is a list of space-delimited, case-sensitive strings, and their order doesn't matter."
+    checked: 2026-12-29
+  - kind: proof
+    title: "AuthorizationPolicyBuilder.RequireClaim"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authorization.authorizationpolicybuilder.requireclaim?view=aspnetcore-10.0
+    look_for: "With allowed values, the user must have the claim and its value must be one of the allowed values."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Claim-based authorization in ASP.NET Core: Add a generic claim check"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/claims?view=aspnetcore-10.0#add-a-generic-claim-check
+    look_for: "If the claim isn't a single value or has to be parsed, use RequireAssertion."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/cbac-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; reran the check with the same result, and all three sources state what they're cited for" }
+
+status: verified

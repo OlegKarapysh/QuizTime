@@ -1,0 +1,65 @@
+id: rbac-001
+roadmap: dotnet-developer
+node: rbac
+concept: role-check-matches-any-listed-name
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In the Shop, a refund may be approved by anyone who has the role `Billing` and, on top
+  of that, the role `Admin` or the role `Auditor`. The API on ASP.NET Core 10 gets each
+  user's roles as role claims, one claim per role. Its endpoint for approvals is protected
+  with `.RequireAuthorization(policy => policy.___)`. What belongs in the gap?
+
+options:
+  - { id: a, text: "`RequireRole(\"Billing\", \"Admin\").RequireRole(\"Billing\", \"Auditor\")`" }
+  - { id: b, text: "`RequireRole(\"Billing\").RequireRole(\"Admin\", \"Auditor\")`" }
+  - { id: c, text: "`RequireRole(\"Billing\").RequireRole(\"Admin\").RequireRole(\"Auditor\")`" }
+  - { id: d, text: "`RequireRole(\"Billing\").RequireRole(\"Admin,Auditor\")`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Roles listed in one `RequireRole` call are alternatives: any one of them is enough.
+    Each further call adds a check that has to pass as well.
+  details: |
+    Read a comma between arguments as "or", and a new call as "and". So b says: Billing,
+    and (Admin or Auditor).
+
+    In a, a user who only has Billing passes both checks, because Billing is one of the
+    alternatives in each. That lets in people who are neither admins nor auditors. In c
+    all three roles are needed, which shuts out a Billing admin who isn't an auditor.
+
+    The tempting answer d borrows the syntax of `[Authorize(Roles = "Admin,Auditor")]`. The
+    attribute splits its text at the commas. `RequireRole` doesn't, so d asks for one role
+    with the name `Admin,Auditor`, and nobody has it.
+
+    With attributes, b would be `[Authorize(Roles = "Billing")]` and
+    `[Authorize(Roles = "Admin,Auditor")]` on the same action.
+
+sources:
+  - kind: proof
+    title: "Role-based authorization in ASP.NET Core: Policy-based authorization checks"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/roles?view=aspnetcore-10.0#policy-based-authorization-checks
+    look_for: "Several roles in one RequireRole call admit a user with any of them; to require all of the roles, chain one RequireRole call per role."
+    checked: 2026-12-29
+  - kind: proof
+    title: "AuthorizationPolicyBuilder.RequireRole"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authorization.authorizationpolicybuilder.requirerole?view=aspnetcore-10.0
+    look_for: "RequireRole adds a requirement that the current user has at least one of the specified roles."
+    checked: 2026-12-29
+  - kind: further
+    title: "Role-based authorization in ASP.NET Core: Role-based authorization checks"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/roles?view=aspnetcore-10.0#role-based-authorization-checks
+    look_for: "A comma-separated list in the Roles property admits members of any listed role; with several attributes the user must be a member of all the roles."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/rbac-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; the rule follows from one requirement per call, and the sources state both halves" }
+
+status: verified

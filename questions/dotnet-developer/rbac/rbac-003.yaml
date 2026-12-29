@@ -1,0 +1,76 @@
+id: rbac-003
+roadmap: dotnet-developer
+node: rbac
+concept: role-check-matches-any-listed-name
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In the Shop, an owner is above a manager, and a manager is above a clerk. The API on
+  ASP.NET Core 10 is set up as in this fragment, and JWT bearer authentication is
+  registered before it. Olga's valid token carries exactly one role claim, `Owner`. She
+  calls `/till`, `/discounts` and `/payroll`, in this order. Which status codes does she
+  get?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthorizationBuilder()
+        .AddPolicy("Clerk", policy => policy.RequireRole("Clerk"))
+        .AddPolicy("Manager", policy => policy.RequireRole("Manager"))
+        .AddPolicy("Owner", policy => policy.RequireRole("Owner"));
+
+    var app = builder.Build();
+
+    app.MapGet("/till", () => "Till").RequireAuthorization("Clerk");
+    app.MapGet("/discounts", () => "Discounts").RequireAuthorization("Manager");
+    app.MapGet("/payroll", () => "Payroll").RequireAuthorization("Owner");
+
+options:
+  - { id: a, text: "200, 200, 200" }
+  - { id: b, text: "403, 200, 200" }
+  - { id: c, text: "401, 401, 200" }
+  - { id: d, text: "403, 403, 200" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Roles are just names. ASP.NET Core knows no order among them, so `Owner` doesn't
+    include `Manager` or `Clerk` unless you say so.
+  details: |
+    `RequireRole("Clerk")` asks one question: does the user have a role claim with the value
+    `Clerk`? Olga's only role is `Owner`, so she fails that check and the one for
+    `Manager`. The order in which the policies are registered means nothing.
+
+    The tempting answer a follows the company's hierarchy, but no code tells the app about
+    it. There are two usual ways to do that. Either list every role that may pass, here
+    for the `Clerk` policy:
+
+    `policy.RequireRole("Clerk", "Manager", "Owner")`
+
+    or give Olga all three roles when her token is issued.
+
+    A 401 (c) would mean that the API doesn't know who's calling. Olga's token is valid, so a
+    failed role check gives 403.
+
+sources:
+  - kind: proof
+    title: "RolesAuthorizationRequirement"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authorization.infrastructure.rolesauthorizationrequirement?view=aspnetcore-10.0
+    look_for: "The requirement needs at least one role claim whose value is any of the allowed roles."
+    checked: 2026-12-29
+  - kind: proof
+    title: "ClaimsPrincipal.IsInRole: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.security.claims.claimsprincipal.isinrole?view=net-10.0#:~:text=The%20IsInRole%20method%20checks%20whether
+    look_for: "A user is in a role when a role claim's value is equal to the role that is asked for."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/rbac-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; roles match by exact name, and both sources state it" }
+
+status: verified

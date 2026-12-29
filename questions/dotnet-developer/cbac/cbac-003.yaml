@@ -1,0 +1,85 @@
+id: cbac-003
+roadmap: dotnet-developer
+node: cbac
+concept: one-handler-can-meet-a-requirement
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A warehouse API on ASP.NET Core 10 should let in people who have a badge or a visitor
+  pass. Both handlers below are registered, and `/entry` requires a policy with a single
+  `WarehouseEntry` requirement. Three people with valid tokens call it, in this order: Ana
+  with only the claim `badge_id`, Ben with only the claim `visitor_pass`, and Cleo with
+  both. Which status codes do they get?
+
+code:
+  lang: csharp
+  text: |
+    class WarehouseEntry : IAuthorizationRequirement;
+
+    class BadgeHandler : AuthorizationHandler<WarehouseEntry>
+    {
+        protected override Task HandleRequirementAsync(
+            AuthorizationHandlerContext context, WarehouseEntry requirement)
+        {
+            if (context.User.HasClaim(c => c.Type == "badge_id")) context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
+    }
+
+    class VisitorPassHandler : AuthorizationHandler<WarehouseEntry>
+    {
+        protected override Task HandleRequirementAsync(
+            AuthorizationHandlerContext context, WarehouseEntry requirement)
+        {
+            if (context.User.HasClaim(c => c.Type == "visitor_pass")) context.Succeed(requirement);
+            else context.Fail();
+            return Task.CompletedTask;
+        }
+    }
+
+options:
+  - { id: a, text: "200, 200, 200" }
+  - { id: b, text: "200, 403, 200" }
+  - { id: c, text: "403, 200, 200" }
+  - { id: d, text: "403, 403, 200" }
+answer: c
+
+explanation:
+  takeaway: >-
+    One successful handler is enough to meet a requirement, but a single `Fail()` overrides
+    every success. If a handler has nothing to say, it should just return.
+  details: |
+    All handlers of a requirement run, whatever the others said. For Ana, `BadgeHandler`
+    succeeds, but `VisitorPassHandler` finds no pass and calls `Fail()`. That refuses her,
+    in whichever order the two run. For Ben, `BadgeHandler` stays silent and the other one
+    succeeds, so he gets in. For Cleo both succeed.
+
+    The tempting answer a is what the author wanted, and what you get without the `else`
+    line. Doing nothing means "not from me, ask the others", while `Fail()` means "no,
+    whatever the others say". Save it for real vetoes, such as a blocked account.
+
+    With d, both claims would be needed. That's how two separate requirements in one policy
+    behave: every requirement has to be met, but one handler is enough for each.
+
+sources:
+  - kind: proof
+    title: "Policy-based authorization in ASP.NET Core: What should a handler return?"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/policies?view=aspnetcore-10.0#what-should-a-handler-return
+    look_for: "A handler usually needn't report failure, as others may succeed; context.Fail guarantees failure even if other handlers succeed, and all handlers are still called."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Policy-based authorization in ASP.NET Core: Why would I want multiple handlers for a requirement?"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/policies?view=aspnetcore-10.0#why-would-i-want-multiple-handlers-for-a-requirement
+    look_for: "Several handlers for one requirement are evaluated on an OR basis: if either succeeds, the policy evaluation succeeds."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/cbac-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; the result holds for either handler order and with InvokeHandlersAfterFailure off" }
+
+status: verified
