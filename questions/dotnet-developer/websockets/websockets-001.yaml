@@ -1,0 +1,73 @@
+id: websockets-001
+roadmap: dotnet-developer
+node: websockets
+concept: websocket-receive-returns-a-fragment
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) receives baskets from the tills as JSON text messages
+  over a WebSocket, as in this fragment. Small baskets work. A basket of about 10 KB
+  always fails: `Deserialize` throws a `JsonException`, because the text ends too early.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    var buffer = new byte[4096];
+    while (true)
+    {
+        var result = await socket.ReceiveAsync(buffer, stopping);
+        if (result.MessageType == WebSocketMessageType.Close) break;
+
+        var basket = JsonSerializer.Deserialize<Basket>(buffer.AsSpan(0, result.Count));
+        await SaveAsync(basket);
+    }
+
+options:
+  - { id: a, text: "The till sends its next basket too early, and the texts of the two are mixed" }
+  - { id: b, text: "ASP.NET Core cuts a WebSocket message off after 4 KB unless you raise the limit" }
+  - { id: c, text: "One call may return only a part of a message, and the code never checks for it" }
+  - { id: d, text: "`Count` is the number of characters, and some of them take more than one byte" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `ReceiveAsync` returns when it has some bytes, not a whole message. Keep reading until
+    `EndOfMessage` is true, and only then use the message.
+  details: |
+    The buffer holds 4,096 bytes, so the first call returns at most that much of the
+    basket. The rest isn't lost: the next calls return it. But this loop treats each part
+    as a basket of its own, and the first part is cut in the middle.
+
+    The tempting answer b blames a limit of the server. There is none here: the size of
+    the buffer only decides how many bytes one call can return.
+
+    A bigger buffer isn't a fix either. A sender can split a message into frames, so even
+    a small message may arrive in parts.
+
+    Append each part to a stream or a list until `result.EndOfMessage` is true, then
+    deserialize. Set your own limit for the total size, or a client can fill the server's
+    memory.
+
+sources:
+  - kind: proof
+    title: "WebSocketReceiveResult.EndOfMessage Property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.net.websockets.websocketreceiveresult.endofmessage?view=net-10.0
+    look_for: "Tells whether the message has been received completely."
+    checked: 2026-12-29
+  - kind: proof
+    title: "WebSockets support in ASP.NET Core: Send and receive messages"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/websockets?view=aspnetcore-10.0#send-and-receive-messages
+    look_for: "The sample receives into a 4 KB buffer in a loop and passes EndOfMessage on with every part it sends back."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/websockets-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "One call returns at most a buffer; both sources support it, no server limit." }
+
+status: verified

@@ -1,0 +1,62 @@
+id: websockets-003
+roadmap: dotnet-developer
+node: websockets
+concept: cors-does-not-guard-websockets
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) signs users in with a cookie that browsers also send
+  from other sites (`SameSite=None`). It has the CORS policy in this fragment. A test
+  shows that a page on any site can still open the WebSocket `/cart-updates` in the name
+  of a signed-in user. Which change stops that?
+
+code:
+  lang: csharp
+  text: |
+    app.UseCors(policy => policy.WithOrigins("https://shop.test").AllowCredentials());
+    app.UseWebSockets();
+
+options:
+  - { id: a, text: "Set `AllowedOrigins` in the `WebSocketOptions` that `UseWebSockets` takes" }
+  - { id: b, text: "Add `WithHeaders(\"Upgrade\")` to the policy, so that it covers the handshake" }
+  - { id: c, text: "Call `UseCors` after `UseWebSockets`, so that it handles these requests too" }
+  - { id: d, text: "Put the same policy on `/cart-updates` itself by calling `RequireCors` on it" }
+answer: a
+
+explanation:
+  takeaway: >-
+    CORS doesn't protect WebSockets: browsers open them to any origin. The server has to
+    check the `Origin` header itself, for example with `WebSocketOptions.AllowedOrigins`.
+  details: |
+    CORS tells the browser whether a page may read a response. For a WebSocket the
+    browser asks no such question. It sends the `Origin` header and the cookies, and
+    the server decides. The CORS middleware never refuses a request, so its place and
+    its policy don't matter.
+
+    With `app.UseWebSockets(new WebSocketOptions { AllowedOrigins = {
+    "https://shop.test" } })`, the WebSocket middleware answers 403 to every other
+    origin.
+
+    The tempting answer d looks like the usual way to protect one endpoint. But it's
+    still only CORS, which browsers don't apply to WebSockets, so it changes nothing.
+
+    The check stops other sites in a browser. Programs can send any `Origin`, so it
+    never replaces authentication.
+
+sources:
+  - kind: proof
+    title: "WebSockets support in ASP.NET Core: WebSocket origin restriction"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/websockets?view=aspnetcore-10.0#websocket-origin-restriction
+    look_for: "The protections of CORS don't apply to WebSockets, and browsers don't do preflight requests for them, but they send the Origin header; AllowedOrigins restricts it. Clients can fake the header, so it isn't authentication."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/websockets-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Browsers apply no CORS to the handshake and AllowedOrigins checks Origin; source states it, check re-run." }
+
+status: verified

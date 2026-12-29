@@ -1,0 +1,62 @@
+id: websockets-002
+roadmap: dotnet-developer
+node: websockets
+concept: websocket-closes-with-its-request
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) keeps the sockets of its order screens in a list, as
+  in this fragment. A background service sends every new order to all of them. But the
+  connection of each screen breaks right after it was opened. Why?
+
+code:
+  lang: csharp
+  text: |
+    app.Map("/screens", async (HttpContext context, ScreenList screens) =>
+    {
+        var socket = await context.WebSockets.AcceptWebSocketAsync();
+        screens.Add(socket);
+    });
+
+options:
+  - { id: a, text: "The socket is garbage collected, because the handler has no variable for it" }
+  - { id: b, text: "The request ends when the handler returns, and its connection ends with it" }
+  - { id: c, text: "Nothing reads from the socket, so the server closes it as a dead connection" }
+  - { id: d, text: "The list is used by several requests, and a socket belongs to only one thread" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A WebSocket lives as long as the request that accepted it. The handler must not return
+    before the socket is done.
+  details: |
+    A WebSocket starts as an HTTP request, and the request's pipeline still owns the
+    connection. When the handler returns, ASP.NET Core ends the request and drops the
+    connection. The socket object is still in the list, but sending to it throws a
+    `WebSocketException`.
+
+    The tempting answer c is a real problem in long connections: without reading, the
+    server never sees the client's close message. But it isn't what ends the
+    connection here. A handler that only waits keeps it open.
+
+    When another part of the app uses the socket, let the handler wait for it: create
+    a `TaskCompletionSource`, add it to the list with the socket, and await its
+    `Task`. The background service completes it at the end.
+
+sources:
+  - kind: proof
+    title: "WebSockets support in ASP.NET Core: Accept WebSocket requests"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/websockets?view=aspnetcore-10.0#accept-websocket-requests
+    look_for: "The middleware pipeline must keep running for the duration of the connection, or using the socket fails because the request ended; with a background service, wait for a TaskCompletionSource in the request."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/websockets-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The connection ends with the request; source states it, check re-run." }
+
+status: verified
