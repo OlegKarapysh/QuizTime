@@ -1,0 +1,74 @@
+id: docker-001
+roadmap: dotnet-developer
+node: docker
+concept: localhost-is-the-container-itself
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  You build an image of `Shop.Api` (ASP.NET Core 10) with this Dockerfile and start it
+  with `docker run -p 8080:8080 shop-api`. The app logs `Now listening on:
+  http://localhost:8080`. A browser on the same computer gets no answer from
+  `http://localhost:8080`. Why?
+
+code:
+  lang: text
+  text: |
+    FROM mcr.microsoft.com/dotnet/aspnet:10.0
+    WORKDIR /app
+    COPY out .
+    USER $APP_UID
+    ENV ASPNETCORE_URLS=http://localhost:8080
+    ENTRYPOINT ["dotnet", "Shop.Api.dll"]
+
+options:
+  - { id: a, text: "Without `EXPOSE 8080`, Docker forwards no requests to the container" }
+  - { id: b, text: "With `localhost`, the app accepts only calls from inside the container" }
+  - { id: c, text: "Without a reverse proxy, Kestrel refuses all calls from other machines" }
+  - { id: d, text: "With `USER $APP_UID`, the app isn't allowed to open a port like 8080" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A container has a `localhost` of its own. To get requests from outside, an app
+    must listen on another address, usually on all: the default in the .NET images.
+  details: |
+    `localhost` is the loopback address, so Kestrel accepts only connections from the
+    same machine, and to the app, that machine is the container. Docker forwards the
+    published port to the container's other address, where nobody listens.
+
+    a is the tempting one, because `EXPOSE` sounds as if it opened the port. It only
+    documents it; `-p` publishes the port, with or without `EXPOSE`. c is wrong,
+    because Kestrel can serve clients directly. With d, the app couldn't have logged
+    that it listens, and a user without root rights may open port 8080.
+
+    Remove the `ENV` line. The image already sets `ASPNETCORE_HTTP_PORTS=8080`, which
+    is short for `http://*:8080`, so the app then listens on every address.
+    `ASPNETCORE_URLS=http://+:8080` does the same.
+
+sources:
+  - kind: proof
+    title: "Configure endpoints for Kestrel: URL formats"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/endpoints?view=aspnetcore-10.0#url-formats
+    look_for: "When localhost is specified, Kestrel attempts to bind to both IPv4 and IPv6 loopback interfaces."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Breaking change: Default ASP.NET Core port changed to 8080"
+    url: https://learn.microsoft.com/en-us/dotnet/core/compatibility/containers/8.0/aspnet-port
+    look_for: "The default ASP.NET Core port configured in .NET container images has been updated from port 80 to 8080."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Configure endpoints for Kestrel: Specify ports only"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/endpoints?view=aspnetcore-10.0#specify-ports-only
+    look_for: "ASPNETCORE_HTTP_PORTS=80;8080 is shorthand for the URLs http://*:80/ and http://*:8080/, which means any host or IP."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/docker-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The app answers inside the container only, and outside as soon as it listens on all addresses or the ENV line is gone; the Kestrel page states the binding." }
+
+status: verified

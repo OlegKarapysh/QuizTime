@@ -1,0 +1,70 @@
+id: docker-002
+roadmap: dotnet-developer
+node: docker
+concept: restore-needs-a-layer-of-its-own
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  `Shop.Api` (.NET 10) is one project with many NuGet packages, and `Shop.Api.csproj` is
+  next to this Dockerfile. A `.dockerignore` file leaves out `bin` and `obj`. You build
+  the image again and again on the same computer. Each time you have changed only a line
+  in a `.cs` file, the build downloads all packages again. Which change avoids that?
+
+code:
+  lang: text
+  text: |
+    FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+    WORKDIR /src
+    COPY . .
+    RUN dotnet restore
+    RUN dotnet publish -c Release --no-restore -o /app
+
+    FROM mcr.microsoft.com/dotnet/aspnet:10.0
+    WORKDIR /app
+    COPY --from=build /app .
+    ENTRYPOINT ["dotnet", "Shop.Api.dll"]
+
+options:
+  - { id: a, text: "Join the two `RUN` lines with `&&`, so that both use the same layer" }
+  - { id: b, text: "Run `dotnet restore` on your computer first, so that the packages are there" }
+  - { id: c, text: "Remove `RUN dotnet restore` and let `dotnet publish` restore if needed" }
+  - { id: d, text: "Copy only the `.csproj` first, restore, and then copy the other files" }
+answer: d
+
+explanation:
+  takeaway: >-
+    If a step of a Dockerfile changes, Docker runs it and all steps that build on it
+    again. Put what changes rarely, such as restoring packages, before what changes
+    often.
+  details: |
+    Docker can reuse the layer of a step if its command, the files that it copies and
+    all steps before it are the same. `COPY . .` copies the changed `.cs` file, so
+    this step and the `dotnet restore` after it run again. If only the `.csproj` is
+    copied before, the layer with the packages stays valid until that file changes.
+
+    b is the tempting one, because a restore on your computer does fill a package
+    cache. But the steps of the image run in a container, which doesn't see that
+    cache. a changes nothing, because both commands already run again each time. With
+    c, `dotnet publish` restores the packages, and it has to run after each change.
+
+    The `.dockerignore` file matters too: without it, `COPY . .` would replace the
+    restored `obj` with that of your computer. For a solution, copy all project files
+    and `Directory.Packages.props` before the restore.
+
+sources:
+  - kind: proof
+    title: "Docker images for ASP.NET Core: The Dockerfile"
+    url: https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/docker/building-net-docker-images?view=aspnetcore-10.0#the-dockerfile
+    look_for: "The *.csproj files are copied and restored as distinct layers; if they did not change, the cached layer of dotnet restore is reused."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/docker-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer built the marked fix with the real .NET 10 images: after a change of Program.cs, the restore came from the cache and the publish succeeded." }
+
+status: verified
