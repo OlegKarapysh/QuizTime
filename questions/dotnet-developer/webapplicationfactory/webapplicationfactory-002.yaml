@@ -1,0 +1,70 @@
+id: webapplicationfactory-002
+roadmap: dotnet-developer
+node: webapplicationfactory
+concept: test-client-follows-redirects
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Signed-out visitors who open `/orders` in the Shop (ASP.NET Core 10) are redirected to
+  `/login`. In a browser that works. This test (a fragment) fails with "Expected: 302,
+  Actual: 200". Why?
+
+code:
+  lang: csharp
+  text: |
+    var client = factory.CreateClient();
+
+    var response = await client.GetAsync("/orders");
+
+    Assert.Equal(302, (int)response.StatusCode);
+
+options:
+  - { id: a, text: "The test host leaves the authorization middleware out of the pipeline" }
+  - { id: b, text: "The factory signs the client in as a test user, who may open `/orders`" }
+  - { id: c, text: "The app runs as `Development` here, where pages don't need a sign-in" }
+  - { id: d, text: "The client has followed the redirect, and the status is that of `/login`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    The client from `factory.CreateClient()` follows redirects by default. To check
+    the redirect itself, create the client with `AllowAutoRedirect = false`.
+  details: |
+    The app did answer 302. The client then requested the `Location`, got the login
+    page with 200, and gave the test only this last response.
+    `response.RequestMessage.RequestUri` ends with `/login?ReturnUrl=%2Forders`.
+
+    With `factory.CreateClient(new WebApplicationFactoryClientOptions {
+    AllowAutoRedirect = false })` the test can check the 302 and the `Location`
+    header.
+
+    The tempting answers a and b are wrong, because the factory runs the app's real
+    pipeline and adds no user. A test that needs a signed-in user can register a test
+    authentication scheme or sign in through the app's login first. The app does run
+    as `Development` here, but that doesn't turn authorization off.
+
+    The opposite mistake is worse: a test that expects 200 for a protected page can be
+    green because it got the login page.
+
+sources:
+  - kind: proof
+    title: "Integration tests in ASP.NET Core: Basic tests with the default WebApplicationFactory"
+    url: https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0#basic-tests-with-the-default-webapplicationfactory
+    look_for: "CreateClient creates an HttpClient that automatically follows redirects and handles cookies."
+    checked: 2026-12-29
+  - kind: proof
+    title: "WebApplicationFactoryClientOptions.AllowAutoRedirect Property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.testing.webapplicationfactoryclientoptions.allowautoredirect?view=aspnetcore-10.0
+    look_for: "Sets whether clients made by CreateClient follow redirect responses automatically; the default is true."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/webapplicationfactory-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "CreateClient follows redirects by default; both sources state it, without redirects the check gets 302." }
+
+status: verified

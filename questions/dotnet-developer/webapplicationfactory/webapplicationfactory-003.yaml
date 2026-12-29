@@ -1,0 +1,73 @@
+id: webapplicationfactory-003
+roadmap: dotnet-developer
+node: webapplicationfactory
+concept: one-factory-one-host
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) keeps its cart in memory, in a service registered with
+  `AddSingleton`. Each of these xUnit tests is green when it runs alone. When the whole
+  class runs, the second one can fail with "Expected: 0, Actual: 1". Why?
+
+code:
+  lang: csharp
+  text: |
+    public class CartTests(WebApplicationFactory<Program> factory)
+        : IClassFixture<WebApplicationFactory<Program>>
+    {
+        [Fact]
+        public async Task Adding_a_product_works()
+        {
+            var response = await factory.CreateClient().PostAsync("/cart/items?productId=7", null);
+            response.EnsureSuccessStatusCode();
+        }
+
+        [Fact]
+        public async Task A_new_cart_is_empty() =>
+            Assert.Equal("0", await factory.CreateClient().GetStringAsync("/cart/count"));
+    }
+
+options:
+  - { id: a, text: "xUnit runs both tests at the same time, so one sees the other's half-done work" }
+  - { id: b, text: "The app runs in the test process, where all factories share one singleton" }
+  - { id: c, text: "`CreateClient` returns the same client twice, and its cookies keep the cart" }
+  - { id: d, text: "Both tests use the one app of the shared factory, and so the same singleton" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A factory starts the app once. Tests that share a factory also share the app's
+    singletons, caches and data, so each test must set up its own state.
+  details: |
+    xUnit creates the class again for each test, but the fixture only once per class.
+    The factory starts the app when it's first used, and both tests talk to that app.
+    If the first test ran before, its product is still in the cart.
+
+    That's how a fixture should work, because starting an app is slow. So don't rely
+    on an empty app: reset the state before each test, or use data that belongs to one
+    test only, such as a new customer. When a test needs an app of its own,
+    `factory.WithWebHostBuilder(_ => { })` gives it one.
+
+    The tempting answer a is wrong for one class: its tests run one after the other.
+    Different classes do run in parallel by default, but with `IClassFixture` each
+    class has a factory of its own.
+
+    b is wrong because each factory has its own service provider.
+
+sources:
+  - kind: proof
+    title: "Integration tests in ASP.NET Core: Basic tests with the default WebApplicationFactory"
+    url: https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0#basic-tests-with-the-default-webapplicationfactory
+    look_for: "A test class implements IClassFixture to share object instances, here the factory with its test server, across the tests in the class."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/webapplicationfactory-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "One factory per class, singleton keeps its cart; source and check agree." }
+
+status: verified

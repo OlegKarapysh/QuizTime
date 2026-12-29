@@ -1,0 +1,74 @@
+id: webapplicationfactory-001
+roadmap: dotnet-developer
+node: webapplicationfactory
+concept: adddbcontext-calls-add-up
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10, EF Core 10) registers `ShopContext` with `UseNpgsql`.
+  Its tests use this factory (a fragment) to run it on SQLite. The first query of each
+  test throws "Only a single database provider can be registered in a service provider".
+  Which change to the factory helps?
+
+code:
+  lang: csharp
+  text: |
+    public class ShopFactory(DbConnection connection) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder.ConfigureTestServices(services =>
+                services.AddDbContext<ShopContext>(options => options.UseSqlite(connection)));
+    }
+
+options:
+  - { id: a, text: "Use `ConfigureServices`, so that it runs before the app's registrations" }
+  - { id: b, text: "First remove the service `IDbContextOptionsConfiguration<ShopContext>`" }
+  - { id: c, text: "Call `AddDbContextPool`, which replaces the registration of the app" }
+  - { id: d, text: "First remove the service `DbContextOptions<ShopContext>`, the app's options" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Since EF Core 9, every `AddDbContext` call adds its options to those of earlier
+    calls. To swap the provider in tests, remove the app's
+    `IDbContextOptionsConfiguration<TContext>` first.
+  details: |
+    Since EF Core 9, `AddDbContext` stores its options action as a service of its own,
+    and all these actions run when the options are created. So the context gets
+    `UseNpgsql` from the app and `UseSqlite` from the test, and EF Core refuses to
+    work with two providers. Call
+    `services.RemoveAll<IDbContextOptionsConfiguration<ShopContext>>()` before
+    `AddDbContext`.
+
+    The tempting answer d is in many samples for EF Core 8 and older, where it was
+    enough. Now the new options object still runs both actions.
+
+    a changes nothing: `ConfigureServices` also runs after the app's registrations,
+    and in any order both actions would run.
+
+    SQLite is a different database, though: some queries and constraints work
+    differently. A PostgreSQL container gives you tests you can trust more, and then
+    only the connection string changes.
+
+sources:
+  - kind: proof
+    title: "Integration tests in ASP.NET Core: Customize WebApplicationFactory"
+    url: https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0#customize-webapplicationfactory
+    look_for: "The sample factory finds the IDbContextOptionsConfiguration service of the app's context, removes it, and only then adds the context with SQLite. ConfigureServices in the factory runs after the app's Program.cs code."
+    checked: 2026-12-29
+  - kind: proof
+    title: "DbContext lifetime, configuration, and initialization: Configuring the database provider"
+    url: https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#configuring-the-database-provider
+    look_for: "Each DbContext instance must be configured to use one and only one database provider."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/webapplicationfactory-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Every AddDbContext action runs until its configuration service is removed; both sources state it, only b runs on SQLite." }
+
+status: verified
