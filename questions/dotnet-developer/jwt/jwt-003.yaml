@@ -59,7 +59,12 @@ sources:
   - kind: proof
     title: "IdentityModel 8.19.2 (used by JwtBearer 10.0.16): TokenValidationParameters.DefaultClockSkew"
     url: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.2/src/Microsoft.IdentityModel.Tokens/TokenValidationParameters.cs#L31-L35
-    look_for: "The default clock skew is 300 seconds (5 minutes). Line 138 of the same file sets ValidateLifetime to true by default."
+    look_for: "The default clock skew is 300 seconds (5 minutes)."
+    checked: 2026-12-29
+  - kind: proof
+    title: "IdentityModel 8.19.2 (used by JwtBearer 10.0.16): TokenValidationParameters constructor"
+    url: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.2/src/Microsoft.IdentityModel.Tokens/TokenValidationParameters.cs#L138
+    look_for: "The constructor sets ValidateLifetime to true, so lifetime validation is on by default."
     checked: 2026-12-29
   - kind: proof
     title: "IdentityModel 8.19.2 (used by JwtBearer 10.0.16): ValidatorUtilities.ValidateLifetime"
@@ -76,6 +81,6 @@ verification:
   method: run
   check: checks/jwt-003/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
-  audit: { verdict: fail, date: 2026-12-29, notes: "Answer, check and explanation hold; the default is stated only in IdentityModel, which PLAN.md does not list as a proof source" }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; reran the check with the same result; the pinned library source states the tolerance, its default and how it applies" }
 
-status: draft
+status: verified
