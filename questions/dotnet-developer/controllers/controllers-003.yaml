@@ -1,0 +1,81 @@
+id: controllers-003
+roadmap: dotnet-developer
+node: controllers
+concept: apicontroller-infers-one-body-parameter
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop API uses controllers on ASP.NET Core 10 with default options. Its clients send an
+  order as JSON to `POST /orders`. The team now adds the `discount` parameter, and clients
+  put its value in the query string: `/orders?code=SPRING`. Neither class is registered in
+  the container. What happens after the change?
+
+code:
+  lang: csharp
+  text: |
+    [ApiController]
+    [Route("orders")]
+    public class OrdersController : ControllerBase
+    {
+        [HttpPost]
+        public string Create(Order order, Discount discount) =>
+            $"{order.Product} with {discount.Code}";
+    }
+
+    public class Order
+    {
+        public string Product { get; set; } = "";
+    }
+
+    public class Discount
+    {
+        public string Code { get; set; } = "";
+    }
+
+options:
+  - { id: a, text: "The app fails at startup, because both parameters are inferred to be the body" }
+  - { id: b, text: "It works, because each value is looked up in the body and in the query string" }
+  - { id: c, text: "The client gets a 400, because the JSON has no property that fits `Discount`" }
+  - { id: d, text: "`discount` has an empty code, because `order` has already used up the body" }
+answer: a
+
+explanation:
+  takeaway: >-
+    With `[ApiController]`, a complex type that isn't registered in the container means the
+    request body, and an action can have only one. Mark the others, for example with
+    `[FromQuery]`.
+  details: |
+    `[ApiController]` infers where each parameter comes from. A complex type that isn't
+    registered in the container comes from the body, and that's true of both classes here. An
+    action with two body parameters can't work, because the body is read only once. MVC finds
+    that out while it builds the endpoints and throws an `InvalidOperationException` that
+    names both parameters. So the mistake shows up at startup, not with the first request.
+
+    The tempting answer b is closer to controllers without `[ApiController]`: there, a complex
+    type is filled from the form, the route and the query string, but not from JSON. With the
+    attribute, MVC doesn't go looking for the value elsewhere.
+
+    `Create(Order order, [FromQuery] Discount discount)` fixes it.
+
+sources:
+  - kind: proof
+    title: "Create web APIs with ASP.NET Core: FromBody inference notes"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/?view=aspnetcore-10.0#frombody-inference-notes
+    look_for: "An action with more than one parameter bound from the request body causes an exception; the first example infers [FromBody] for two complex types."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Create web APIs with ASP.NET Core: Binding source parameter inference"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/?view=aspnetcore-10.0#binding-source-parameter-inference
+    look_for: "[FromBody] is inferred for complex type parameters that aren't registered in the container."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/controllers-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the takeaway is limited to types that aren't registered): traced the exception to MapControllers, before the app listens; both sources opened and confirmed; no findings." }
+
+status: verified

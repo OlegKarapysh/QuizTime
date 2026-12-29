@@ -1,0 +1,70 @@
+id: controllers-001
+roadmap: dotnet-developer
+node: controllers
+concept: null-action-result-becomes-204
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 has this controller and default options. `store.Find`
+  returns null when there is no order with that id. Order 999 doesn't exist. What does a
+  client get for `GET /orders/999`?
+
+code:
+  lang: csharp
+  text: |
+    [ApiController]
+    [Route("orders")]
+    public class OrdersController(OrderStore store) : ControllerBase
+    {
+        [HttpGet("{id:int}")]
+        public Order? Get(int id) => store.Find(id);
+    }
+
+options:
+  - { id: a, text: "404 Not Found, with problem details as the body" }
+  - { id: b, text: "204 No Content, a success with an empty body" }
+  - { id: c, text: "200 OK, with the JSON value `null` as the body" }
+  - { id: d, text: "500, because there's no object to turn into JSON" }
+answer: b
+
+explanation:
+  takeaway: >-
+    An action that returns a type like `Order` answers 204 when the value is null, and 204 is
+    a success. If something is missing, say so with `NotFound()`.
+  details: |
+    MVC doesn't know that null means "no such order" here. It wraps the returned value in an
+    `ObjectResult`, and a null value is written as 204 No Content by default. `Ok(null)` ends
+    the same way.
+
+    The tempting answer a expects MVC to make that translation. The client pays for the
+    difference: `EnsureSuccessStatusCode` accepts a 204, and the code after it then fails on
+    an empty body.
+
+    Return `ActionResult<Order>` and decide yourself:
+
+    `return store.Find(id) is { } order ? order : NotFound();`
+
+    With `[ApiController]`, `NotFound()` also gets a problem details body.
+
+sources:
+  - kind: proof
+    title: "Format response data in ASP.NET Core Web API: Content negotiation"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/advanced/formatting?view=aspnetcore-10.0#content-negotiation
+    look_for: "If the returned object is null, the response is 204 No Content; the example returns TodoItem? and gives a 204 for an unknown id."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Create web APIs with ASP.NET Core: Problem details for error status codes"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/?view=aspnetcore-10.0#problem-details-for-error-status-codes
+    look_for: "With [ApiController], NotFound() produces a 404 with a ProblemDetails body."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/controllers-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the takeaway is limited to actions that return a plain type): traced the null value through ObjectResult and the default formatters; both sources opened and confirmed; no findings." }
+
+status: verified

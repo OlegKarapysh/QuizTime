@@ -1,0 +1,81 @@
+id: controllers-002
+roadmap: dotnet-developer
+node: controllers
+concept: async-suffix-trimmed-from-action-names
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 has this controller and default MVC options. `AddAsync`
+  saves the order in the database. A client posts a valid order with the id 7. What happens?
+
+code:
+  lang: csharp
+  text: |
+    [ApiController]
+    [Route("orders")]
+    public class OrdersController(OrderStore store) : ControllerBase
+    {
+        [HttpGet("{id:int}")]
+        public async Task<ActionResult<Order>> GetOrderAsync(int id) =>
+            await store.FindAsync(id) is { } order ? order : NotFound();
+
+        [HttpPost]
+        public async Task<ActionResult<Order>> CreateOrderAsync(Order order)
+        {
+            await store.AddAsync(order);
+            return CreatedAtAction(nameof(GetOrderAsync), new { id = order.Id }, order);
+        }
+    }
+
+options:
+  - { id: a, text: "The order is saved, and the client gets a 201 whose `Location` ends with `/orders/7`" }
+  - { id: b, text: "The order is saved, and the client gets a 201, but without a `Location` header" }
+  - { id: c, text: "Nothing is saved, because the app fails to start with an unknown action name" }
+  - { id: d, text: "The order is saved, but the client gets a 500, because no URL can be generated" }
+answer: d
+
+explanation:
+  takeaway: >-
+    MVC removes the suffix `Async` from action names by default. A link made with
+    `nameof(GetOrderAsync)` looks for an action that doesn't exist under that name.
+  details: |
+    The action is called `GetOrder` in MVC. `CreatedAtAction` needs the URL for the `Location`
+    header, looks for an action named `GetOrderAsync` and finds none. It doesn't leave the
+    header out (b), but throws an `InvalidOperationException` ("No route matches the supplied
+    values") before the response starts. `AddAsync` has finished by then, so a client that
+    tries again creates the order twice, or gets an error about a duplicate.
+
+    The tempting answer a is what the code says. The compiler checks that the method exists,
+    but not which name MVC gave it.
+
+    Put `[ActionName(nameof(GetOrderAsync))]` on the `GET` action, set
+    `SuppressAsyncSuffixInActionNames` to false, or leave out the suffix. A test that posts an
+    order and follows the `Location` finds this kind of mistake.
+
+sources:
+  - kind: proof
+    title: "MvcOptions.SuppressAsyncSuffixInActionNames"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.mvcoptions.suppressasyncsuffixinactionnames?view=aspnetcore-10.0#definition
+    look_for: "MVC trims the suffix Async from action names when this is true, which is the default; ListProductsAsync becomes ListProducts. ActionNameAttribute isn't affected."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Controller action return types: Asynchronous action"
+    url: https://learn.microsoft.com/en-us/aspnet/core/web-api/action-return-types?view=aspnetcore-10.0#asynchronous-action
+    look_for: "CreatedAtAction produces a 201 with a Location header that holds the URL of the new resource."
+    checked: 2026-12-29
+  - kind: proof
+    title: "dotnet/aspnetcore 10.0: CreatedAtActionResult.OnFormatting"
+    url: https://github.com/dotnet/aspnetcore/blob/v10.0.0/src/Mvc/Mvc.Core/src/CreatedAtActionResult.cs#L78-L90
+    look_for: "If no URL can be generated for the action name, an InvalidOperationException (NoRoutesMatched) is thrown; the Location header is only set after that."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/controllers-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the pinned CreatedAtActionResult source is cited for the exception): traced the action name and the URL lookup; all three sources opened and confirmed; no findings." }
+
+status: verified
