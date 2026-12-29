@@ -1,0 +1,75 @@
+id: triggers-002
+roadmap: dotnet-developer
+node: triggers
+concept: before-trigger-returns-the-stored-row
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  Since this trigger was added in PostgreSQL 16, changing a product's price in the Shop
+  (EF Core 10) always fails: `SaveChangesAsync` throws a `DbUpdateConcurrencyException`,
+  "expected to affect 1 row(s), but actually affected 0 row(s)". Nobody else changes
+  products. Why?
+
+code:
+  lang: sql
+  text: |
+    CREATE FUNCTION audit_product() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+    BEGIN
+        INSERT INTO product_audit (product_id, old_price, new_price)
+        VALUES (OLD.id, OLD.price, NEW.price);
+        RETURN NULL;
+    END $$;
+
+    CREATE TRIGGER product_audit BEFORE UPDATE ON products
+        FOR EACH ROW EXECUTE FUNCTION audit_product();
+
+options:
+  - { id: a, text: "The audit table isn't in EF Core's model, so the additional row confuses it" }
+  - { id: b, text: "The trigger ends with an `INSERT`, and EF Core gets the row count of that one" }
+  - { id: c, text: "The trigger gives the row a new version, so it looks as if another user saved" }
+  - { id: d, text: "The `BEFORE` trigger returns null, so PostgreSQL skips the update of the row" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A `BEFORE` row trigger that returns null cancels the operation for that row, without
+    an error. EF Core then sees 0 changed rows and reports a conflict.
+  details: |
+    PostgreSQL calls the function before it stores the row, and the returned row says
+    what to store. Null means "leave this row out". The `UPDATE` ends successfully
+    with 0 rows. EF Core expected one, and its usual explanation is that somebody else
+    changed or deleted the row.
+
+    The fix is `RETURN NEW;`. Or make it an `AFTER` trigger, which suits an audit
+    better: it runs only for rows that were updated, and its return value doesn't
+    matter.
+
+    The trap is worse without EF Core. An `UPDATE` in plain SQL gives no error at all,
+    and the audit table lists a price change that never happened.
+
+    The tempting answer b is wrong because PostgreSQL reports the rows of the `UPDATE`
+    itself. Statements in a trigger aren't counted.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: PL/pgSQL Trigger Functions, Triggers on Data Changes"
+    url: https://www.postgresql.org/docs/16/plpgsql-trigger.html#PLPGSQL-DML-TRIGGER
+    look_for: "A BEFORE row trigger that returns null skips the operation for this row, and the UPDATE doesn't occur for it; to proceed normally it returns NEW."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Handling Concurrency Conflicts: Optimistic concurrency"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/concurrency#optimistic-concurrency
+    look_for: "SaveChanges throws a DbUpdateConcurrencyException when the database reports that zero rows were affected instead of one."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/triggers-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "A BEFORE trigger that returns null skips the row; both sources state it, RETURN NEW saves." }
+
+status: verified

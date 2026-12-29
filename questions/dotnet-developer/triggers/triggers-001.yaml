@@ -1,0 +1,68 @@
+id: triggers-001
+roadmap: dotnet-developer
+node: triggers
+concept: before-trigger-returns-the-stored-row
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  Each product of the Shop should show when it was last changed, so somebody added this
+  trigger in PostgreSQL 16. Updates work and give no error, but `updated_at` keeps its old
+  value. Why?
+
+code:
+  lang: sql
+  text: |
+    CREATE FUNCTION set_updated_at() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+    BEGIN
+        NEW.updated_at := now();
+        RETURN NEW;
+    END $$;
+
+    CREATE TRIGGER products_updated AFTER UPDATE ON products
+        FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+options:
+  - { id: a, text: "The trigger fires only for an `UPDATE` that sets `updated_at` in its own list" }
+  - { id: b, text: "The row is stored before an `AFTER` trigger runs, so its `NEW` changes nothing" }
+  - { id: c, text: "`now()` is fixed when the connection is opened, so it returns the same time" }
+  - { id: d, text: "`NEW` is a copy that can only be read, so the function needs its own `UPDATE`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    To change a row while it's saved, use a `BEFORE` row trigger and return `NEW`. In an
+    `AFTER` trigger the row is already stored, and the return value is ignored.
+  details: |
+    The trigger does run, and the function does set the new time. But it sets it in a
+    variable, after PostgreSQL has written the row. Nobody uses the variable any more,
+    and PostgreSQL gives no warning.
+
+    Create the trigger with `BEFORE UPDATE` instead. Then the row that the function
+    returns is the row that gets stored.
+
+    The tempting answer d leads to a trigger that updates the same table and so starts
+    itself again and again. In a `BEFORE` trigger you can simply assign to `NEW`.
+
+    `now()` is the start of the current transaction, not of the connection.
+
+    `AFTER` triggers are for work that needs the final row, such as writing to another
+    table.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: PL/pgSQL Trigger Functions, Triggers on Data Changes"
+    url: https://www.postgresql.org/docs/16/plpgsql-trigger.html#PLPGSQL-DML-TRIGGER
+    look_for: "A row value returned by a BEFORE row trigger replaces the row that is stored; the return value of an AFTER trigger is always ignored."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/triggers-001/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "AFTER return value is ignored; stated by the docs, check confirms, options a c d false." }
+
+status: verified
