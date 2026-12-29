@@ -1,0 +1,75 @@
+id: clean-architecture-001
+roadmap: dotnet-developer
+node: clean-architecture
+concept: inner-layer-owns-the-interface
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop has the projects `Application` (the use cases) and `Infrastructure` (database,
+  mail). `Infrastructure` already references `Application`. The new class `PlaceOrder`
+  doesn't compile, because `Application` doesn't know `SmtpMailer`, and a reference back
+  to `Infrastructure` would be circular. `Application` must stay free of the mail library.
+  Which change solves this?
+
+code:
+  lang: csharp
+  text: |
+    // project Application
+    public class PlaceOrder(SmtpMailer mailer)
+    {
+        public Task RunAsync(string customerEmail) =>
+            mailer.SendAsync(customerEmail, "Thank you for your order.");
+    }
+
+    // project Infrastructure, which references Application and a mail library
+    public class SmtpMailer
+    {
+        public Task SendAsync(string to, string text) => new MailClient().SendAsync(to, text);
+    }
+
+options:
+  - { id: a, text: "Move `SmtpMailer` to `Application`, where the class that needs it is" }
+  - { id: b, text: "Declare `IMailer` in `Infrastructure` and use that in `PlaceOrder`" }
+  - { id: c, text: "Declare `IMailer` in `Application` and implement it in `SmtpMailer`" }
+  - { id: d, text: "Move `SmtpMailer` to a new project that both projects reference" }
+answer: c
+
+explanation:
+  takeaway: >-
+    The inner layer declares the interface that it needs, and the outer layer implements it.
+    Then the reference points inwards, although the call goes outwards at run time.
+  details: |
+    With `IMailer` in `Application`, `PlaceOrder` compiles without knowing who sends the mail.
+    `Infrastructure` already references `Application`, so `SmtpMailer` can implement the
+    interface. The web project registers the pair, for example with
+    `AddScoped<IMailer, SmtpMailer>()`.
+
+    b is the tempting one, because it uses an interface too. But it's in the wrong project:
+    `Application` would still need the circular reference to see it. What counts is not only
+    that there's an interface, but which side owns it.
+
+    a and d compile, but then `Application` depends on the mail library, directly or through
+    the new project. Replacing the library, or testing the use case without it, gets harder.
+
+sources:
+  - kind: proof
+    title: "Common web application architectures: Clean architecture"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/common-web-application-architectures#clean-architecture
+    look_for: "Interfaces are defined in the Application Core and implemented by types in the Infrastructure layer, which depends on the core."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Architectural principles: Dependency inversion"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles#dependency-inversion
+    look_for: "A calls B at run time, while at compile time B depends on an interface controlled by A."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/clean-architecture-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only an interface in Application that Infrastructure implements builds without a cycle; both sources state it." }
+
+status: verified
