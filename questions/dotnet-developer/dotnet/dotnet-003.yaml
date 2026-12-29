@@ -1,0 +1,63 @@
+id: dotnet-003
+roadmap: dotnet-developer
+node: dotnet
+concept: arraypool-rents-at-least
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (.NET 10) saves uploaded invoices with this method (a fragment).
+  `length` is the size of the upload. Since the method uses a pool, a stored file is
+  often larger than its upload and has extra bytes at the end. Why?
+
+code:
+  lang: csharp
+  text: |
+    static async Task SaveAsync(Stream upload, int length, Stream file)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(length);
+        await upload.ReadExactlyAsync(buffer, 0, length);
+        await file.WriteAsync(buffer);
+        ArrayPool<byte>.Shared.Return(buffer);
+    }
+
+options:
+  - { id: a, text: "`Rent` may return a longer array than asked for, and all of it is written" }
+  - { id: b, text: "`Return` runs while the file is still written, so another upload changes it" }
+  - { id: c, text: "`Rent` returns an array that still has old bytes in it, so clear it first" }
+  - { id: d, text: "`ReadExactlyAsync` fills the whole array, even past the end of the upload" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `ArrayPool<T>.Rent(n)` returns an array of at least `n` elements. Always work with the
+    first `n` of them, never with the array's own length.
+  details: |
+    The shared pool keeps arrays in fixed sizes, so `Rent(5000)` returns 8,192 bytes.
+    The method reads 5,000 bytes into it and then writes all 8,192.
+
+    The tempting answer c is half true: a rented array can hold bytes of an earlier
+    upload, and they can even end up in somebody else's file. But a cleared array
+    would still be too long, and the file would end with 3,192 zeros.
+
+    d is wrong because the call limits the read to `length` bytes.
+
+    Write only the part that was read: `await file.WriteAsync(buffer.AsMemory(0,
+    length));`
+
+sources:
+  - kind: proof
+    title: "ArrayPool<T>.Rent(Int32) Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.buffers.arraypool-1.rent?view=net-10.0
+    look_for: "Returns an array that is at least the requested length; it may be longer and may not be zeroed."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/dotnet-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Rent returns at least the length; source states it, a cleared array is as long." }
+
+status: verified

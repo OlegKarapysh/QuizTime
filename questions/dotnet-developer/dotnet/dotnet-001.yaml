@@ -1,0 +1,70 @@
+id: dotnet-001
+roadmap: dotnet-developer
+node: dotnet
+concept: gc-never-calls-dispose
+area: C# language features
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop writes its nightly export with this fragment on .NET 10. Nothing fails and
+  nothing is logged, but the file ends in the middle of a row and the last orders are
+  missing. Why?
+
+code:
+  lang: csharp
+  text: |
+    static void Export(string path, IEnumerable<Order> orders)
+    {
+        var writer = new StreamWriter(path);
+        foreach (var order in orders)
+        {
+            writer.WriteLine($"{order.Id};{order.Date:yyyy-MM-dd};{order.Status}");
+        }
+    }
+
+options:
+  - { id: a, text: "The writer's finalizer writes the last rows, but only when the process exits" }
+  - { id: b, text: "The last rows are still in the writer's buffer, and nothing disposes the writer" }
+  - { id: c, text: "The writer's buffer has a fixed size, and rows that don't fit in it are dropped" }
+  - { id: d, text: "`WriteLine` writes in the background, and the method returns before it's done" }
+answer: b
+
+explanation:
+  takeaway: >-
+    The garbage collector frees memory but never calls `Dispose`. A `StreamWriter` that
+    isn't disposed loses whatever is still in its buffer.
+  details: |
+    `WriteLine` copies text into the writer's buffer. Each time that's full, it goes
+    to the `FileStream` below, which has a buffer of its own in front of the file.
+    `Dispose` writes what's left in both. This method never calls it, so the end of
+    the export stays in memory.
+
+    The tempting answer a expects a finalizer to help. `StreamWriter` has none, so
+    nobody writes its buffer later. The `FileStream` below it does have a finalizer
+    that saves its own bytes, which is why the file can still grow a little after a
+    garbage collection.
+
+    The fix is `using var writer = new StreamWriter(path);`, which disposes the writer
+    at the end of the method, also after an exception.
+
+sources:
+  - kind: proof
+    title: "Using objects that implement IDisposable"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/using-objects
+    look_for: "The garbage collector doesn't dispose your objects, because it doesn't know Dispose; it only finalizes objects that define a finalizer. Call Dispose yourself or with a using statement."
+    checked: 2026-12-29
+  - kind: proof
+    title: "StreamWriter.Close Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.io.streamwriter.close?view=net-10.0
+    look_for: "Close must be called to make sure that all data is written out to the underlying stream; it calls Dispose, which flushes the buffer."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/dotnet-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "StreamWriter has no finalizer, the rest stays in its buffer; both sources state it, check re-run." }
+
+status: verified
