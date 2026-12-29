@@ -1,0 +1,72 @@
+id: grpc-002
+roadmap: dotnet-developer
+node: grpc
+concept: grpc-exception-becomes-unknown
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  When a product doesn't exist, this fragment of a gRPC service (ASP.NET Core 10)
+  throws, and the client gets the status `Unknown` with the text "Exception was thrown
+  by handler." The client must be able to tell a missing product from a failure by the
+  status code. Which change does that?
+
+code:
+  lang: csharp
+  text: |
+    class StockService(ShopContext db) : Stock.StockBase
+    {
+        public override async Task<StockReply> GetStock(
+            StockRequest request, ServerCallContext context)
+        {
+            var stock = await db.Stock.FindAsync(request.ProductId)
+                ?? throw new KeyNotFoundException($"No product {request.ProductId}");
+
+            return new StockReply { Count = stock.Count };
+        }
+    }
+
+options:
+  - { id: a, text: "Add `UseExceptionHandler`, and map this exception to a 404 response there" }
+  - { id: b, text: "Set `EnableDetailedErrors` to true, so the client gets the real exception" }
+  - { id: c, text: "Throw an `RpcException` whose `Status` has `StatusCode.NotFound` instead" }
+  - { id: d, text: "Throw an `HttpRequestException` with `HttpStatusCode.NotFound` instead" }
+answer: c
+
+explanation:
+  takeaway: >-
+    gRPC turns every exception of a service method into the status `Unknown`, except
+    `RpcException`, whose status goes to the client as it is.
+  details: |
+    The service hides its exceptions on purpose, because their texts may contain
+    internal details. To tell the client what happened, throw the status you want it
+    to see: `throw new RpcException(new Status(StatusCode.NotFound, "No such
+    product"))`.
+
+    The client then catches `RpcException` and checks its `StatusCode`, for example in
+    an exception filter: `when (e.StatusCode == StatusCode.NotFound)`.
+
+    The tempting answer b adds the exception's type and message to the text, but the
+    status is still `Unknown`. It's meant for development, because it shows those
+    internal details to every client.
+
+    a works for normal endpoints. Here gRPC catches the exception itself, so the
+    middleware never sees it. To map exceptions in one place, write a gRPC
+    interceptor.
+
+sources:
+  - kind: proof
+    title: "Error handling with gRPC: Server error status"
+    url: https://learn.microsoft.com/en-us/aspnet/core/grpc/error-handling?view=aspnetcore-10.0#server-error-status
+    look_for: "A server method sets the status of an error by throwing an RpcException; any other exception gives the client StatusCode.Unknown with a generic message."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/grpc-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only an RpcException keeps its status; source states it, a b d stay Unknown." }
+
+status: verified

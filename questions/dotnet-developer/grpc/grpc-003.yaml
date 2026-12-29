@@ -1,0 +1,78 @@
+id: grpc-003
+roadmap: dotnet-developer
+node: grpc
+concept: protobuf-field-number-is-the-contract
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A gRPC service of the Shop is updated to version 2 of this message. The clients still
+  use version 1. A client sends an order with `total_cents = 4990` and `note = "gift"`.
+  What does the new service read?
+
+code:
+  lang: text
+  text: |
+    // Version 1
+    message Order {
+      int32 id = 1;
+      int32 total_cents = 2;
+      string note = 3;
+    }
+
+    // Version 2
+    message Order {
+      int32 id = 1;
+      int32 discount_cents = 2;
+      string comment = 3;
+      int32 total_cents = 4;
+    }
+
+options:
+  - { id: a, text: "Nothing: the call fails, because version 2 has no field named `note`" }
+  - { id: b, text: "`total_cents` is 4990, `discount_cents` is 0 and `comment` is empty" }
+  - { id: c, text: "`discount_cents` is 4990, `total_cents` is 0 and `comment` is empty" }
+  - { id: d, text: "`discount_cents` is 4990, `total_cents` is 0 and `comment` is \"gift\"" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A Protobuf message contains field numbers, not names. Renaming a field is safe on the
+    wire, but a number must never get another meaning.
+  details: |
+    The client writes "field 2 is 4990" and "field 3 is gift". The service looks the
+    numbers up in version 2, where 2 is `discount_cents` and 3 is `comment`. Field 4
+    isn't in the message, so `total_cents` has its default, 0. Both fields are
+    `int32`, so nobody gets an error: the order just has a wrong discount and no
+    total.
+
+    The tempting answer b is how JSON works, where the name is the contract.
+
+    The new field should have got the next free number, `int32 discount_cents = 4;`,
+    with 2 and 3 left alone.
+
+    If you remove a field, reserve its number (`reserved 2;`), so that nobody uses it
+    again. A rename still breaks callers when they compile with the new file, and in
+    JSON transcoding.
+
+sources:
+  - kind: proof
+    title: "Versioning gRPC services: Protocol breaking changes"
+    url: https://learn.microsoft.com/en-us/aspnet/core/grpc/versioning?view=aspnetcore-10.0#protocol-breaking-changes
+    look_for: "With Protobuf content, field names are only used in generated code, and the field number is used to identify fields on the network; renaming a field breaks only JSON content."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Create Protobuf messages for .NET apps"
+    url: https://learn.microsoft.com/en-us/aspnet/core/grpc/protobuf?view=aspnetcore-10.0#protobuf-messages
+    look_for: "Each field has a unique number that identifies it when the message is serialized to Protobuf, so take care when you change one."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/grpc-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Fields are matched by number; both sources state it, wire types match." }
+
+status: verified
