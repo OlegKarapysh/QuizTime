@@ -1,0 +1,69 @@
+id: input-sanitization-003
+roadmap: dotnet-developer
+node: input-sanitization
+concept: allowlist-regex-must-match-whole-input
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Customers can choose how the Shop's product list is sorted. The API on .NET 10 puts `sort`
+  into an `ORDER BY` clause as text, so this check is meant to let only `name` and `price`
+  through. Which of these values gets past it?
+
+code:
+  lang: csharp
+  text: |
+    static bool IsAllowed(string sort) => Regex.IsMatch(sort, "^name|price$");
+
+options:
+  - { id: a, text: "`price; DROP TABLE orders`, because `$` also matches in front of a semicolon" }
+  - { id: b, text: "`name; DROP TABLE orders`, because `^name` is a complete alternative by itself" }
+  - { id: c, text: "`NAME; DROP TABLE orders`, because `IsMatch` ignores case unless told otherwise" }
+  - { id: d, text: "None of these, because `^` and `$` tie the pattern to the whole of the input" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `|` splits the whole pattern, anchors included. Group the alternatives and anchor both
+    ends, or compare the input with a fixed list of values.
+  details: |
+    The pattern means "starts with `name`, or ends with `price`". `IsMatch` only asks whether
+    some part of the input matches, so anything can follow `name`. A value such as
+    `id; DROP TABLE orders; -- price` gets through as well, because it ends with `price`.
+
+    The tempting answer d reads the pattern as `^(name|price)$`. Only the parentheses make
+    both anchors apply to both words. Even then `$` accepts a line break after the word;
+    `\A(name|price)\z` doesn't.
+
+    For a few fixed values no pattern is needed. Choose the column in code:
+
+    `var column = sort switch { "price" => "price", _ => "name" };`
+
+    The SQL then only ever contains text that you wrote.
+
+sources:
+  - kind: proof
+    title: "Alternation constructs in regular expressions: Pattern matching with |"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/base-types/alternation-constructs-in-regular-expressions#pattern-matching-with-
+    look_for: "| matches any one of a series of patterns and separates each pattern from the next; the examples use parentheses to limit it to a part of the expression."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP Input Validation Cheat Sheet: Regular Expressions"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html#regular-expressions-regex
+    look_for: "Require a match of the entire value, and check the engine's newline behavior."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Anchors in regular expressions: End of string only"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/base-types/anchors-in-regular-expressions#end-of-string-only-z
+    look_for: "\\z matches only at the very end of the input, not before a final line break."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/input-sanitization-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Traced all three values and the controls for the grouped pattern and the trailing line break; all three sources opened and confirmed; no findings." }
+
+status: verified

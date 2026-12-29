@@ -1,0 +1,71 @@
+id: input-sanitization-001
+roadmap: dotnet-developer
+node: input-sanitization
+concept: path-check-after-canonicalization
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs on Linux and serves invoices as PDF files. In this
+  fragment `root` is `/srv/shop/invoices`. The folder above it, `/srv/shop`, holds the file
+  `keys.pdf`, which must never leave the server. Which request gets that file?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/invoices", (string name) =>
+    {
+        if (name.Contains(".."))
+        {
+            return Results.BadRequest();
+        }
+
+        var path = Path.Combine(root, name);
+        return Results.File(path, "application/pdf");
+    });
+
+options:
+  - { id: a, text: "`/invoices?name=../keys.pdf`, because `Path.Combine` resolves the `..` before the check" }
+  - { id: b, text: "`/invoices?name=%2e%2e/keys.pdf`, because the check sees the name in its encoded form" }
+  - { id: c, text: "`/invoices?name=/srv/shop/keys.pdf`, because `Path.Combine` drops `root` for such a name" }
+  - { id: d, text: "None of these, because a name without `..` can only lead to `root` or a folder below it" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Looking for `..` in the input isn't enough. Resolve the full path first, then check that
+    the result is still inside the folder.
+  details: |
+    `Path.Combine` expects the parts after the first to be relative. If one of them is an
+    absolute path, everything before it is dropped. So `root` plays no part here, and the
+    API opens `/srv/shop/keys.pdf`. The name holds no `..`, so the check has nothing to find,
+    which is why the tempting answer d is wrong.
+
+    Requests a and b both get a 400: the check runs before `Path.Combine`, and ASP.NET Core
+    has already decoded the query string, so `%2e%2e` arrives as `..`.
+
+    A better check works on the result: `Path.GetFullPath(Path.Combine(root, name))` must
+    start with `root` followed by a slash. Better still, take an invoice id from the client
+    and let the server work out the file name.
+
+sources:
+  - kind: proof
+    title: "Path.Combine(String, String): Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.io.path.combine?view=net-10.0#system-io-path-combine(system-string-system-string)
+    look_for: "If the second path is rooted, Combine returns it alone and ignores the first one."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP Path Traversal Prevention Cheat Sheet: Validate the Resolved Path"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html#validate-the-resolved-path
+    look_for: "Filtering ../ does nothing about absolute paths, and Path.Combine returns the second path if it's absolute; resolve the path, then check that it's inside the base directory."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/input-sanitization-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Reran the check with the encoded name sent as written: a and b get a 400, c gets the file; both sources opened and confirmed; no findings." }
+
+status: verified

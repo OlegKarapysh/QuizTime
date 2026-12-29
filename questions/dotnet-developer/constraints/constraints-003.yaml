@@ -1,0 +1,71 @@
+id: constraints-003
+roadmap: dotnet-developer
+node: constraints
+concept: foreign-key-does-not-index-its-column
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A clean-up job deletes customers of the Shop who have never ordered, one by one:
+  `DELETE FROM customers WHERE id = 950`. The database runs on PostgreSQL 16, and the script
+  below created these tables; nothing was added later. With millions of orders each `DELETE`
+  takes seconds, although no other session is active. Where does the time go?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE customers (
+        id int PRIMARY KEY,
+        name text NOT NULL
+    );
+
+    CREATE TABLE orders (
+        id int PRIMARY KEY,
+        customer_id int NOT NULL REFERENCES customers
+    );
+
+options:
+  - { id: a, text: "Reading all of `orders`, because `orders.customer_id` has no index" }
+  - { id: b, text: "Updating the index that the foreign key made on `orders.customer_id`" }
+  - { id: c, text: "Reading all of `customers`, because a `DELETE` can't use its index" }
+  - { id: d, text: "Rewriting `customers`, because its other rows move up to fill the gap" }
+answer: a
+
+explanation:
+  takeaway: >-
+    PostgreSQL doesn't index the column that a foreign key is on. Without that index, every
+    deleted parent row costs a full scan of the child table.
+  details: |
+    Before the customer can go, PostgreSQL has to make sure that no order refers to it. It
+    looks for orders with `customer_id = 950`, and with no index on that column it reads the
+    whole table, once for each deleted customer.
+
+    The tempting answer b assumes that a foreign key brings its own index. Only the other side
+    is always indexed: `customers.id` has to be a primary key or unique. That's also why
+    finding the customer is fast (c).
+
+    `CREATE INDEX ON orders (customer_id);` fixes it, and helps the query for a customer's
+    orders too. EF Core adds such an index for every foreign key by convention, so this
+    mostly affects tables that were created by hand.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Foreign Keys"
+    url: https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-FK
+    look_for: "Deleting a referenced row needs a scan of the referencing table for matching rows, and declaring a foreign key doesn't create an index on the referencing columns."
+    checked: 2026-12-29
+  - kind: proof
+    title: "EF Core: Foreign and principal keys, Indexes for foreign keys"
+    url: https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys#indexes-for-foreign-keys
+    look_for: "By convention EF creates a database index for the properties of a foreign key."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/constraints-003/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Ran EXPLAIN ANALYZE on 3 million orders: nearly all the time goes into the foreign key trigger; both sources opened and confirmed; no findings." }
+
+status: verified

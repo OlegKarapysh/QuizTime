@@ -1,0 +1,62 @@
+id: http-002
+roadmap: dotnet-developer
+node: http
+concept: if-match-guards-writes
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Two people edit the same product in the Shop's admin app, where it costs 10. Ann saves a
+  price of 12. Ben opened the page before that and still sees 10. He saves a price of 9, and
+  Ann's change is lost without anybody noticing. The page loads the product with
+  `GET /products/3` and saves it with a `PUT`. The API runs on ASP.NET Core 10, sends an
+  `ETag` that changes with every save, and handles conditional requests as RFC 9110 says.
+  Which change to the page makes the API refuse Ben's save?
+
+options:
+  - { id: a, text: "Right before the `PUT`, load the product again and send its `ETag` as `If-Match`" }
+  - { id: b, text: "With the `PUT`, send the `ETag` that the page was opened with as `If-None-Match`" }
+  - { id: c, text: "With the `PUT`, send the `ETag` that the page was opened with as `If-Match`" }
+  - { id: d, text: "Instead of the whole product, send only the new price, with a `PATCH` request" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `If-Match` says "save this only if the product is still the version I read". It works
+    only with the `ETag` of the version that the user was looking at.
+  details: |
+    Ben's page holds the `ETag` from before Ann's save. Sent as `If-Match`, it no longer
+    matches, so the API must not carry out the `PUT` and answers 412 Precondition Failed. The
+    page can then show Ben the new price and let him decide.
+
+    The tempting answer a uses the right header with the wrong version. The second `GET`
+    returns the `ETag` of Ann's version, which matches, so her price is overwritten all the
+    same.
+
+    `If-None-Match` (b) is the opposite condition: go ahead if the version is a different one.
+    That suits a `GET` for something that's already cached. And a `PATCH` (d) leaves the other
+    fields alone, but both of them changed the price.
+
+    With EF Core, a concurrency token does the same between the API and the database.
+
+sources:
+  - kind: proof
+    title: "RFC 9110: If-Match"
+    url: https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1
+    look_for: "If-Match prevents accidental overwrites when several clients work on the same resource; if no listed tag matches, the server must not perform the method and may answer 412."
+    checked: 2026-12-29
+  - kind: proof
+    title: "RFC 9110: If-None-Match"
+    url: https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.2
+    look_for: "The condition holds when the current entity tag matches none of those listed; it's mainly used in conditional GET requests, which can be answered with 304."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/http-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Worked through all four changes against RFC 9110: only the ETag from page load as If-Match is refused; both sections opened and confirmed; no findings." }
+
+status: verified

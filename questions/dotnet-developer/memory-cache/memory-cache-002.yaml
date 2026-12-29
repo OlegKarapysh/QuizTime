@@ -1,0 +1,63 @@
+id: memory-cache-002
+roadmap: dotnet-developer
+node: memory-cache
+concept: memory-cache-size-limit-is-opt-in
+area: ASP.NET Core / APIs
+level: intermediate
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop API (ASP.NET Core 10) uses more and more memory, so a developer limits the
+  `IMemoryCache` that the whole app gets from the container. The code is a fragment. Which
+  statements about this cache are true now? Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddMemoryCache(options => options.SizeLimit = 1000);
+
+options:
+  - { id: a, text: "`cache.Set(\"rates\", rates)` now throws, because the entry doesn't state a size" }
+  - { id: b, text: "The cached objects together take up at most 1000 bytes of the app's memory" }
+  - { id: c, text: "An entry with `Size = 1` uses up 1 of the 1000, however large its object is" }
+  - { id: d, text: "When the limit is reached, a new entry replaces the one used least recently" }
+answer: [a, c]
+
+explanation:
+  takeaway: >-
+    `MemoryCache` measures nothing. A size limit only adds up the sizes that your entries
+    state, in a unit you choose, and then every entry has to state one.
+  details: |
+    The cache doesn't know how much memory an object needs. It compares the sum of the
+    `Size` values with `SizeLimit`, so 1000 can mean entries, characters or kilobytes, as long
+    as all the code agrees (c). It's never a number of bytes in memory by itself (b), which is
+    the tempting reading of the name.
+
+    An entry without a size can't be counted, so adding one throws an
+    `InvalidOperationException` (a). That also hits libraries that use the same cache. So
+    create a separate `MemoryCache` with a limit for your own code, instead of limiting the
+    shared one.
+
+    When there's no room for a new entry, that entry isn't cached at all (d). The cache does
+    then remove some old entries in the background, which makes room for later ones.
+
+sources:
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: Limit cache size with SetSize, Size, and SizeLimit"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#limit-cache-size-with-setsize-size-and-sizelimit
+    look_for: "The limit has no unit, because the cache can't measure entries; all entries must state a size; an entry isn't cached if the sum of the sizes exceeds the limit."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: Create an instance of IMemoryCache"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#create-an-instance-of-imemorycache
+    look_for: "The warning says that an app can fail if it limits the shared cache, because every user of that cache must state a size; create a cache of your own instead."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/memory-cache-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c], agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Reran the check and watched the background compaction after the overfull Set; both source sections opened and confirmed; no findings." }
+
+status: verified

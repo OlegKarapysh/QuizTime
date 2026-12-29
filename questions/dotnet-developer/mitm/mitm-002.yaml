@@ -1,0 +1,79 @@
+id: mitm-002
+roadmap: dotnet-developer
+node: mitm
+concept: certificate-check-authenticates-the-server
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop issues the certificates of its internal services from a root of its own, which
+  isn't in the trust store of the machines. So the Orders service checks Billing's
+  certificate itself; in this .NET 10 fragment `handler` is its `HttpClientHandler`, and
+  `shopRoot` is that root. An attacker has taken over the Reports service, with its valid
+  certificate for `reports.shop.test` and the private key. They lead the calls that Orders
+  makes to `https://billing.shop.test` to Reports. What happens to such a call?
+
+code:
+  lang: csharp
+  text: |
+    handler.ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(shopRoot);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+
+        return certificate is not null && chain.Build(certificate);
+    };
+
+options:
+  - { id: a, text: "It fails, because `Build` compares the certificate's name with the host of the request" }
+  - { id: b, text: "It succeeds, because the callback never looks at the name that the certificate is for" }
+  - { id: c, text: "It fails, because .NET compares the names itself before it runs a custom callback" }
+  - { id: d, text: "It succeeds, because with a custom trust mode `Build` accepts a certificate of any root" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A trusted issuer isn't enough. The certificate must also be for the host you're calling,
+    and a custom validation callback has to check that itself.
+  details: |
+    `Build` answers one question: does this certificate lead to `shopRoot`? The certificate of
+    Reports does, just like the one of Billing. Whether it's for `billing.shop.test` is a
+    separate check. .NET does make that check, but it hands the result to the callback as
+    `RemoteCertificateNameMismatch` in the fourth argument, and this code ignores it. The
+    callback has the last word, which is why c is wrong.
+
+    A certificate from another root is still refused (d), so a quick test with a foreign
+    certificate looks fine.
+
+    Either return false as well when that flag is set, or don't write a callback at all: set
+    `SslOptions.CertificateChainPolicy` on a `SocketsHttpHandler` to a policy with the custom
+    root. Then .NET builds the chain from your policy and goes on checking the name.
+
+sources:
+  - kind: proof
+    title: "RFC 9110: https Certificate Verification"
+    url: https://www.rfc-editor.org/rfc/rfc9110.html#section-4.3.4
+    look_for: "A client must verify that the service's identity matches the host of the URI, in addition to having a set of trust anchors."
+    checked: 2026-12-29
+  - kind: proof
+    title: "RemoteCertificateValidationCallback: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.net.security.remotecertificatevalidationcallback?view=net-10.0#remarks
+    look_for: "The sslPolicyErrors argument holds the errors found; the callback's return value decides whether the authentication succeeds."
+    checked: 2026-12-29
+  - kind: proof
+    title: "SslPolicyErrors: RemoteCertificateNameMismatch"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslpolicyerrors?view=net-10.0#system-net-security-sslpolicyerrors-remotecertificatenamemismatch
+    look_for: "A certificate name mismatch is a flag of its own, separate from RemoteCertificateChainErrors."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/mitm-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Ran the check and printed the callback's policy errors: the Reports call carries a name mismatch that the callback ignores; all three sources opened and confirmed; no findings." }
+
+status: verified

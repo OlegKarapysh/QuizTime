@@ -1,0 +1,70 @@
+id: input-sanitization-002
+roadmap: dotnet-developer
+node: input-sanitization
+concept: path-check-after-canonicalization
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 runs on Linux and serves invoices as PDF files. In this
+  fragment `root` is `/srv/shop/invoices`, without a slash at the end. There are no symbolic
+  links in that folder. Which files outside it can a request still get?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/invoices", (string name) =>
+    {
+        var path = Path.GetFullPath(Path.Combine(root, name));
+
+        return path.StartsWith(root, StringComparison.Ordinal)
+            ? Results.File(path, "application/pdf")
+            : Results.NotFound();
+    });
+
+options:
+  - { id: a, text: "Files in `/srv/shop/invoices-old`, because the check compares text and not folders" }
+  - { id: b, text: "Files in `/srv/shop`, because a `../` is only resolved when the file is opened" }
+  - { id: c, text: "Files in `/etc`, because an absolute name makes `Path.Combine` drop `root`" }
+  - { id: d, text: "None, because `GetFullPath` has resolved every `..` before the path is compared" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A path starting with `/srv/shop/invoices` isn't always inside that folder. Compare with
+    the folder name plus a separator at the end.
+  details: |
+    For the name `../invoices-old/1.pdf`, `GetFullPath` returns
+    `/srv/shop/invoices-old/1.pdf`. That text starts with `/srv/shop/invoices`, so the check
+    passes, although the file is in another folder.
+
+    The tempting answer d is right about `GetFullPath`: it does resolve the `..`, so the path
+    that is compared is the one that is opened (b). But the comparison that follows knows
+    nothing about folders. An absolute name does replace `root` (c), but then the path starts
+    with `/etc` and the check refuses it.
+
+    Add the separator to the base: `path.StartsWith(root + Path.DirectorySeparatorChar, ...)`.
+    `GetFullPath` doesn't follow symbolic links, so if users can create them in the folder,
+    you have to resolve those as well.
+
+sources:
+  - kind: proof
+    title: "OWASP Path Traversal Prevention Cheat Sheet: Validate the Resolved Path"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html#validate-the-resolved-path
+    look_for: "Compare strings only after making sure that the base ends with a path separator, so that /srv/uploads-old doesn't pass a check for /srv/uploads."
+    checked: 2026-12-29
+  - kind: proof
+    title: "How to compress and extract files: Example 2"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/io/how-to-compress-and-extract-files#example-2-extract-specific-file-extensions
+    look_for: "The sample adds a directory separator to the normalized extraction path before StartsWith; without it, a malicious zip file could get outside the folder."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/input-sanitization-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Reran the check: the sibling folder is served, the folder above and an absolute name get a 404; both sources opened and confirmed; no findings." }
+
+status: verified

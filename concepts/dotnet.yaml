@@ -68,6 +68,21 @@
   area: C# language features
   nodes: [linq]
 
+- id: priority-queue-ties-have-no-order
+  idea: "PriorityQueue orders by priority only and promises nothing about ties; first in, first out needs a sequence number as part of the priority"
+  area: C# language features
+  nodes: [data-structures-algorithms]
+
+- id: hash-lookup-degrades-with-collisions
+  idea: "A hash table finds the right key even when hashes collide, but it compares colliding keys one by one, so a hash that ignores part of the key makes lookups linear"
+  area: C# language features
+  nodes: [data-structures-algorithms, csharp]
+
+- id: sorted-set-comparer-decides-equality
+  idea: "A sorted collection treats two items as the same when its comparer returns 0, so a comparer that ignores a field drops items that differ only there"
+  area: C# language features
+  nodes: [data-structures-algorithms]
+
 # ASP.NET Core / APIs
 
 - id: middleware-order-wraps-later
@@ -175,6 +190,51 @@
   area: ASP.NET Core / APIs
   nodes: [model-binding-validation, controllers]
 
+- id: null-action-result-becomes-204
+  idea: "A controller action that returns null answers 204 No Content, not 404; a missing resource has to be reported with NotFound"
+  area: ASP.NET Core / APIs
+  nodes: [controllers, rest]
+
+- id: async-suffix-trimmed-from-action-names
+  idea: "MVC drops the Async suffix from action names by default, so a link built with nameof of an Async method finds no action"
+  area: ASP.NET Core / APIs
+  nodes: [controllers, routing]
+
+- id: apicontroller-infers-one-body-parameter
+  idea: "[ApiController] infers the body as the source of complex parameters, and an action may have only one such parameter; the others need an explicit source"
+  area: ASP.NET Core / APIs
+  nodes: [controllers, model-binding-validation]
+
+- id: idempotent-methods-safe-to-retry
+  idea: "A request can be repeated blindly only if its effect is the same once or many times: PUT and DELETE by definition, POST and PATCH only by design"
+  area: ASP.NET Core / APIs
+  nodes: [http, rest, http-client]
+
+- id: if-match-guards-writes
+  idea: "If-Match makes a write conditional on the version the client has read, so an outdated save gets a 412 instead of overwriting; the tag must come from that read"
+  area: ASP.NET Core / APIs
+  nodes: [http, rest]
+
+- id: redirect-can-turn-post-into-get
+  idea: "After a 301 or 302 a client may repeat a POST as a GET without its body, and HttpClient does; 307 and 308 keep the method and the body"
+  area: ASP.NET Core / APIs
+  nodes: [http, http-client]
+
+- id: sliding-expiration-needs-an-absolute-cap
+  idea: "Sliding expiration restarts on every read, so an entry in demand never expires; only an absolute expiration limits how old it can get"
+  area: ASP.NET Core / APIs
+  nodes: [memory-cache, caching]
+
+- id: memory-cache-size-limit-is-opt-in
+  idea: "MemoryCache doesn't measure anything: a size limit counts the sizes that the entries declare, and once it is set every entry must declare one"
+  area: ASP.NET Core / APIs
+  nodes: [memory-cache, caching]
+
+- id: memory-cache-evicts-only-on-use
+  idea: "MemoryCache has no timer: an expired entry is found, removed and its eviction callback run only when something uses the cache"
+  area: ASP.NET Core / APIs
+  nodes: [memory-cache, caching]
+
 # EF Core & PostgreSQL
 
 - id: ef-update-detached-marks-all-modified
@@ -271,6 +331,36 @@
   idea: "A query fills a navigation only when it is told to load it or the related entities are already tracked, while a projection reads related data without Include"
   area: EF Core & PostgreSQL
   nodes: [ef-loading, ef-querying]
+
+- id: check-constraint-passes-on-null
+  idea: "A CHECK constraint refuses a row only when its condition is false; a null result passes, so the column also needs NOT NULL"
+  area: EF Core & PostgreSQL
+  nodes: [constraints, postgresql]
+
+- id: unique-treats-nulls-as-distinct
+  idea: "A unique constraint doesn't count nulls as equal, so rows with a null in one of its columns never conflict; use NULLS NOT DISTINCT or a partial unique index"
+  area: EF Core & PostgreSQL
+  nodes: [constraints, database-design, postgresql]
+
+- id: foreign-key-does-not-index-its-column
+  idea: "PostgreSQL doesn't index the referencing column of a foreign key, so deleting a parent row scans the child table unless you add the index"
+  area: EF Core & PostgreSQL
+  nodes: [constraints, database-design, postgresql]
+
+- id: ensure-created-bypasses-migrations
+  idea: "EnsureCreated builds the schema without recording a migration, so Migrate later runs the first migration against tables that already exist"
+  area: EF Core & PostgreSQL
+  nodes: [ef-migrations, ef-core]
+
+- id: migrations-tracked-by-id-only
+  idea: "EF Core records applied migrations by id and never compares their contents, so an edit to an applied migration doesn't reach that database"
+  area: EF Core & PostgreSQL
+  nodes: [ef-migrations]
+
+- id: migrate-refuses-pending-model-changes
+  idea: "Migrate throws when the model differs from the last migration's snapshot, and seed data that changes on every build always differs"
+  area: EF Core & PostgreSQL
+  nodes: [ef-migrations]
 
 # Async, DI & architecture
 
@@ -435,6 +525,26 @@
   idea: "A requirement is met as soon as one of its handlers succeeds, unless any handler calls Fail, which overrides every success"
   area: Security
   nodes: [cbac, authorization]
+
+- id: path-check-after-canonicalization
+  idea: "A path built from user input is safe only if its resolved form still lies under the base folder, compared with a separator at the end"
+  area: Security
+  nodes: [input-sanitization, web-vulnerabilities]
+
+- id: allowlist-regex-must-match-whole-input
+  idea: "A regular expression used as an allowlist must match the whole input: IsMatch accepts any matching part, and | splits the anchors too"
+  area: Security
+  nodes: [input-sanitization, sql-injection, web-vulnerabilities]
+
+- id: certificate-check-authenticates-the-server
+  idea: "TLS encrypts for whoever answers; only checking the certificate's issuer and its host name shows that it is the right server"
+  area: Security
+  nodes: [mitm, http-client]
+
+- id: https-redirect-comes-after-the-request
+  idea: "A redirect to HTTPS answers a request that has already been sent in plain text, so it can't protect what that request carried"
+  area: Security
+  nodes: [mitm, web-vulnerabilities]
 
 # Observability
 

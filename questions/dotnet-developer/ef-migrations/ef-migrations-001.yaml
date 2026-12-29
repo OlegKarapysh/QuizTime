@@ -1,0 +1,61 @@
+id: ef-migrations-001
+roadmap: dotnet-developer
+node: ef-migrations
+concept: ensure-created-bypasses-migrations
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  A Shop API on EF Core 10 and PostgreSQL 16 calls `db.Database.EnsureCreatedAsync()` at
+  startup, and that's how its production database was created. Now the team switches to
+  migrations. It adds the first one, `InitialCreate`, with `dotnet ef migrations add`, and
+  calls `db.Database.MigrateAsync()` instead. The model hasn't changed. What happens when the
+  API starts against the production database?
+
+options:
+  - { id: a, text: "`InitialCreate` is recorded without running, since the tables match the model" }
+  - { id: b, text: "`InitialCreate` runs, but creates only the tables that the database doesn't have" }
+  - { id: c, text: "`InitialCreate` runs and fails, since the tables that it creates already exist" }
+  - { id: d, text: "`InitialCreate` runs, after the tables that it's going to create were dropped" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `EnsureCreated` creates the tables but records no migration. To `Migrate` such a database
+    looks new, so it runs the first migration as if there were no tables.
+  details: |
+    To find out what to run, `MigrateAsync` compares the migrations in the project with the
+    rows in the table `__EFMigrationsHistory`, not with the other tables. `EnsureCreatedAsync`
+    never writes to the history. So `InitialCreate` counts as missing, its `CREATE TABLE`
+    runs, and PostgreSQL refuses with "relation already exists" (42P07). The data isn't
+    harmed, but the API doesn't start.
+
+    The tempting answer a expects EF Core to compare the database with the model. It never
+    does that here: a migration is code that either has run or hasn't.
+
+    To keep the data, tell the history that the first migration is done: create the history
+    table if needed and insert one row with the migration's id and the EF Core version. Both
+    statements are in the script from `dotnet ef migrations script`. Later migrations then run
+    normally.
+
+sources:
+  - kind: proof
+    title: "Applying migrations: Apply migrations at runtime"
+    url: https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying#apply-migrations-at-runtime
+    look_for: "Don't call EnsureCreatedAsync before MigrateAsync: it bypasses migrations to create the schema, which causes MigrateAsync to fail."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Managing migrations: Resetting all migrations"
+    url: https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/managing#resetting-all-migrations
+    look_for: "If the tables are already there, insert a row into the migrations history to record that the first migration has been applied; the generated script ends with that INSERT."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/ef-migrations-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the details say what MigrateAsync compares): generated the migration script and confirmed plain CREATE TABLE statements and the history insert; both sources opened and confirmed; no findings." }
+
+status: verified

@@ -1,0 +1,70 @@
+id: constraints-002
+roadmap: dotnet-developer
+node: constraints
+concept: unique-treats-nulls-as-distinct
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  The Shop never deletes a customer. It sets `deleted_at`, which is null for an active one.
+  An e-mail address must be unique among the active customers, but a new customer may use the
+  address of a deleted one. What does this table on PostgreSQL 16 allow?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE customers (
+        id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        email text NOT NULL,
+        deleted_at timestamptz,
+        UNIQUE (email, deleted_at)
+    );
+
+options:
+  - { id: a, text: "One active customer per address, plus those deleted at different times" }
+  - { id: b, text: "One customer per address in all, no matter whether it's deleted or not" }
+  - { id: c, text: "One active customer per address, plus one deleted customer at the most" }
+  - { id: d, text: "Many active customers per address, plus those deleted at different times" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A unique constraint doesn't count two nulls as equal. Rows with a null in one of its
+    columns never conflict, so here it doesn't limit active customers at all.
+  details: |
+    Two active customers with the same address are the rows `('ann@shop.test', NULL)` twice.
+    PostgreSQL compares all columns of the constraint, and null isn't equal to null, so it
+    sees no duplicate. The constraint only stops two customers with the same address and the
+    same time of deletion, which hardly ever happens.
+
+    The tempting answer a is what the table was meant to do, and nothing in it looks wrong:
+    the constraint exists, and inserts work.
+
+    Say which rows have to be unique, with a partial index:
+
+    `CREATE UNIQUE INDEX ON customers (email) WHERE deleted_at IS NULL;`
+
+    `UNIQUE NULLS NOT DISTINCT (email, deleted_at)`, new in PostgreSQL 15, works here too. In
+    EF Core, `HasFilter` on a unique index gives you the first one.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Unique Constraints"
+    url: https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS
+    look_for: "By default two null values aren't considered equal, so duplicate rows with a null in a constrained column can be stored; NULLS NOT DISTINCT changes that."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Partial Indexes, Example 11.3"
+    url: https://www.postgresql.org/docs/16/indexes-partial.html#INDEXES-PARTIAL-EX3
+    look_for: "A unique partial index enforces uniqueness among the rows that satisfy its WHERE condition, without constraining the others."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/constraints-002/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Traced the constraint, NULLS NOT DISTINCT and the partial index against the check's counts; both sources opened and confirmed; no findings." }
+
+status: verified
