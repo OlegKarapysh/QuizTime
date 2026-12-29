@@ -62,15 +62,15 @@ sources:
     look_for: "HTML encoding alone does not protect values inside JavaScript, CSS, or URLs."
     checked: 2026-12-29
   - kind: proof
-    title: "URL Standard: basic URL parser"
-    url: https://url.spec.whatwg.org/#concept-basic-url-parser
-    look_for: "The parser removes every ASCII tab and newline from its input before it reads the scheme."
+    title: "OWASP XSS Filter Evasion Cheat Sheet: Embedded Newline to Break Up XSS"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.html#embedded-newline-to-break-up-xss
+    look_for: "A tab, newline or carriage return inside the word javascript doesn't stop the link from running, so it gets past filters."
     checked: 2026-12-29
 
 verification:
   method: run
   check: checks/xss-002/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
-  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; tested each option in a scratch program, and the sources state the rule and the tab claim" }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; tested each option on .NET 10 and tried to break c; all three OWASP sections state the claim" }
 
 status: verified
