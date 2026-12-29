@@ -1,0 +1,74 @@
+id: signalr-003
+roadmap: dotnet-developer
+node: signalr
+concept: hub-instance-lives-for-one-call
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In the Shop's support chat (SignalR, ASP.NET Core 10) the client calls `Join("Ann")`,
+  waits until the call is finished, and then calls `Send("Hello")` on the same connection.
+  The message arrives with the name `guest`. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class SupportHub : Hub
+    {
+        private string _name = "guest";
+
+        public void Join(string name) => _name = name;
+
+        public Task Send(string text) =>
+            Clients.All.SendAsync("Message", _name, text);
+    }
+
+options:
+  - { id: a, text: "All clients share one hub object, and another client has reset the name" }
+  - { id: b, text: "Each call gets a new hub object, so what `Join` stored is gone in `Send`" }
+  - { id: c, text: "SignalR keeps only public properties of a hub, and `_name` is a field" }
+  - { id: d, text: "`Join` returns `void`, so SignalR runs `Send` before `Join` is finished" }
+answer: b
+
+explanation:
+  takeaway: >-
+    SignalR creates a new hub object for every method call. Keep the state of a connection
+    in `Context.Items` or outside the hub, never in its fields.
+  details: |
+    `Join` sets `_name` on one object. SignalR disposes it after the call and creates
+    another one for `Send`, where `_name` is `guest` again.
+
+    A hub looks like an object that lives as long as its connection, but only the
+    connection does. Its data belongs in `Context.Items`: let `Join` set
+    `Context.Items["name"]`, and let `Send` read it.
+
+    The items are gone when the connection ends, so after a reconnect the client has
+    to join again.
+
+    The tempting answer a is the opposite mistake. If all clients shared one object,
+    the name of the last one who joined would show up, not `guest`.
+
+    For signed-in users, take the name from `Context.User`, which a client can't make
+    up.
+
+sources:
+  - kind: proof
+    title: "Use hubs in ASP.NET Core SignalR: Inject services into a hub"
+    url: https://learn.microsoft.com/en-us/aspnet/core/signalr/hubs?view=aspnetcore-10.0#inject-services-into-a-hub
+    look_for: "Each hub method call is executed on a new hub instance, so don't store state in a property of the hub class."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Use hubs in ASP.NET Core SignalR: Use Context object properties and methods"
+    url: https://learn.microsoft.com/en-us/aspnet/core/signalr/hubs?view=aspnetcore-10.0#use-context-object-properties-and-methods
+    look_for: "Items is a key/value collection for data within the scope of this connection; it persists for the connection across different hub method calls."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/signalr-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "A new hub per call; both cited sections state it, controls rule out a c d." }
+
+status: verified

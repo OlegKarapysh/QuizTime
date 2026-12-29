@@ -1,0 +1,73 @@
+id: signalr-001
+roadmap: dotnet-developer
+node: signalr
+concept: signalr-groups-end-with-the-connection
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A page of the Shop calls `Follow` once, right after it connects, and then shows each
+  new status of the order (SignalR, ASP.NET Core 10). The server code is a fragment. The
+  client reconnects automatically. After a short network failure the page is connected
+  again, now with a new connection id, but no status arrives any more. Which change
+  fixes it?
+
+code:
+  lang: csharp
+  text: |
+    public class OrderHub : Hub
+    {
+        public Task Follow(int orderId) =>
+            Groups.AddToGroupAsync(Context.ConnectionId, $"order-{orderId}");
+    }
+
+    public class OrderNotifier(IHubContext<OrderHub> hub)
+    {
+        public Task StatusChangedAsync(int orderId, string status) =>
+            hub.Clients.Group($"order-{orderId}").SendAsync("StatusChanged", status);
+    }
+
+options:
+  - { id: a, text: "Register `OrderHub` as a singleton, so that it remembers its groups" }
+  - { id: b, text: "Call `AddToGroupAsync` in `OnDisconnectedAsync`, so the group is kept" }
+  - { id: c, text: "Let the page call `Follow` again each time the client has reconnected" }
+  - { id: d, text: "Send to `Clients.All` once after each reconnect to refresh the groups" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A SignalR group contains connection ids, not users or pages. A new connection is in no
+    group, so the client has to join again after it reconnects.
+  details: |
+    The server removes a connection from its groups when it ends. The page that comes
+    back is a new connection, and the server can't know that it's the same page. In
+    JavaScript: `connection.onreconnected(() => connection.invoke("Follow",
+    orderId))`.
+
+    The first connection needs the same call, so put it in one function and use it
+    after `start()` too. The page may also have missed a change while it was offline,
+    so load the current status again as well.
+
+    The tempting answer b runs too late and for the wrong id: `Context.ConnectionId`
+    is the old connection there, which never comes back.
+
+    The other way is to join in `OnConnectedAsync`, which runs for every new
+    connection. It works when the server can find out what to follow, for example from
+    the user or the query string.
+
+sources:
+  - kind: proof
+    title: "Manage users and groups in SignalR: Add or remove connections from a group"
+    url: https://learn.microsoft.com/en-us/aspnet/core/signalr/groups?view=aspnetcore-10.0#add-or-remove-connections-from-a-group
+    look_for: "Group membership isn't preserved when a connection reconnects; the connection has to join the group again."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/signalr-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Group membership isn't kept on reconnect; source states it, a b d ruled out by the check." }
+
+status: verified

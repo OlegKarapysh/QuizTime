@@ -1,0 +1,67 @@
+id: signalr-002
+roadmap: dotnet-developer
+node: signalr
+concept: signalr-server-knows-only-its-own-connections
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) runs on two servers behind a load balancer with
+  sticky sessions. A courier's app posts its position to the endpoint in this fragment,
+  but only about half of the open pages move their marker. Every page is connected to
+  the hub. Why?
+
+code:
+  lang: csharp
+  text: |
+    app.MapHub<CourierHub>("/courier-hub");
+
+    app.MapPost("/couriers/{id:int}/position", async (
+        int id, Position position, IHubContext<CourierHub> hub) =>
+    {
+        await hub.Clients.All.SendAsync("Moved", id, position);
+        return Results.NoContent();
+    });
+
+options:
+  - { id: a, text: "`IHubContext` can send only to clients that have called a hub method before" }
+  - { id: b, text: "With sticky sessions each page has a hub of its own, and `All` is one page" }
+  - { id: c, text: "`SendAsync` waits for no one, so slow clients lose the message on the way" }
+  - { id: d, text: "`Clients.All` means only the clients that are connected to the same server" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A SignalR server knows only its own connections. With several servers, a backplane
+    such as Redis or the Azure SignalR Service has to pass messages between them.
+  details: |
+    The load balancer spreads the pages over both servers. The `POST` reaches one of
+    them, and its hub sends to the connections it has. The other server never hears
+    about the position, so its pages don't move.
+
+    Sticky sessions only keep all requests of one connection on the same server. They
+    don't connect the servers with each other.
+
+    The tempting answer a isn't a rule of SignalR: a page that only listens is a
+    normal client, and `IHubContext` reaches it.
+
+    With `AddSignalR().AddStackExchangeRedis(...)`, each message goes through Redis to
+    all servers, and each one sends it to its own clients. Groups and users work
+    across servers then, too.
+
+sources:
+  - kind: proof
+    title: "SignalR hosting and scaling: Scale out"
+    url: https://learn.microsoft.com/en-us/aspnet/core/signalr/scale?view=aspnetcore-10.0#scale-out
+    look_for: "When SignalR runs on several servers, a server doesn't know the connections of the others, so a message to all clients reaches only the clients of that server; a Redis backplane or Azure SignalR Service solves this."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/signalr-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Without a backplane All reaches one server's connections; source states it." }
+
+status: verified
