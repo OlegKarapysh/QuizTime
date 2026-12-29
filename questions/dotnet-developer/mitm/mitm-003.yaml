@@ -1,0 +1,65 @@
+id: mitm-003
+roadmap: dotnet-developer
+node: mitm
+concept: https-redirect-comes-after-the-request
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 listens on HTTP and on HTTPS, and
+  `app.UseHttpsRedirection()` is its first middleware. A partner's .NET 10 service posts its
+  orders to the API with an `HttpClient` that has default settings, and sends an API key in the
+  `X-Api-Key` header. By mistake its base address starts with `http://`. Every call succeeds,
+  so nobody notices. What can somebody read who records the network traffic between the two?
+
+options:
+  - { id: a, text: "Nothing of use, because the client is redirected before it sends any data" }
+  - { id: b, text: "Only the address, because the key and the order wait for the encrypted call" }
+  - { id: c, text: "The key and the order, because the first request has already carried both" }
+  - { id: d, text: "The key but not the order, because a redirected `POST` sends its body once" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A redirect to HTTPS is an answer to a request that has already crossed the network in
+    plain text. It can't protect what that request carried.
+  details: |
+    By default, `HttpClient` sends the whole `POST`, header and body, to the `http://` address.
+    The API answers with a 307 and the `https://` address, and the client sends everything a
+    second time, now encrypted. To the calling code it looks like one successful call. The
+    tempting answer a has the order wrong: the server can only redirect a request that it has
+    received.
+
+    HSTS doesn't help either: browsers act on that header, but other clients such as this one
+    don't.
+
+    So an API shouldn't redirect. Let it listen on HTTPS only, or refuse plain HTTP with a
+    400. That can't take back a key that was sent, but the first call fails, and the wrong
+    address gets fixed on the first day. Then replace the key.
+
+sources:
+  - kind: proof
+    title: "Enforce HTTPS in ASP.NET Core: API projects"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/enforcing-ssl?view=aspnetcore-10.0#api-projects
+    look_for: "Web APIs should either not listen on HTTP or close the connection with a 400; API clients might send information over HTTP."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Enforce HTTPS in ASP.NET Core: HSTS and API projects"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/enforcing-ssl?view=aspnetcore-10.0#hsts-and-api-projects
+    look_for: "HSTS is generally a browser-only instruction; phone and desktop apps and other callers don't obey it. APIs should listen and respond over HTTPS only."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP Transport Layer Security Cheat Sheet: Use TLS For All Pages"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html#use-tls-for-all-pages
+    look_for: "API-only endpoints should disable HTTP; where that isn't possible, they should fail unencrypted requests instead of redirecting them."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/mitm-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the stem names a .NET 10 HttpClient with default settings, so no Expect: 100-continue): reran the check; all three source sections opened and confirmed; no findings." }
+
+status: verified

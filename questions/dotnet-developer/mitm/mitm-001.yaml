@@ -1,0 +1,74 @@
+id: mitm-001
+roadmap: dotnet-developer
+node: mitm
+concept: certificate-check-authenticates-the-server
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Orders service calls the Billing API over HTTPS inside the company network. Billing has
+  a self-signed certificate, so the calls failed until a developer added this configuration
+  (a fragment, .NET 10). An attacker in the network manages to lead the connections that
+  Orders opens to a server of their own. What does TLS still do for these calls?
+
+code:
+  lang: csharp
+  text: |
+    services.AddHttpClient<BillingClient>()
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+        });
+
+options:
+  - { id: a, text: "It keeps the calls secret, because only Billing's private key can decrypt them" }
+  - { id: b, text: "It lets the attacker read the calls, but not change them without being noticed" }
+  - { id: c, text: "It makes the calls fail, because the attacker's certificate isn't from Billing" }
+  - { id: d, text: "It encrypts the calls for the attacker's server, which can read and change them" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Encryption protects a call only if you know who is at the other end. That's what the
+    certificate check is for; without it, any server will do.
+  details: |
+    In the TLS handshake the client agrees on keys with whichever server answers. The
+    certificate is what ties that server to a name. This callback accepts every certificate,
+    so the attacker's server can present its own, read each request, pass it on to Billing,
+    and change it or the answer on the way.
+
+    The tempting answer a gives the private key the wrong job. In TLS 1.3 it doesn't decrypt
+    the calls, it only proves who is answering, and here nobody looks at that proof. That's
+    also why the call doesn't fail (c).
+
+    Fix the trust instead of turning off the check: add the certificate, or the company root
+    that issued it, to the trust store of the machine or container. If the callback is there
+    for local development, make sure that it can't run in production.
+
+sources:
+  - kind: proof
+    title: "RFC 9110: https Certificate Verification"
+    url: https://www.rfc-editor.org/rfc/rfc9110.html#section-4.3.4
+    look_for: "The client must verify that the service's identity matches the URI's origin server; this prevents impersonation by an on-path attacker or one who controls name resolution."
+    checked: 2026-12-29
+  - kind: proof
+    title: "CA5359: Do not disable certificate validation"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5359#rule-description
+    look_for: "Clients should validate the server certificate to be sure that requests go to the intended server; with a callback that always returns true (the page names the one of ServicePointManager), any certificate passes."
+    checked: 2026-12-29
+  - kind: proof
+    title: "HttpClientHandler.DangerousAcceptAnyServerCertificateValidator"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpclienthandler.dangerousacceptanyservercertificatevalidator?view=net-10.0#definition
+    look_for: "A cached delegate that always returns true, which says that the certificate has passed validation; the remarks describe it for test scenarios."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/mitm-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 (the details no longer say that option a would be right with a checked certificate): traced the impersonation and the control; all three sources opened and confirmed; no findings." }
+
+status: verified
