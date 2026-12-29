@@ -1,0 +1,82 @@
+id: architectural-principles-004
+roadmap: dotnet-developer
+node: architectural-principles
+concept: inherited-members-bypass-an-added-rule
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A cart in the Shop must never hold more than 20 items. This class (.NET 10) should make
+  sure of that, and its test passes: the 21st call of `Add` throws. Still, some carts in
+  production hold more. Many parts of the app fill carts, each in its own way. Which
+  change enforces the limit for all of them?
+
+code:
+  lang: csharp
+  text: |
+    class Cart : List<string>
+    {
+        public new void Add(string sku)
+        {
+            if (Count >= 20) throw new InvalidOperationException("The cart is full.");
+            base.Add(sku);
+        }
+    }
+
+options:
+  - { id: a, text: "Write `override` in place of `new`, so that each call ends up in this method" }
+  - { id: b, text: "Replace the base class with a private list field, and keep the checked `Add`" }
+  - { id: c, text: "Hide `AddRange` and `Insert` in the same way, and check the limit in them too" }
+  - { id: d, text: "Make `Cart` a `sealed` class, so that no other class can replace its `Add`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A derived class takes over the public members of its base class, so a rule in one of
+    them is easy to bypass. Guard a list behind a private field.
+  details: |
+    `List<string>` isn't made for inheritance. Its `Add` isn't virtual, so `new` only puts
+    a second `Add` beside it. A caller with a variable of type `List<string>` or
+    `IList<string>` still gets the old one. `Cart` also inherits `AddRange`, `Insert` and
+    `InsertRange`, which don't know the limit.
+
+    c is the tempting one, but `InsertRange` stays open, and so do calls through the base
+    type or an interface. a doesn't compile, because only a virtual method can be
+    overridden. d stops classes that derive from `Cart`, but they aren't the problem.
+
+    With a private list, `Cart` decides itself what it offers: composition instead of
+    inheritance. Code that called `AddRange` no longer compiles, so you find it. If
+    callers need an `IList<string>`, derive from `Collection<string>` and override
+    `InsertItem`, which `Add` and `Insert` both call.
+
+sources:
+  - kind: proof
+    title: "Architectural principles: Encapsulation"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles#encapsulation
+    look_for: "If an outside actor wants to manipulate the state of the object, it should do so through a well-defined function, rather than having direct access to the private state of the object."
+    checked: 2026-12-29
+  - kind: proof
+    title: "CA1002: Do not expose generic lists: Rule description"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1002#rule-description
+    look_for: "List<T> is a generic collection that's designed for performance and not inheritance; it does not contain virtual members that make it easier to change the behavior of an inherited class."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Knowing when to use override and new keywords: The new keyword"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/knowing-when-to-use-override-and-new-keywords#the-new-keyword
+    look_for: "With new, the variables that have type BaseClass continue to access the members of BaseClass."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Collection<T>.InsertItem method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.objectmodel.collection-1.insertitem?view=net-10.0
+    look_for: "The example overrides InsertItem, RemoveItem, ClearItems and SetItem to provide custom behavior for the Add, Insert, Remove and Clear methods."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/architectural-principles-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check: only the private list closes every way in, the hidden Add is skipped through List<string> and IList<string>; all four sources state their claims." }
+
+status: verified

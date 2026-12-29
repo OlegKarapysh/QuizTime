@@ -1,0 +1,65 @@
+id: architectural-principles-002
+roadmap: dotnet-developer
+node: architectural-principles
+concept: subtype-may-refuse-an-operation
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  This method of the Shop (.NET 10) works in all tests, and they pass it a normal
+  `List<string>`. In production, it throws a `NotSupportedException` for one of its
+  callers. What does this caller pass?
+
+code:
+  lang: csharp
+  text: |
+    static void AddFreeGift(IList<string> skus) => skus.Add("GIFT-1");
+
+options:
+  - { id: a, text: "A `List<string>` that the caller is reading in a `foreach` loop just now" }
+  - { id: b, text: "A `Collection<string>` that the caller has put around a `List<string>`" }
+  - { id: c, text: "A `List<string>` that has as many elements as its `Capacity` allows" }
+  - { id: d, text: "A `string[]` that the caller has got from a call of `Split` on a text" }
+answer: d
+
+explanation:
+  takeaway: >-
+    An object can implement an interface and still refuse some of its methods. An array is an
+    `IList<T>` whose `Add` throws. Ask for a type that supports what you need.
+  details: |
+    A `string[]` can be passed as an `IList<string>` without a cast, and reading or
+    replacing an element works. But an array has a fixed size, so `Add` throws. The
+    compiler can't warn here, because the interface has an `Add`.
+
+    a is the tempting one, because changing a list during a `foreach` does cause an
+    exception. But `Add` itself succeeds, and it's the loop that then throws an
+    `InvalidOperationException`. In b, `Add` passes the element on to the list inside,
+    and in c the list gets a bigger array.
+
+    By the Liskov substitution principle, code that works with a type should also work
+    with each of its subtypes. An array breaks that for `Add`. Here, take a
+    `List<string>`, or don't change the argument and return a new list: `[.. skus,
+    "GIFT-1"]`. The second way also works for a caller that didn't expect its list to
+    change.
+
+sources:
+  - kind: proof
+    title: "Array class: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.array?view=net-10.0#remarks
+    look_for: "Arrays implement IList<T>, and members that add, insert or remove elements throw NotSupportedException."
+    checked: 2026-12-29
+  - kind: proof
+    title: "ICollection<T>.IsReadOnly property"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.icollection-1.isreadonly?view=net-10.0
+    look_for: "An array that is converted to ICollection<T> is read-only in this sense: nothing can be added or removed."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/architectural-principles-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "A list, a full list and a Collection around a list all accept Add; only the array throws NotSupportedException, as the Array remarks state." }
+
+status: verified
