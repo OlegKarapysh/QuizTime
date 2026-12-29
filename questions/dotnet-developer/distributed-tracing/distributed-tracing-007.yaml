@@ -9,7 +9,7 @@ targets: { dotnet: "10.0" }
 
 stem: |
   A Shop import job on .NET 10 is a console program that uses the
-  OpenTelemetry .NET 1.21 packages. This is the whole program, with usings
+  OpenTelemetry .NET 1.x packages. This is the whole program, with usings
   omitted. The exporter adds every span it receives to `exported`. Which
   spans are in that list when the program ends?
 
@@ -78,20 +78,25 @@ sources:
     look_for: "AddActivityListener goes through the active sources and adds the listener to those it should listen to; DetachListener removes it from all of them."
     checked: 2026-12-25
   - kind: proof
-    title: "opentelemetry-dotnet core-1.21.0: TracerProviderSdk constructor"
-    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.21.0/src/OpenTelemetry/Trace/TracerProviderSdk.cs#L252-L253
+    title: "Collect a distributed trace: Add code to collect the traces"
+    url: https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-collection-walkthroughs#add-code-to-collect-the-traces
+    look_for: "StartActivity creates no Activity unless an ActivityListener asks for it. A listener gets callbacks from AddActivityListener until its Dispose."
+    checked: 2026-12-29
+  - kind: further
+    title: "opentelemetry-dotnet core-1.22.0: TracerProviderSdk constructor"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.22.0/src/OpenTelemetry/Trace/TracerProviderSdk.cs#L252-L253
     look_for: "The provider's constructor registers its own ActivityListener with ActivitySource.AddActivityListener."
-    checked: 2026-12-25
-  - kind: proof
-    title: "opentelemetry-dotnet core-1.21.0: TracerProviderSdk.Dispose"
-    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.21.0/src/OpenTelemetry/Trace/TracerProviderSdk.cs#L405-L463
+    checked: 2026-12-29
+  - kind: further
+    title: "opentelemetry-dotnet core-1.22.0: TracerProviderSdk.Dispose"
+    url: https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.22.0/src/OpenTelemetry/Trace/TracerProviderSdk.cs#L405-L463
     look_for: "Disposing the provider disposes its ActivityListener, so it no longer listens to any source."
-    checked: 2026-12-25
+    checked: 2026-12-29
 
 verification:
   method: run
   check: checks/distributed-tracing-007/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-25 }
-  audit: { verdict: pass, date: 2026-12-25, notes: "Answer c holds, check re-run; a, b, d refuted; all four sources confirmed. Nit: that a disposed listener stops listening is proven by the ActivitySource source." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 after matching the package version to the check: no findings; a, b, d refuted; all five sources state the claim" }
 
 status: reviewed

@@ -80,10 +80,10 @@ sources:
     look_for: "Allowing cross-origin credentials is a security risk: a website at another domain can send a signed-in user's credentials to the app; origins set to * are invalid with Access-Control-Allow-Credentials."
     checked: 2026-12-05
   - kind: proof
-    title: "Fetch Standard: CORS check"
-    url: https://fetch.spec.whatwg.org/#cors-check
-    look_for: "With credentials mode include, the check succeeds when Access-Control-Allow-Origin equals the request's origin and Access-Control-Allow-Credentials is true."
-    checked: 2026-12-05
+    title: "OWASP CORS Security Cheat Sheet: Allowing Origins"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/CORS_Security_Cheat_Sheet.html#allowing-origins
+    look_for: "Reflecting any Origin together with Access-Control-Allow-Credentials: true lets every website read responses meant for the signed-in user."
+    checked: 2026-12-29
   - kind: further
     title: "Enable CORS in ASP.NET Core: Preflight requests"
     url: https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0#preflight-requests
@@ -93,7 +93,7 @@ sources:
 verification:
   method: run
   check: checks/web-vulnerabilities-004/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-25 }
-  audit: { verdict: pass, date: 2026-12-25, notes: "Answer a holds, check re-run; b, c, d refuted; all four sources confirmed. Nit: option c is a weak distractor." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; worked the CORS exchange out by hand, b, c and d refuted, and all four sources state the claim" }
 
 status: verified

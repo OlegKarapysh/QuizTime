@@ -58,15 +58,20 @@ sources:
     look_for: "Bypassing the built-in checks by using SetIsOriginAllowed(_ => true) together with AllowCredentials is an insecure configuration."
     checked: 2026-12-28
   - kind: proof
-    title: "Fetch Standard: CORS protocol and credentials"
-    url: https://fetch.spec.whatwg.org/#cors-protocol-and-credentials
-    look_for: "With credentials mode \"include\" a response is shared only if Access-Control-Allow-Origin is the request's origin and Access-Control-Allow-Credentials is true."
-    checked: 2026-12-28
+    title: "OWASP CORS Security Cheat Sheet: Allowing Origins"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/CORS_Security_Cheat_Sheet.html#allowing-origins
+    look_for: "Reflecting any Origin together with Access-Control-Allow-Credentials: true lets every website read responses meant for the signed-in user."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP CORS Security Cheat Sheet: Credentials"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/CORS_Security_Cheat_Sheet.html#credentials
+    look_for: "Access-Control-Allow-Credentials lets a script on another origin read the response. It doesn't decide whether the browser sends cookies."
+    checked: 2026-12-29
 
 verification:
   method: run
   check: checks/web-vulnerabilities-007/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c], agreed: true, date: 2026-12-28 }
-  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: a and c derived from the Fetch CORS check; b, d, e refuted; both sources state the claim." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: [a, c], agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; worked out a and c from the CORS exchange, b, d and e refuted, and all three sources state the claim" }
 
 status: verified

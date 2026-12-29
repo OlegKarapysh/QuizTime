@@ -54,20 +54,25 @@ explanation:
 
 sources:
   - kind: proof
-    title: "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization, How to prevent"
-    url: https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/#how-to-prevent
-    look_for: "Check in every function that uses client input to access a record whether the logged-in user may perform the action on that record."
-    checked: 2026-12-28
+    title: "OWASP Insecure Direct Object Reference Prevention Cheat Sheet: Mitigation"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html#mitigation
+    look_for: "Check access for each object a user tries to open, and look it up among the records that belong to the current user."
+    checked: 2026-12-29
   - kind: proof
     title: "OWASP Insecure Direct Object Reference Prevention Cheat Sheet: Identifier complexity"
     url: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html#identifier-complexity
     look_for: "Even with complex identifiers such as GUIDs, access control checks are essential, because attackers can obtain URLs of objects that aren't theirs."
     checked: 2026-12-28
+  - kind: further
+    title: "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization, How to prevent"
+    url: https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/#how-to-prevent
+    look_for: "Check in every function that uses client input to access a record whether the logged-in user may perform the action on that record."
+    checked: 2026-12-28
 
 verification:
   method: run
   check: checks/authorization-003/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-28 }
-  audit: { verdict: pass, date: 2026-12-28, notes: "Round 2: only b ties the order to the caller; each other option ruled out by a stem fact; both OWASP sections state the claim." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; each wrong option is ruled out by a stem fact, and all three OWASP sections state the claim" }
 
 status: verified
