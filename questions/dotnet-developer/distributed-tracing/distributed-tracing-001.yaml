@@ -9,7 +9,7 @@ targets: { dotnet: "10.0" }
 
 stem: |
   A Shop API on ASP.NET Core 10 sets up tracing with the OpenTelemetry .NET
-  1.21 packages. The fragment is from Program.cs, after
+  1.x packages. The fragment is from Program.cs, after
   `var builder = WebApplication.CreateBuilder(args);`, with usings omitted.
   A client sends `POST /imports?file=orders.csv`. What happens in
   `ImportAsync`?
@@ -94,7 +94,7 @@ sources:
 verification:
   method: run
   check: checks/distributed-tracing-001/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-06 }
-  audit: { verdict: pass, date: 2026-12-06, notes: "Answer c holds; b, a and d refuted by the check and details; all four sources confirmed. Nit: CS8602 assumes nullable enabled." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; check re-run, a, b and d refuted; all four sources state the claim. Nit: CS8602 assumes nullable enabled." }
 
 status: verified

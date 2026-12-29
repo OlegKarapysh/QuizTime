@@ -9,7 +9,7 @@ targets: { dotnet: "10.0" }
 
 stem: |
   A Shop API on ASP.NET Core 10 queues orders for a background worker. Tracing
-  uses the OpenTelemetry .NET 1.21 packages and exports to Jaeger. The fragment
+  uses the OpenTelemetry .NET 1.x packages and exports to Jaeger. The fragment
   is from Program.cs, after `var builder = WebApplication.CreateBuilder(args);`,
   with usings omitted. In Jaeger, `ProcessOrder` spans do show up, but each one
   is a trace of its own, never inside the `POST /orders/{id}` trace that queued
@@ -69,7 +69,7 @@ explanation:
 
     The fix is to put the context in the message, for example
     `Activity.Current?.Context` next to the id, and pass it as `parentContext`
-    (or as a link) when the worker starts its span.
+    when the worker starts its span.
 
     The thread option sounds close but has the mechanism backwards: the
     current activity follows async calls onto whatever thread they resume on,
@@ -106,7 +106,7 @@ sources:
 verification:
   method: run
   check: checks/distributed-tracing-002/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-06 }
-  audit: { verdict: pass, date: 2026-12-06, notes: "Round 2 after a source fix: answer a holds, check controls refute b, c, d; all five sources confirmed. Nits on takeaway and fix-paragraph wording." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Round 2 after dropping a wrong fix from the explanation: no findings; b, c and d refuted by the check; all five sources state the claim. Nit: thread wording slightly absolute." }
 
 status: verified
