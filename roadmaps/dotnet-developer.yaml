@@ -1,16 +1,21 @@
-# Mirror of the .NET Developer roadmap: 41 of its 96 nodes, in display order.
+# The .NET Developer roadmap, in display order: every topic of the in-house
+# roadmap, plus topics this bank added itself (LINQ, async/await, tracing, ...).
 # Node ids are permanent: question ids and file paths are built from them.
 #
-# Reconstructed from docs/PLAN.md because the Oct 16 draft mirror was not
-# available. Check node ids and titles against the in-house roadmap before
-# questions are written for them.
+# In-house topics that are one topic here:
+# - Scoped, transient and singleton: service-lifetimes
+# - Microsoft.Extensions (the built-in container): dependency-injection
+# - CQRS and MediatR: cqrs-mediator
+# - ACID: transactions
+# - REST, listed there twice: rest
+# Its links to the DevOps and the software design roadmaps are the devops and
+# architecture sections here.
+#
+# There is no `source` block: it describes a mirror that holds part of another
+# roadmap, and this one also holds nodes of its own.
 
 id: dotnet-developer
 title: .NET Developer
-source:
-  name: In-house .NET Developer roadmap
-  total_nodes: 96
-  note: Mirrors the nodes covered by the six daily-quiz areas.
 
 nodes:
   - id: language
@@ -20,6 +25,15 @@ nodes:
     title: C#
     parent: language
     areas: [C# language features]
+
+  - id: dotnet
+    title: .NET platform and runtime
+    parent: language
+    areas: [C# language features]
+
+  - id: dotnet-cli
+    title: .NET CLI
+    parent: language
 
   - id: linq
     title: LINQ
@@ -35,6 +49,26 @@ nodes:
     title: Memory management and GC
     parent: language
     areas: [C# language features]
+
+  - id: general-skills
+    title: General development skills
+
+  - id: git
+    title: Git
+    parent: general-skills
+
+  - id: github
+    title: GitHub
+    parent: general-skills
+
+  - id: http
+    title: HTTP and HTTPS
+    parent: general-skills
+    areas: [ASP.NET Core / APIs]
+
+  - id: data-structures-algorithms
+    title: Data structures and algorithms
+    parent: general-skills
 
   - id: aspnet-core
     title: ASP.NET Core
@@ -55,7 +89,12 @@ nodes:
     areas: [ASP.NET Core / APIs]
 
   - id: controllers
-    title: Controllers
+    title: MVC and controllers
+    parent: aspnet-core
+    areas: [ASP.NET Core / APIs]
+
+  - id: razor-pages
+    title: Razor Pages
     parent: aspnet-core
     areas: [ASP.NET Core / APIs]
 
@@ -79,6 +118,21 @@ nodes:
     parent: aspnet-core
     areas: [ASP.NET Core / APIs, "Async, DI & architecture"]
 
+  - id: task-scheduling
+    title: Task scheduling
+    parent: aspnet-core
+    areas: [ASP.NET Core / APIs]
+
+  - id: hangfire
+    title: Hangfire
+    parent: task-scheduling
+    areas: [ASP.NET Core / APIs]
+
+  - id: quartz
+    title: Quartz.NET
+    parent: task-scheduling
+    areas: [ASP.NET Core / APIs]
+
   - id: http-client
     title: HttpClient and resilience
     parent: aspnet-core
@@ -87,6 +141,64 @@ nodes:
   - id: caching
     title: Caching
     parent: aspnet-core
+    areas: [ASP.NET Core / APIs]
+
+  - id: memory-cache
+    title: In-memory cache
+    parent: caching
+    areas: [ASP.NET Core / APIs]
+
+  - id: distributed-cache
+    title: Distributed cache
+    parent: caching
+    areas: [ASP.NET Core / APIs]
+
+  - id: redis
+    title: Redis
+    parent: caching
+    areas: [ASP.NET Core / APIs]
+
+  - id: object-mapping
+    title: Object mapping
+    parent: aspnet-core
+    areas: [ASP.NET Core / APIs]
+
+  - id: automapper
+    title: AutoMapper
+    parent: object-mapping
+    areas: [ASP.NET Core / APIs]
+
+  - id: manual-mapping
+    title: Manual mapping
+    parent: object-mapping
+    areas: [ASP.NET Core / APIs]
+
+  - id: api-communication
+    title: APIs and communication
+
+  - id: rest
+    title: REST API design
+    parent: api-communication
+    areas: [ASP.NET Core / APIs]
+
+  - id: graphql
+    title: GraphQL
+    parent: api-communication
+    areas: [ASP.NET Core / APIs]
+
+  - id: grpc
+    title: gRPC
+    parent: api-communication
+    areas: [ASP.NET Core / APIs]
+
+  - id: websockets
+    title: WebSockets
+    parent: api-communication
+    areas: [ASP.NET Core / APIs]
+
+  - id: signalr
+    title: SignalR
+    parent: api-communication
     areas: [ASP.NET Core / APIs]
 
   - id: dependency-injection
@@ -106,10 +218,46 @@ nodes:
     parent: data-access
     areas: [EF Core & PostgreSQL]
 
+  - id: database-design
+    title: Database design
+    parent: data-access
+    areas: [EF Core & PostgreSQL]
+
+  - id: constraints
+    title: Constraints
+    parent: data-access
+    areas: [EF Core & PostgreSQL]
+
+  - id: stored-procedures
+    title: Stored procedures
+    parent: data-access
+    areas: [EF Core & PostgreSQL]
+
+  - id: triggers
+    title: Triggers
+    parent: data-access
+    areas: [EF Core & PostgreSQL]
+
   - id: postgresql
     title: PostgreSQL
     parent: data-access
     areas: [EF Core & PostgreSQL]
+
+  - id: sql-server
+    title: SQL Server
+    parent: data-access
+
+  - id: mongodb
+    title: MongoDB
+    parent: data-access
+
+  - id: dynamodb
+    title: DynamoDB
+    parent: data-access
+
+  - id: elasticsearch
+    title: Elasticsearch
+    parent: data-access
 
   - id: transactions
     title: Transactions and isolation
@@ -119,6 +267,11 @@ nodes:
   - id: ef-core
     title: Entity Framework Core
     parent: data-access
+    areas: [EF Core & PostgreSQL]
+
+  - id: ef-migrations
+    title: Code First and migrations
+    parent: ef-core
     areas: [EF Core & PostgreSQL]
 
   - id: ef-change-tracking
@@ -144,13 +297,63 @@ nodes:
     parent: security
     areas: [Security]
 
+  - id: jwt
+    title: JSON Web Tokens (JWT)
+    parent: authentication
+    areas: [Security]
+
+  - id: sso
+    title: Single sign-on (SSO)
+    parent: authentication
+    areas: [Security]
+
   - id: authorization
     title: Authorization
     parent: security
     areas: [Security]
 
+  - id: rbac
+    title: Role-based access (RBAC)
+    parent: authorization
+    areas: [Security]
+
+  - id: cbac
+    title: Claims-based access (CBAC)
+    parent: authorization
+    areas: [Security]
+
   - id: web-vulnerabilities
     title: Web vulnerabilities (OWASP)
+    parent: security
+    areas: [Security]
+
+  - id: xss
+    title: Cross-site scripting (XSS)
+    parent: web-vulnerabilities
+    areas: [Security]
+
+  - id: sql-injection
+    title: SQL injection
+    parent: web-vulnerabilities
+    areas: [Security]
+
+  - id: input-sanitization
+    title: Input sanitization
+    parent: web-vulnerabilities
+    areas: [Security]
+
+  - id: mitm
+    title: Man-in-the-middle attacks
+    parent: security
+    areas: [Security]
+
+  - id: wireshark
+    title: Wireshark
+    parent: security
+    areas: [Security]
+
+  - id: fiddler
+    title: Fiddler
     parent: security
     areas: [Security]
 
@@ -160,6 +363,11 @@ nodes:
   - id: logging
     title: Logging
     parent: observability
+    areas: [Observability]
+
+  - id: serilog
+    title: Serilog
+    parent: logging
     areas: [Observability]
 
   - id: distributed-tracing
@@ -175,6 +383,26 @@ nodes:
   - id: architecture
     title: Architecture
 
+  - id: architectural-principles
+    title: Architectural principles
+    parent: architecture
+    areas: ["Async, DI & architecture"]
+
+  - id: design-patterns
+    title: Design patterns
+    parent: architecture
+    areas: ["Async, DI & architecture"]
+
+  - id: cognitive-load
+    title: Cognitive load
+    parent: architecture
+    areas: ["Async, DI & architecture"]
+
+  - id: ddd
+    title: Domain-driven design (DDD)
+    parent: architecture
+    areas: ["Async, DI & architecture"]
+
   - id: clean-architecture
     title: Layered and clean architecture
     parent: architecture
@@ -185,9 +413,34 @@ nodes:
     parent: architecture
     areas: ["Async, DI & architecture"]
 
+  - id: event-sourcing
+    title: Event sourcing
+    parent: architecture
+    areas: ["Async, DI & architecture"]
+
+  - id: microservices
+    title: Microservices
+    parent: architecture
+    areas: ["Async, DI & architecture"]
+
   - id: messaging
     title: Messaging and message brokers
     parent: architecture
+    areas: ["Async, DI & architecture"]
+
+  - id: kafka
+    title: Kafka
+    parent: messaging
+    areas: ["Async, DI & architecture"]
+
+  - id: rabbitmq
+    title: RabbitMQ
+    parent: messaging
+    areas: ["Async, DI & architecture"]
+
+  - id: masstransit
+    title: MassTransit
+    parent: messaging
     areas: ["Async, DI & architecture"]
 
   - id: testing
@@ -198,7 +451,141 @@ nodes:
     parent: testing
     areas: ["Async, DI & architecture"]
 
+  - id: xunit
+    title: xUnit
+    parent: unit-testing
+    areas: ["Async, DI & architecture"]
+
+  - id: nunit
+    title: NUnit
+    parent: unit-testing
+    areas: ["Async, DI & architecture"]
+
+  - id: moq
+    title: Moq
+    parent: unit-testing
+    areas: ["Async, DI & architecture"]
+
+  - id: bogus
+    title: Bogus
+    parent: unit-testing
+    areas: ["Async, DI & architecture"]
+
+  - id: fluentassertions
+    title: FluentAssertions
+    parent: unit-testing
+    areas: ["Async, DI & architecture"]
+
   - id: integration-testing
     title: Integration testing
     parent: testing
     areas: [ASP.NET Core / APIs]
+
+  - id: webapplicationfactory
+    title: WebApplicationFactory
+    parent: integration-testing
+    areas: [ASP.NET Core / APIs]
+
+  - id: testcontainers
+    title: Testcontainers
+    parent: integration-testing
+    areas: [ASP.NET Core / APIs]
+
+  - id: e2e-testing
+    title: End-to-end testing
+    parent: testing
+    areas: [ASP.NET Core / APIs]
+
+  - id: playwright
+    title: Playwright
+    parent: e2e-testing
+    areas: [ASP.NET Core / APIs]
+
+  - id: puppeteer
+    title: Puppeteer
+    parent: e2e-testing
+    areas: [ASP.NET Core / APIs]
+
+  - id: devops
+    title: DevOps
+
+  - id: ci-cd
+    title: CI/CD
+    parent: devops
+
+  - id: github-actions
+    title: GitHub Actions
+    parent: ci-cd
+
+  - id: azure-pipelines
+    title: Azure Pipelines
+    parent: ci-cd
+
+  - id: jenkins
+    title: Jenkins
+    parent: ci-cd
+
+  - id: docker
+    title: Docker
+    parent: devops
+
+  - id: kubernetes
+    title: Kubernetes
+    parent: devops
+
+  - id: linux
+    title: Linux
+    parent: devops
+
+  - id: cloud
+    title: Cloud
+
+  - id: aws
+    title: AWS
+    parent: cloud
+
+  - id: azure
+    title: Azure
+    parent: cloud
+
+  - id: gcp
+    title: Google Cloud
+    parent: cloud
+
+  - id: digitalocean
+    title: DigitalOcean
+    parent: cloud
+
+  - id: cloud-compute
+    title: "Compute (EC2, ECS)"
+    parent: cloud
+
+  - id: serverless
+    title: "Serverless (Lambda, Cloud Functions)"
+    parent: cloud
+
+  - id: cloud-storage
+    title: "Object storage (S3, GCS)"
+    parent: cloud
+
+  - id: cloud-databases
+    title: Managed databases
+    parent: cloud
+
+  - id: cloud-messaging
+    title: "Messaging services (SNS, SQS, SES)"
+    parent: cloud
+
+  - id: cloud-networking
+    title: Cloud networking
+    parent: cloud
+
+  - id: cloud-monitoring
+    title: "Monitoring (CloudWatch, Cloud Logging)"
+    parent: cloud
+    areas: [Observability]
+
+  - id: vault
+    title: HashiCorp Vault
+    parent: cloud
+    areas: [Security]
