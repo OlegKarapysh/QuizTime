@@ -1,0 +1,64 @@
+id: constraints-001
+roadmap: dotnet-developer
+node: constraints
+concept: check-constraint-passes-on-null
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's database on PostgreSQL 16 should only accept products with a price above zero.
+  What does this script do?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE products (
+        id int PRIMARY KEY,
+        price numeric(10,2) CHECK (price > 0)
+    );
+
+    INSERT INTO products VALUES (1, 10), (2, NULL);
+
+    SELECT id, price FROM products ORDER BY id;
+
+options:
+  - { id: a, text: "It lists both products, because a check refuses only what is false" }
+  - { id: b, text: "The `INSERT` fails, because `NULL > 0` isn't true for product 2" }
+  - { id: c, text: "The `INSERT` fails, because a `CHECK` makes the column `NOT NULL`" }
+  - { id: d, text: "It lists product 1, because rows that fail a check are left out" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A `CHECK` refuses a row only if its condition is false. With a null the condition is
+    null, and the row gets in, so add `NOT NULL` as well.
+  details: |
+    `NULL > 0` is neither true nor false: comparing anything with null gives null. A check
+    constraint counts that as passed, so product 2 is stored without a price.
+
+    The tempting answer b treats the check like a `WHERE` clause. There, a null condition
+    does drop the row, because `WHERE` keeps only what is true. A check works the other way
+    round and stops only what is false.
+
+    Nothing is skipped silently either (d). A row that does violate a check makes the whole
+    `INSERT` fail, and product 1 wouldn't be stored.
+
+    What the Shop wants is `price numeric(10,2) NOT NULL CHECK (price > 0)`. In EF Core a
+    required property gives you the `NOT NULL`; the check comes from `HasCheckConstraint`.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Check Constraints"
+    url: https://www.postgresql.org/docs/16/ddl-constraints.html#DDL-CONSTRAINTS-CHECK-CONSTRAINTS
+    look_for: "A check constraint is satisfied if its expression is true or null, so it doesn't keep nulls out; use a not-null constraint for that."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/constraints-001/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Traced the script and the extra failing INSERT of the check; the source opened and confirmed; no findings." }
+
+status: verified
