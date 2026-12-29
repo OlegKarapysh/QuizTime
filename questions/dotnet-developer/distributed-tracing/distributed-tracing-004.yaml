@@ -9,7 +9,7 @@ targets: { dotnet: "10.0" }
 
 stem: |
   A Shop API on ASP.NET Core 10 imports files from a storage service. Tracing
-  uses the OpenTelemetry .NET 1.21 packages and exports to Jaeger. The fragment
+  uses the OpenTelemetry .NET 1.x packages and exports to Jaeger. The fragment
   is from Program.cs, after `var builder = WebApplication.CreateBuilder(args);`,
   with usings omitted. In Jaeger, a `POST /imports/{file}` trace shows the
   storage `GET` span directly under the request span. There's no `ImportFile`
@@ -101,7 +101,7 @@ sources:
 verification:
   method: run
   check: checks/distributed-tracing-004/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-06 }
-  audit: { verdict: pass, date: 2026-12-06, notes: "Round 3 pass after the takeaway dropped 'exactly' (names match ignoring case) and added the no-other-listener condition." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; the control in the check refutes a, c and d; all five sources state the claim. Nit: on .NET 10 the runtime starts the HttpClient span." }
 
 status: verified

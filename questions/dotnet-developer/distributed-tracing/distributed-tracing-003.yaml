@@ -9,7 +9,7 @@ targets: { dotnet: "10.0" }
 
 stem: |
   A Shop API on ASP.NET Core 10 caches exchange rates and refreshes them once a
-  second. Tracing uses the OpenTelemetry .NET 1.21 packages and exports to
+  second. Tracing uses the OpenTelemetry .NET 1.x packages and exports to
   Jaeger. The fragment is from Program.cs, after
   `var builder = WebApplication.CreateBuilder(args);`, with usings omitted.
   In Jaeger, every `RefreshRates` span since the deploy sits inside one trace:
@@ -108,7 +108,7 @@ sources:
 verification:
   method: run
   check: checks/distributed-tracing-003/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-06 }
-  audit: { verdict: pass, date: 2026-12-06, notes: "Answer d holds; check refutes a, b, c with controls; all five sources confirmed. Nits: no doc ties Activity.Current to ExecutionContext; takeaway timer wording broad." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; check re-run, a, b and c refuted; all five sources state the claim. Nit: takeaway wording is broad, other timer types capture differently." }
 
 status: verified
