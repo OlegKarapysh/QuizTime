@@ -1,0 +1,67 @@
+id: sso-001
+roadmap: dotnet-developer
+node: sso
+concept: sign-out-must-reach-the-provider
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The apps of the Shop share one OpenID Connect provider. In the orders app (ASP.NET Core
+  10), cookies are the default scheme and OpenID Connect is the challenge scheme. On a
+  computer in a warehouse, Ada signs out with this endpoint. Ben, who opens the orders app
+  next in the same browser, is signed in as Ada without being asked for a password. Which
+  change fixes that?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/logout", async (HttpContext http) =>
+    {
+        await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return Results.Redirect("/");
+    });
+
+options:
+  - { id: a, text: "Also delete all other cookies that the browser has sent with this request" }
+  - { id: b, text: "Set a short `ExpireTimeSpan`, so that Ada's cookie has expired when Ben comes" }
+  - { id: c, text: "Redirect to a page that anyone may open, so that no new sign-in starts at once" }
+  - { id: d, text: "Return `Results.SignOut` for both schemes instead, so the provider's session ends" }
+answer: d
+
+explanation:
+  takeaway: >-
+    With single sign-on there are two sessions: the app's cookie and the one at the provider.
+    If only the cookie is deleted, the provider can sign the same user in.
+  details: |
+    `SignOutAsync` with the cookie scheme only deletes the cookie of the orders app.
+    When Ben opens the app, it sends the browser to the provider. The provider still
+    knows Ada from its own cookie and answers without asking for a password.
+
+    a is the tempting one, but the provider's cookie belongs to another host, so the
+    orders app doesn't get it and can't delete it. b and c don't touch the provider's
+    session either. With c, Ben is signed in as Ada as soon as he opens a protected
+    page.
+
+    `Results.SignOut` lets the OpenID Connect handler send the browser to the logout
+    address that the provider publishes. A second `SignOutAsync` in the shown code
+    isn't enough, because `Results.Redirect` then replaces that redirect.
+
+    The other apps that Ada used still have cookies of their own. Ending those too
+    takes front-channel or back-channel logout.
+
+sources:
+  - kind: proof
+    title: "Configure OpenID Connect web authentication: Logout and SignedOut pages"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-oidc-web-authentication?view=aspnetcore-10.0#add-a-new-logoutcshtml-and-signedoutcshtml-razor-pages-to-the-project
+    look_for: "A logout has to sign out both the cookie session and the OpenID Connect session, and the app redirects to the provider for that."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/sso-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check and read the handler: signing out of both schemes redirects to the provider's end session address and returns to / by default; the 10.0 page states it." }
+
+status: verified
