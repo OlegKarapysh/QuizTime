@@ -1,0 +1,73 @@
+id: ddd-002
+roadmap: dotnet-developer
+node: ddd
+concept: with-skips-constructor-checks
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop models money as a value object that must never be negative (C# 14). This
+  fragment runs with a `discount` of 25. No exception is thrown, and `reduced.Amount` is
+  -5. Why?
+
+code:
+  lang: csharp
+  text: |
+    var price = new Money(20, "EUR");
+    var reduced = price with { Amount = price.Amount - discount };
+
+    record Money
+    {
+        public Money(decimal amount, string currency)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(amount);
+            Amount = amount;
+            Currency = currency;
+        }
+
+        public decimal Amount { get; init; }
+        public string Currency { get; init; }
+    }
+
+options:
+  - { id: a, text: "`with` copies the object and then sets `Amount`; this constructor doesn't run" }
+  - { id: b, text: "`with` runs this constructor with the old amount and sets the new one later" }
+  - { id: c, text: "A record's own constructor is ignored if all its properties have `init`" }
+  - { id: d, text: "`with` runs this constructor with the new amount but ignores its exception" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A `with` expression copies the record and then sets the listed properties. Checks that
+    stand only in an ordinary constructor aren't repeated, so the copy can break the rule.
+  details: |
+    The compiler gives each record class a copy constructor that copies all fields.
+    `with` uses that one and then calls the `init` accessor of `Amount`. Neither knows
+    the rule.
+
+    b is the tempting one, because it leads to the same result. But the constructor
+    with two parameters doesn't run at all in the second line. That matters when it
+    does more than check: if it also writes a log entry, for example, there's none for
+    the copy.
+
+    A value object should protect its rule in every way it can be made. Put the check
+    into the `init` accessor, where the constructor and `with` both pass. Or leave out
+    `init`, so that `with` can't set the property, and offer a method such as
+    `Subtract` that calls the constructor.
+
+sources:
+  - kind: proof
+    title: "Records (C# reference): Nondestructive mutation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record#nondestructive-mutation
+    look_for: "A with expression calls the clone method, which uses the copy constructor, and then sets the listed properties."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/ddd-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check and opened the source: with uses the copy constructor and then the init accessor; the user's constructor runs 0 times." }
+
+status: verified

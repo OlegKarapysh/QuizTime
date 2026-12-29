@@ -1,0 +1,83 @@
+id: ddd-001
+roadmap: dotnet-developer
+node: ddd
+concept: child-insert-leaves-root-version-alone
+area: "Async, DI & architecture"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  In the Shop, an order is an aggregate with at most 10 items. `Version` is its
+  concurrency token (EF Core 10 with Npgsql, mapped to PostgreSQL's `xmin`). An order has 4
+  items. Two requests run this fragment at the same time and each adds 5 more. Both
+  succeed, and the order ends up with 14 items. Why does the token not stop one of them?
+
+code:
+  lang: csharp
+  text: |
+    var order = await db.Orders.Include(o => o.Lines).SingleAsync(o => o.Id == id);
+    order.AddLine(productId, quantity);
+    await db.SaveChangesAsync();
+
+    class Order
+    {
+        public int Id { get; set; }
+
+        [Timestamp]
+        public uint Version { get; set; }
+
+        public List<OrderLine> Lines { get; } = [];
+
+        public void AddLine(int productId, int quantity)
+        {
+            if (Lines.Sum(l => l.Quantity) + quantity > 10)
+                throw new InvalidOperationException("An order has at most 10 items.");
+            Lines.Add(new OrderLine { ProductId = productId, Quantity = quantity });
+        }
+    }
+
+options:
+  - { id: a, text: "EF Core doesn't compare the token of an entity that was read with `Include`" }
+  - { id: b, text: "EF Core compares the token while reading, and both have read the same one" }
+  - { id: c, text: "PostgreSQL keeps the version of a row until the last open request has ended" }
+  - { id: d, text: "Each save only inserts a line, so the row with the token isn't updated" }
+answer: d
+
+explanation:
+  takeaway: >-
+    EF Core compares a concurrency token only when it updates or deletes that row. A new child
+    doesn't touch the root's row, so rules for the aggregate aren't protected.
+  details: |
+    `AddLine` changes no column of `Order`. `SaveChangesAsync` therefore sends an `INSERT` for
+    the line and no `UPDATE` for the order. Nothing compares the version, and the row keeps
+    it, so the other request can't notice anything either.
+
+    b is the tempting one, because both requests did read the same version. That's the normal
+    case for optimistic concurrency: the comparison comes later, in the `WHERE` of the
+    `UPDATE`, and the second one would find no row.
+
+    Let each change of the aggregate change its root as well. For example, keep an
+    `ItemCount` in `Order` that `AddLine` increases. Then the save updates the order, one of
+    the two requests gets a `DbUpdateConcurrencyException`, and it can read the order again
+    and repeat the check.
+
+sources:
+  - kind: proof
+    title: "Handling concurrency conflicts: Optimistic concurrency"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/concurrency#optimistic-concurrency
+    look_for: "The token's value is compared with the original one when an update or delete is performed during SaveChanges."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Npgsql EF Core provider: Concurrency tokens"
+    url: https://www.npgsql.org/efcore/modeling/concurrency.html
+    look_for: "A uint property marked as a row version is mapped to xmin, which PostgreSQL changes each time the row is updated."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/ddd-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The save sends only an INSERT for the line and doesn't check xmin on the order; the EF Core and Npgsql pages state it." }
+
+status: verified

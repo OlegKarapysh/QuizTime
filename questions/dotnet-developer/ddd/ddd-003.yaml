@@ -1,0 +1,73 @@
+id: ddd-003
+roadmap: dotnet-developer
+node: ddd
+concept: side-effects-wait-for-the-commit
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0" }
+
+stem: |
+  The entities of the Shop collect domain events, and the `DbContext` hands them to their
+  handlers in this override (a fragment, EF Core 10). The handler of `OrderPlaced` sends a
+  mail to the customer. Now and then saving fails, because the order number is taken, but
+  the customer gets a mail all the same. No code opens a transaction of its own. Which
+  change makes sure that no mail goes out for an order that wasn't saved?
+
+code:
+  lang: csharp
+  text: |
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var domainEvent in TakeDomainEvents())
+            await dispatcher.DispatchAsync(domainEvent, cancellationToken);
+
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+
+options:
+  - { id: a, text: "Raise the event in the constructor of `Order` instead of at a later point" }
+  - { id: b, text: "Collect the events, save, and dispatch them only after the save succeeded" }
+  - { id: c, text: "Run the loop and the save in one transaction that is rolled back on errors" }
+  - { id: d, text: "Dispatch the events without `await`, so that saving starts before a mail" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A database can undo its own changes, but not a mail that has been sent. Start an effect
+    that can't be undone only when the data is saved.
+  details: |
+    The override runs the handlers first and saves afterwards. When the save fails, the mail
+    is already out.
+
+    c is the tempting one, because it looks like all or nothing. But the transaction belongs
+    to the database: a rollback removes rows, and the mail stays sent. a changes only when the
+    event is noted down, not when it's handled. With d, the mail goes out whether the save
+    works or not, and nobody sees its errors.
+
+    Dispatching before the save has its place too: handlers that change data through the same
+    `DbContext` are then saved together with the order.
+
+    b has a gap of its own. If the process stops between the save and the mail, the mail is
+    lost. If that matters, store the message together with the order and send it from there
+    (an outbox).
+
+sources:
+  - kind: proof
+    title: "Domain events: Design and implementation: The deferred approach"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/domain-events-design-implementation#the-deferred-approach-to-raise-and-dispatch-events
+    look_for: "Whether events are dispatched right before or right after the commit decides if the side effects are part of the same transaction."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Domain events: Domain events versus integration events"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/domain-events-design-implementation#domain-events-versus-integration-events
+    look_for: "Events for other systems should occur only if the entity is successfully persisted."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/ddd-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Handlers that run before the save send a mail for an order that isn't saved; only dispatching after the save prevents it, and both sources state it." }
+
+status: verified
