@@ -35,8 +35,10 @@ Use the newest `private/export-YYYY-MM-DD.json` (format: PLAN.md "Weekly export 
 
 ### 3. Plan the batch
 
-Follow PLAN.md "Weekly batch workflow" step 3: 35 new slots (21 weak spots, 14 roadmap gaps), one unseen question per concept falling due in the next 7 days, about 20% spare. Write the plan as a table (area, node, concept, level, type, why) before writing any question, and show it to Oleh if he's present.
+Follow PLAN.md "Weekly batch workflow" step 3: 35 new slots (21 weak spots, 14 roadmap gaps), one unseen question per concept falling due in the next 7 days, about 20% spare. Write the plan as a table (area, node, concept, level, type, asks, why) before writing any question, and show it to Oleh if he's present. `asks` is `predict` (what happens, what does it print), `diagnose` (what's the cause) or `fix` (which change solves it).
 
+- Choose new concepts by following [references/topics.md](references/topics.md): interview question lists show which topics matter, but never supply wording or proof.
+- At least 40% of the batch is `diagnose` or `fix`. Count it in the plan, before writing.
 - New concepts go in `concepts/dotnet.yaml`: one idea, testable from at least three angles. Check the registry first; reuse beats a near-duplicate.
 - A review question tests the same concept from a new angle. Never a reworded copy of a question Oleh has seen.
 - Question ids: the next free `<node-id>-<3-digit seq>` in that node's folder. Ids are never reused, so look at retired questions and git history too (`git log --all --format= --name-only -- 'questions/**/<node-id>-*'`).
@@ -70,7 +72,7 @@ tools/check-links --changed-since main
 
 The PR description, using the repo template, must have:
 
-- Counts by area, node, level and type, and the number of `docs`-method questions (listed by id: gate 4 is their only real proof).
+- Counts by area, node, level, type and what the questions ask, and the number of `docs`-method questions (listed by id: gate 4 is their only real proof).
 - Every blind-solve disagreement: id, solver pick, marked answer, and how it was resolved (question fixed, or the solver was wrong and why, with the evidence).
 - Every gate 4 fail and what changed.
 - Dropped questions with the gate and reason.
