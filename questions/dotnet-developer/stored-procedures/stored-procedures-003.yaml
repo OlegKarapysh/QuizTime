@@ -1,0 +1,67 @@
+id: stored-procedures-003
+roadmap: dotnet-developer
+node: stored-procedures
+concept: parameter-protects-one-statement
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's API calls this function in PostgreSQL 16 and sends both values as parameters.
+  They come from the user. Still, a test shows that both allow SQL injection. Which text
+  after `EXECUTE` is safe and still filters and sorts?
+
+code:
+  lang: sql
+  text: |
+    CREATE FUNCTION find_customers(city text, sort_by text)
+    RETURNS SETOF customers LANGUAGE plpgsql AS $$
+    BEGIN
+        RETURN QUERY EXECUTE
+            'SELECT * FROM customers WHERE city = ''' || city || ''' ORDER BY ' || sort_by;
+    END $$;
+
+options:
+  - { id: a, text: "`format('SELECT * FROM customers WHERE city = %s ORDER BY %s', city, sort_by)`" }
+  - { id: b, text: "`format('SELECT * FROM customers WHERE city = $1 ORDER BY %I', sort_by) USING city`" }
+  - { id: c, text: "`'SELECT * FROM customers WHERE city = $1 ORDER BY $2' USING city, sort_by`" }
+  - { id: d, text: "`format('SELECT * FROM customers WHERE city = %I ORDER BY %I', city, sort_by)`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Inside a function, dynamic SQL is a new statement. Pass values with `USING` and insert
+    names of columns with `format('%I')`.
+  details: |
+    The parameters of the API protect only the call of the function. In the function
+    their text becomes part of another statement, and there a quote in `city` ends the
+    string.
+
+    A value goes in with `$1` and `USING`, so it's never parsed as SQL. The name of a
+    column can't be a parameter, so it has to be in the text, and `%I` quotes it as an
+    identifier. Whatever a user sends is then read as a name, never as SQL.
+
+    The tempting answer c is safe too, but it doesn't sort: `$2` is a constant value,
+    the same for every row.
+
+    `%s` inserts the text as it is, like `||`. With `%I` for `city`, PostgreSQL looks
+    for a column with the name of the city.
+
+    Check `sort_by` against a list of allowed columns as well, or users can sort by
+    columns that they shouldn't know about.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Executing Dynamic Commands"
+    url: https://www.postgresql.org/docs/16/plpgsql-statements.html#PLPGSQL-STATEMENTS-EXECUTING-DYN
+    look_for: "Values are passed with USING and referenced as $1, which is much less prone to SQL injection; parameter symbols work only for data values, so column names are inserted with format and %I."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/stored-procedures-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Values go through USING and names through %I; source states it, the check finds only b safe, filtered and sorted." }
+
+status: verified
