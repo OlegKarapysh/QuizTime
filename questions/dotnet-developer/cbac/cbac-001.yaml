@@ -1,0 +1,63 @@
+id: cbac-001
+roadmap: dotnet-developer
+node: cbac
+concept: require-claim-compares-whole-values
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Only customers with a confirmed email address may post reviews in the Shop. The API on
+  ASP.NET Core 10 uses JWT bearer tokens and protects the endpoint as in this fragment.
+  Three customers have valid tokens. Ana's contains `"email_verified": true`, Ben's
+  contains `"email_verified": false`, and Cleo's has no such claim. Who can post a
+  review?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/reviews", () => Results.Ok())
+        .RequireAuthorization(policy => policy.RequireClaim("email_verified"));
+
+options:
+  - { id: a, text: "Only Ana: a claim with the value `false` counts as a missing claim" }
+  - { id: b, text: "All three: without a value to compare, any signed-in user passes" }
+  - { id: c, text: "Ana and Ben: the claim has to be there, but its value isn't checked" }
+  - { id: d, text: "Nobody: without a list of allowed values, no claim can ever match" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `RequireClaim` with only a name checks that the claim is there, whatever it says. Pass
+    the allowed values when the value matters.
+  details: |
+    A claim is a name with a text value. For the policy, Ben's claim is
+    `email_verified` = `"false"`, and the only question asked is whether a claim with that
+    name exists. It does, so Ben gets in with an address he never confirmed.
+
+    The tempting answer a reads the claim as a yes/no flag. To the authorization code it's
+    just text, so it has to be told which text is fine:
+
+    `policy.RequireClaim("email_verified", "true")`
+
+    Cleo's token lacks the claim, so she gets a 403. That's why b is wrong: the check for the
+    name is real, it's only weaker than the author meant.
+
+    Checking the name alone is right for claims whose mere presence says something, such
+    as `employee_number`.
+
+sources:
+  - kind: proof
+    title: "Claim-based authorization in ASP.NET Core: Add claim checks"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authorization/claims?view=aspnetcore-10.0#add-claim-checks
+    look_for: "The simplest type of claim policy looks for the presence of a claim and doesn't check the value."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/cbac-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; both allowed values and the 403 for a missing claim hold, and the source states that the value isn't checked" }
+
+status: verified

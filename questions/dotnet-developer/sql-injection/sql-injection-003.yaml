@@ -1,0 +1,81 @@
+id: sql-injection-003
+roadmap: dotnet-developer
+node: sql-injection
+concept: parameter-protects-one-statement
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop uses Npgsql 10 on PostgreSQL 16. In this fragment the first part runs when a
+  customer signs up, and the rest runs every night for each customer's `id`. The table
+  `orders` holds 500 rows from other customers. Today somebody signs up with the name
+  `x' OR 'a' = 'a`. What is `orderCount` for them tonight?
+
+code:
+  lang: csharp
+  text: |
+    // Sign-up
+    await using var insert = dataSource.CreateCommand(
+        "INSERT INTO customers (name) VALUES (@name)");
+    insert.Parameters.AddWithValue("name", name);
+    await insert.ExecuteNonQueryAsync();
+
+    // Every night, for each customer
+    await using var read = dataSource.CreateCommand(
+        "SELECT name FROM customers WHERE id = @id");
+    read.Parameters.AddWithValue("id", id);
+    var storedName = (string)(await read.ExecuteScalarAsync())!;
+
+    await using var count = dataSource.CreateCommand(
+        $"SELECT count(*) FROM orders WHERE customer_name = '{storedName}'");
+    var orderCount = (long)(await count.ExecuteScalarAsync())!;
+
+options:
+  - { id: a, text: "500: the quotes in the stored name change the condition of the last query" }
+  - { id: b, text: "0: the parameter at sign-up stored the name with its quotes made harmless" }
+  - { id: c, text: "It gets no value: the last query fails with a syntax error at the quotes" }
+  - { id: d, text: "It gets no value: the sign-up failed, as Npgsql refuses quotes in a name" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A parameter keeps text out of one statement; it doesn't clean the text. Data from your
+    own database needs parameters again in every query.
+  details: |
+    The sign-up is safe. The parameter carries the name as a value, and the table stores
+    exactly what was typed, quotes included. At night that text is pasted into a new
+    statement:
+
+    `... WHERE customer_name = 'x' OR 'a' = 'a'`
+
+    The second condition is true for every row, so all 500 orders are counted. This is
+    called second-order SQL injection: the attack is stored first and does its damage later,
+    in code that trusts it because it comes from the database.
+
+    The tempting answer b sees a parameter as a filter that makes text safe. It changes
+    nothing in the text. It only keeps that one statement from reading it as SQL.
+
+    There's no syntax error (c), because the attacker chose the quotes so that they pair up
+    with the ones in the code. The fix is a parameter in the last query too.
+
+sources:
+  - kind: proof
+    title: "Npgsql basic usage: Parameters"
+    url: https://www.npgsql.org/doc/basic-usage.html#parameters
+    look_for: "Parameter data is sent to PostgreSQL separately from the SQL and is never interpreted as SQL; the alternative is to include the value in the SQL text."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP SQL Injection Prevention Cheat Sheet: Parameterized Queries"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html#parameterized-queries
+    look_for: "Define the SQL separately from its data values and bind them; concatenating untrusted values into the query defeats the protection."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/sql-injection-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; worked out the stored text and the final query, and both sources state the claim" }
+
+status: verified

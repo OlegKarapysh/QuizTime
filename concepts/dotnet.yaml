@@ -381,6 +381,61 @@
   area: Security
   nodes: [authorization]
 
+- id: signed-jwt-is-readable
+  idea: "A signed JWT is encoded, not encrypted: whoever holds it can read every claim, and the signature protects it only against changes"
+  area: Security
+  nodes: [jwt, authentication]
+
+- id: jwt-claims-hold-until-expiry
+  idea: "An API that validates JWTs on its own trusts their claims until they expire; signing out or changing the user's rights doesn't reach tokens already issued"
+  area: Security
+  nodes: [jwt, authentication]
+
+- id: jwt-lifetime-clock-skew
+  idea: "Lifetime validation allows for clock differences, five minutes by default, so a token still works for a while after its exp"
+  area: Security
+  nodes: [jwt, authentication]
+
+- id: untrusted-text-runs-as-html
+  idea: "Untrusted text runs as script when the browser parses it as HTML, so the content type and the encoding of a response decide whether an injection works"
+  area: Security
+  nodes: [xss, web-vulnerabilities]
+
+- id: encode-for-the-output-context
+  idea: "Encoding belongs at the point of output, once, and must fit the place the value goes to; HTML encoding doesn't make a link's scheme safe"
+  area: Security
+  nodes: [xss, web-vulnerabilities, input-sanitization]
+
+- id: sql-parameter-is-only-a-value
+  idea: "A SQL parameter always stands for a value, never for a column, table or keyword; those have to come from an allowlist in the code"
+  area: Security
+  nodes: [sql-injection, web-vulnerabilities]
+
+- id: parameter-protects-one-statement
+  idea: "A parameter protects only the statement it's sent with; text that is later concatenated into another statement is injectable again, wherever it came from"
+  area: Security
+  nodes: [sql-injection, web-vulnerabilities, stored-procedures]
+
+- id: role-check-matches-any-listed-name
+  idea: "One role check passes if the user has any of the roles it lists, compared by name; no role implies another"
+  area: Security
+  nodes: [rbac, authorization]
+
+- id: role-check-reads-the-role-claim-type
+  idea: "Role checks read only claims of the identity's role claim type, so a role that arrives under another claim name doesn't count"
+  area: Security
+  nodes: [rbac, authorization, authentication]
+
+- id: require-claim-compares-whole-values
+  idea: "RequireClaim without values only asks for the claim to be there; with values, it compares the claim's whole text to each of them"
+  area: Security
+  nodes: [cbac, authorization]
+
+- id: one-handler-can-meet-a-requirement
+  idea: "A requirement is met as soon as one of its handlers succeeds, unless any handler calls Fail, which overrides every success"
+  area: Security
+  nodes: [cbac, authorization]
+
 # Observability
 
 - id: start-activity-null-without-listener

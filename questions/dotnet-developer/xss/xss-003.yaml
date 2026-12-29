@@ -1,0 +1,72 @@
+id: xss-003
+roadmap: dotnet-developer
+node: xss
+concept: encode-for-the-output-context
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  To prevent XSS, a developer encodes names before they're saved, as in this fragment of
+  an app on ASP.NET Core 10. `CustomerStore` saves and returns text unchanged. A customer
+  signs up as `Smith & Sons` and gets the id 1. A person then looks at the name in two
+  places: the page `/customers/1` in a browser, and a mobile app that shows the `name`
+  from `/api/customers/1` as plain text. What do they see?
+
+code:
+  lang: csharp
+  text: |
+    app.MapPost("/customers", (NewCustomer customer, CustomerStore store) =>
+        store.Add(HtmlEncoder.Default.Encode(customer.Name)));
+
+    app.MapGet("/customers/{id}", (int id, CustomerStore store) => Results.Content(
+        $"<h1>{HtmlEncoder.Default.Encode(store.Get(id))}</h1>", "text/html"));
+
+    app.MapGet("/api/customers/{id}", (int id, CustomerStore store) =>
+        new { name = store.Get(id) });
+
+options:
+  - { id: a, text: "`Smith & Sons` in the browser, `Smith & Sons` in the app" }
+  - { id: b, text: "`Smith & Sons` in the browser, `Smith &amp; Sons` in the app" }
+  - { id: c, text: "`Smith &amp;amp; Sons` in the browser, `Smith &amp; Sons` in the app" }
+  - { id: d, text: "`Smith &amp; Sons` in the browser, `Smith &amp; Sons` in the app" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Store text as the user typed it, and encode it once, where it's written into HTML.
+    Stored encoded text shows up wrong everywhere else.
+  details: |
+    The store holds `Smith &amp; Sons`. The page encodes that again, so its HTML contains
+    `Smith &amp;amp; Sons`. A browser decodes one level when it shows the page, which
+    leaves `Smith &amp; Sons` on the screen. The API returns the stored text, and the
+    mobile app has no reason to decode HTML.
+
+    The tempting answer b would be right if the page wrote the stored text without
+    encoding it. Then the page would depend on every way into the database remembering to
+    encode, and one import job that forgets would open an XSS hole.
+
+    The person who saves a name can't know where it will be used: HTML, JSON, a CSV file
+    or an email. Only the code that writes the output knows which encoding fits. For the
+    same reason, a search for `Smith & Sons` in the database would find nothing here.
+
+sources:
+  - kind: proof
+    title: "Prevent Cross-Site Scripting (XSS) in ASP.NET Core: Determine when and where to encode"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cross-site-scripting?view=aspnetcore-10.0#determine-when-and-where-to-encode
+    look_for: "Encoding takes place at the point of output, and encoded values should never be stored in a database."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP Cross Site Scripting Prevention Cheat Sheet: Output Encoding"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html#output-encoding
+    look_for: "A value must not be encoded twice for the same context."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/xss-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; reran the check with the same result; the options stay distinct because the app never parses them as HTML" }
+
+status: verified

@@ -1,0 +1,81 @@
+id: jwt-002
+roadmap: dotnet-developer
+node: jwt
+concept: jwt-claims-hold-until-expiry
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop API on ASP.NET Core 10 is set up as in this fragment. On one morning:
+
+  - 10:00: Ana signs in at the identity provider and gets an access token for the API
+    with `"role": "Manager"`, valid until 11:00.
+  - 10:05: A script on her machine makes a copy of the token.
+  - 10:10: An admin takes the Manager role away from her in the identity provider.
+  - 10:15: Ana signs out, and the browser app deletes its token.
+
+  At 10:30 the script sends its copy to `GET /discounts`. What does it get?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication().AddJwtBearer(o =>
+    {
+        o.Authority = "https://id.example.com";
+        o.Audience = "shop";
+    });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+
+    app.MapGet("/discounts", () => new[] { "SPRING", "VIP" })
+        .RequireAuthorization(policy => policy.RequireRole("Manager"));
+
+options:
+  - { id: a, text: "401: signing out ended the session that the token belongs to" }
+  - { id: b, text: "403: the token is still valid, but Ana isn't a manager any more" }
+  - { id: c, text: "200: the API goes by what the token says until the token expires" }
+  - { id: d, text: "401: the token no longer matches the roles the provider has stored" }
+answer: c
+
+explanation:
+  takeaway: >-
+    An API that validates JWTs on its own never asks whether the user has changed. A
+    token's claims stay in force until it expires.
+  details: |
+    The JWT bearer handler downloads the provider's metadata and signing keys. With them
+    it checks each token by itself: signature, issuer, audience and lifetime. It doesn't
+    ask the provider about the user or the token, so it can't know what happened at
+    10:10 or 10:15.
+
+    The tempting answer b expects a fresh look at Ana's roles. `RequireRole` reads the
+    role claim in the token, and that still says `Manager`. A token issued after 10:10
+    wouldn't have it, and would get the 403.
+
+    Signing out (a) deletes the app's copy. Other copies work as before.
+
+    So keep access tokens short-lived and renew them with refresh tokens, which the
+    provider can refuse. If a change has to count at once, the API must check something
+    on each request, such as a list of revoked token ids or the user's current roles.
+
+sources:
+  - kind: proof
+    title: "RFC 7009, section 3: Implementation Note"
+    url: https://www.rfc-editor.org/rfc/rfc7009.html#section-3
+    look_for: "With self-contained access tokens the resource server needs no contact with the authorization server, so immediate revocation needs extra backend interaction or short-lived tokens."
+    checked: 2026-12-29
+  - kind: proof
+    title: "OWASP JSON Web Token Cheat Sheet: JWT denylist"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html#jwt-denylist
+    look_for: "A denylist kept by the token's consumer is a workaround for the problem that a stateless session can't be invalidated; short expiration times mitigate it."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/jwt-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; reran the check with the same result, and both sources state the claim" }
+
+status: verified

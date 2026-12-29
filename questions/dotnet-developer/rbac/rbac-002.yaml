@@ -1,0 +1,79 @@
+id: rbac-002
+roadmap: dotnet-developer
+node: rbac
+concept: role-check-reads-the-role-claim-type
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Reports API on ASP.NET Core 10 is set up as in this fragment. Ben sends a valid token.
+  Next to the standard claims, its payload contains `"role": "Finance"`. He gets a 403 from
+  `/reports`. Which change lets him in?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication().AddJwtBearer(o =>
+    {
+        o.Authority = "https://id.example.com";
+        o.Audience = "reports";
+        o.MapInboundClaims = false; // keep the claim names from the token
+    });
+    builder.Services.AddAuthorization();
+
+    var app = builder.Build();
+
+    app.MapGet("/reports", () => new[] { "2026-Q3", "2026-Q4" })
+        .RequireAuthorization(policy => policy.RequireRole("Finance"));
+
+options:
+  - { id: a, text: "Set `o.TokenValidationParameters.RoleClaimType` to `role`, the name in the token" }
+  - { id: b, text: "Have the identity provider name the claim `roles`, as `RequireRole` expects it" }
+  - { id: c, text: "Have the identity provider send the role as an array, `\"role\": [\"Finance\"]`" }
+  - { id: d, text: "Call `app.UseAuthentication()` and `app.UseAuthorization()` before `MapGet`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `RequireRole` looks only at claims of the identity's role claim type. If roles arrive
+    under another name, set `RoleClaimType` to that name.
+  details: |
+    A role check doesn't search for a claim called "role". Each identity knows which claim
+    type holds its roles, and by default that's a long URI,
+    `http://schemas.microsoft.com/ws/2008/06/identity/claims/role`. Normally the handler
+    renames the short claim names of a token to such URIs, so nobody notices. With
+    `MapInboundClaims = false` the claim stays `role`, the check looks for the URI, and
+    finds nothing. Setting `RoleClaimType` to `role` brings the two together.
+
+    The tempting answer b fails for the same reason: without the mapping, `roles` isn't the
+    URI either. An array (c) becomes one claim per entry, still under the name `role`.
+
+    The 403 shows that authentication worked, so d can't help. `WebApplication` adds both
+    middlewares by itself when their services are registered.
+
+sources:
+  - kind: proof
+    title: "ClaimsPrincipal.IsInRole: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.security.claims.claimsprincipal.isinrole?view=net-10.0#:~:text=The%20IsInRole%20method%20checks%20whether
+    look_for: "IsInRole checks for a claim of the type ClaimsIdentity.RoleClaimType whose value equals the role; each identity has its own definition of that type."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Map, customize, and transform claims in ASP.NET Core: Name claim and role claim mapping"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/authentication/claims?view=aspnetcore-10.0#name-claim-and-role-claim-mapping
+    look_for: "If the roles are missing, check the returned claims and set the RoleClaimType value in TokenValidationParameters."
+    checked: 2026-12-29
+  - kind: further
+    title: "JwtBearerOptions.MapInboundClaims"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authentication.jwtbearer.jwtbeareroptions.mapinboundclaims?view=aspnetcore-10.0
+    look_for: "Decides whether claim types from the token are translated with the inbound mapping; the default is true."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/rbac-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; reran the check with the same result, and the sources state which claim type is used" }
+
+status: verified

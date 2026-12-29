@@ -1,0 +1,81 @@
+id: xss-001
+roadmap: dotnet-developer
+node: xss
+concept: untrusted-text-runs-as-html
+area: Security
+level: intermediate
+type: multi-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  A Shop API on ASP.NET Core 10 has five versions of a search endpoint, shown in this
+  fragment. An attacker sends a customer a link that opens one of them in the browser,
+  with `<script>alert(1)</script>` as `q`. The app sets no other response headers. For
+  which versions does the script run? Select all that apply.
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/search/1", (string q) => $"<p>Nothing found for {q}</p>");
+
+    app.MapGet("/search/2", (string q) =>
+        Results.Content($"<p>Nothing found for {q}</p>", "text/html"));
+
+    app.MapGet("/search/3", (string q) =>
+        new { message = $"<p>Nothing found for {q}</p>" });
+
+    app.MapGet("/search/4", (string q) => Results.Content(
+        $"<p>Nothing found for {HtmlEncoder.Default.Encode(q)}</p>", "text/html"));
+
+    app.MapGet("/search/5", async (string q, HttpResponse response) =>
+    {
+        response.ContentType = "text/html";
+        await response.WriteAsync($"<p>Nothing found for {q}</p>");
+    });
+
+options:
+  - { id: a, text: "`/search/1`" }
+  - { id: b, text: "`/search/2`" }
+  - { id: c, text: "`/search/3`" }
+  - { id: d, text: "`/search/4`" }
+  - { id: e, text: "`/search/5`" }
+answer: [b, e]
+
+explanation:
+  takeaway: >-
+    Injected markup runs when the browser parses the response as HTML. If you build HTML
+    yourself, encode every value; nothing does it for you.
+  details: |
+    Versions 2 and 5 send `q` unchanged and label the response `text/html`, so the browser
+    parses the `<script>` element and runs it. `Results.Content` and `WriteAsync` send text
+    as it is. Automatic encoding is a feature of Razor, not of ASP.NET Core as a whole.
+
+    Version 1 is the tempting one, because its body is the same as in version 2. But a
+    minimal API returns a plain `string` as `text/plain`, and the browser shows the tags
+    as text. Version 3 is sent as `application/json`, which isn't parsed as HTML either.
+
+    Version 4 is HTML, but the encoder turned `<` into `&lt;`, so the customer sees the
+    script as text.
+
+    Versions 1 and 3 are safe only when opened directly. A page that puts their text into
+    `innerHTML` makes it HTML again.
+
+sources:
+  - kind: proof
+    title: "How to create responses in Minimal API apps: string return values"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/responses?view=aspnetcore-10.0#string-return-values
+    look_for: "A string returned from a route handler is written directly to the response with the content type text/plain."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Prevent Cross-Site Scripting (XSS) in ASP.NET Core: Protect your application against XSS"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cross-site-scripting?view=aspnetcore-10.0#protect-your-application-against-xss
+    look_for: "Untrusted data such as query strings must be HTML encoded before it goes into an HTML element; encoding turns < into &lt;."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/xss-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: [b, e], agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "No findings; worked out the content type of each version, and both sources state the claim" }
+
+status: verified
