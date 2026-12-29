@@ -34,6 +34,7 @@ nodes:
   - id: dotnet-cli
     title: .NET CLI
     parent: language
+    areas: ["Tools, DevOps & cloud"]
 
   - id: linq
     title: LINQ
@@ -56,10 +57,12 @@ nodes:
   - id: git
     title: Git
     parent: general-skills
+    areas: ["Tools, DevOps & cloud"]
 
   - id: github
     title: GitHub
     parent: general-skills
+    areas: ["Tools, DevOps & cloud"]
 
   - id: http
     title: HTTP and HTTPS
@@ -69,6 +72,7 @@ nodes:
   - id: data-structures-algorithms
     title: Data structures and algorithms
     parent: general-skills
+    areas: [C# language features]
 
   - id: aspnet-core
     title: ASP.NET Core
@@ -246,18 +250,22 @@ nodes:
   - id: sql-server
     title: SQL Server
     parent: data-access
+    areas: ["Tools, DevOps & cloud"]
 
   - id: mongodb
     title: MongoDB
     parent: data-access
+    areas: ["Tools, DevOps & cloud"]
 
   - id: dynamodb
     title: DynamoDB
     parent: data-access
+    areas: ["Tools, DevOps & cloud"]
 
   - id: elasticsearch
     title: Elasticsearch
     parent: data-access
+    areas: ["Tools, DevOps & cloud"]
 
   - id: transactions
     title: Transactions and isolation
@@ -512,30 +520,37 @@ nodes:
   - id: ci-cd
     title: CI/CD
     parent: devops
+    areas: ["Tools, DevOps & cloud"]
 
   - id: github-actions
     title: GitHub Actions
     parent: ci-cd
+    areas: ["Tools, DevOps & cloud"]
 
   - id: azure-pipelines
     title: Azure Pipelines
     parent: ci-cd
+    areas: ["Tools, DevOps & cloud"]
 
   - id: jenkins
     title: Jenkins
     parent: ci-cd
+    areas: ["Tools, DevOps & cloud"]
 
   - id: docker
     title: Docker
     parent: devops
+    areas: ["Tools, DevOps & cloud"]
 
   - id: kubernetes
     title: Kubernetes
     parent: devops
+    areas: ["Tools, DevOps & cloud"]
 
   - id: linux
     title: Linux
     parent: devops
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud
     title: Cloud
@@ -543,42 +558,52 @@ nodes:
   - id: aws
     title: AWS
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: azure
     title: Azure
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: gcp
     title: Google Cloud
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: digitalocean
     title: DigitalOcean
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud-compute
     title: "Compute (EC2, ECS)"
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: serverless
     title: "Serverless (Lambda, Cloud Functions)"
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud-storage
     title: "Object storage (S3, GCS)"
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud-databases
     title: Managed databases
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud-messaging
     title: "Messaging services (SNS, SQS, SES)"
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud-networking
     title: Cloud networking
     parent: cloud
+    areas: ["Tools, DevOps & cloud"]
 
   - id: cloud-monitoring
     title: "Monitoring (CloudWatch, Cloud Logging)"
