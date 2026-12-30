@@ -1,0 +1,72 @@
+id: azure-pipelines-001
+roadmap: dotnet-developer
+node: azure-pipelines
+concept: custom-condition-replaces-succeeded
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Azure Pipelines }] }
+
+stem: |
+  Azure Pipelines builds and deploys the Shop with the YAML below (a fragment). After a
+  merge to `main`, a test fails, and the log shows the `dotnet test` step as failed. The
+  deploy step runs anyway and puts the broken version online. Why?
+
+code:
+  lang: yaml
+  text: |
+    steps:
+    - script: dotnet publish Shop.Api -c Release -o out
+    - script: dotnet test Shop.Tests -c Release
+    - script: ./deploy.sh out
+      condition: eq(variables['Build.SourceBranch'], 'refs/heads/main')
+
+options:
+  - { id: a, text: "Without `continueOnError: false`, a failed step doesn't keep the later steps from running" }
+  - { id: b, text: "With a `condition` of its own, a step no longer asks if the earlier steps succeeded" }
+  - { id: c, text: "The `condition` is worked out at the start of the run, when no test has failed yet" }
+  - { id: d, text: "A failed step holds back the jobs that depend on its job, but not the steps after it" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Your own `condition` replaces the default one, `succeeded()`. If a step must also wait
+    for success, say so: `and(succeeded(), ...)`.
+  details: |
+    A step without a `condition` runs if nothing in its job has failed yet. The deploy step
+    has a `condition`, and it asks only for the branch. On `main` the answer is yes, whatever
+    the tests did. Jobs and stages work the same way.
+
+    Ask for both:
+    `condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))`.
+    This also helps when somebody cancels the run: with the branch check alone, the deploy
+    step would still start.
+
+    The tempting answer d is wrong: by default, a failed step does hold back the steps after
+    it. You don't have to set `continueOnError: false` for that, so a is wrong too. And the
+    agent checks a step's condition right before the step, not at the start of the run (c).
+    That's why `succeeded()` knows about the failed test.
+
+sources:
+  - kind: proof
+    title: "Azure Pipelines: Conditions a stage, job, or step runs under"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/conditions?view=azure-devops#conditions-a-stage-job-or-step-runs-under
+    look_for: "By default, a step runs if nothing in its job has failed yet; a condition property overwrites this default condition."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Condition settings for various outcomes"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/conditions?view=azure-devops#condition-settings-for-various-outcomes
+    look_for: "The branch check alone runs even if the preceding step failed or was canceled; with and(succeeded(), ...) the preceding step must have succeeded."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Pipeline runs, State and conditions"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops#state-and-conditions
+    look_for: "The agent checks a step's condition before it runs the step; by default, a step runs only while the job's status is succeeded or succeeded with issues."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked out from the docs that a custom condition replaces succeeded() for the deploy step, found no reading that makes a, c or d right, and confirmed all three sections." }
+
+status: verified

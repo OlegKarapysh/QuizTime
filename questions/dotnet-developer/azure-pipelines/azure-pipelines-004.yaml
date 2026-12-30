@@ -1,0 +1,78 @@
+id: azure-pipelines-004
+roadmap: dotnet-developer
+node: azure-pipelines
+concept: template-expression-is-read-before-the-run
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Azure Pipelines }] }
+
+stem: |
+  The Azure Pipelines YAML below (a fragment) should update the database of the Shop only
+  when there are new migrations. In one run, the script finds some and sets the variable:
+  the last step prints `New migrations = true`. But the run doesn't contain the step with
+  `dotnet ef database update`. Why?
+
+code:
+  lang: yaml
+  text: |
+    variables:
+      newMigrations: 'false'
+
+    steps:
+    - bash: |
+        if ./has-new-migrations.sh; then
+          echo "##vso[task.setvariable variable=newMigrations]true"
+        fi
+    - ${{ if eq(variables.newMigrations, 'true') }}:
+      - script: dotnet ef database update --project Shop.Data
+    - script: echo "New migrations = $(newMigrations)"
+
+options:
+  - { id: a, text: "The `if` reads only output variables, so without `isOutput=true` it still sees `false`" }
+  - { id: b, text: "An `if` in `${{ }}` can compare only parameters, so `variables.newMigrations` is empty there" }
+  - { id: c, text: "The `if` in `${{ }}` is decided before the first step runs, when the value is still `false`" }
+  - { id: d, text: "The agent stores the new value as `True`, and `eq` doesn't treat that as equal to `'true'`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `${{ }}` is worked out before the run starts, so it can't see what a script sets. To
+    decide during the run, give the step a `condition`.
+  details: |
+    Azure Pipelines first expands the YAML with the values that it knows by then. The value of
+    `newMigrations` in the file is `false`, so the migration step isn't put into the run. The
+    script changes the variable later. The last step shows the new value, because `$( )` is
+    replaced right before a step runs.
+
+    Write the migration step without the `if`, and give it a condition:
+    `condition: and(succeeded(), eq(variables.newMigrations, 'true'))`. The agent checks it
+    right before the step, when the script has set the variable.
+
+    The tempting answer a mixes up two things: `isOutput=true` is for passing a value to other
+    jobs, and it doesn't make `${{ }}` run later. Such an `if` can compare variables from the
+    file, not only parameters (b). And `eq` ignores the case of strings (d).
+
+sources:
+  - kind: proof
+    title: "Azure Pipelines: Understand variable syntax"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#understand-variable-syntax
+    look_for: "Template expressions are processed at compile time, so they keep the first value after a script changes the variable, while $(one) shows the new one."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Step variables used in subsequent step conditions"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/conditions?view=azure-devops#step-variables-used-in-subsequent-step-conditions
+    look_for: "A variable that a step sets can be used in the condition of a later step in the same job, without marking it as an output variable."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Conditionally run a step"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/expressions?view=azure-devops#conditionally-run-a-step
+    look_for: "An if in a template expression compares the variable foo, whose value is set in the YAML file, to choose which step is in the pipeline."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The docs' own example matches this case: the template expression keeps the first value after a script changes the variable; option a now names a cause that the conditions page contradicts." }
+
+status: verified

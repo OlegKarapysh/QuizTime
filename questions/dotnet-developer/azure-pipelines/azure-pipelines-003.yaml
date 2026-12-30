@@ -1,0 +1,84 @@
+id: azure-pipelines-003
+roadmap: dotnet-developer
+node: azure-pipelines
+concept: output-variable-needs-its-job-and-step
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Azure Pipelines }] }
+
+stem: |
+  In this Azure Pipelines YAML (a fragment), the job `Build` works out a version number for
+  the job `Publish`. Both jobs succeed, but the log of `Publish` shows no version number.
+  Which change fixes this?
+
+code:
+  lang: yaml
+  text: |
+    jobs:
+    - job: Build
+      steps:
+      - bash: echo "##vso[task.setvariable variable=appVersion]1.4.$(Build.BuildId)"
+        name: setVersion
+
+    - job: Publish
+      dependsOn: Build
+      variables:
+        appVersion: $[ dependencies.Build.outputs['setVersion.appVersion'] ]
+      steps:
+      - bash: echo "Publishing Shop.Api $(appVersion)"
+
+options:
+  - { id: a, text: "List `appVersion` under `outputs` in the job `Build`, so that the jobs after it can read the value" }
+  - { id: b, text: "Write `variable=setVersion.appVersion` in the command, so that both names in the YAML file are the same" }
+  - { id: c, text: "Write the expression in `${{ }}` instead of `$[ ]`, so that it's worked out before the job starts" }
+  - { id: d, text: "Write `variable=appVersion;isOutput=true` in the command, so that dependent jobs can read the value" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A variable that a script sets belongs to its job. With `isOutput=true`, dependent jobs can
+    read it through `dependencies`, by the names of the job, the step and the variable.
+  details: |
+    By default, only later steps of the same job see a variable that a script sets.
+    `isOutput=true` makes it an output variable, which the jobs that depend on `Build` can read.
+    `Publish` already does its part: it has `dependsOn`, and its expression names the job, the
+    step and the variable. That's why the step has a `name`.
+
+    a is tempting, because a job in GitHub Actions does list its `outputs`. A job in Azure
+    Pipelines has no such property. With b, the names look the same, but the variable still
+    isn't an output variable. With c, the expression is worked out before the run starts, when
+    `Build` hasn't set anything yet.
+
+    Later steps of `Build` itself then read the variable as `$(setVersion.appVersion)`. For a
+    job in a later stage, the expression starts with `stageDependencies` and also names the
+    stage.
+
+sources:
+  - kind: proof
+    title: "Azure Pipelines: Set a multi-job output variable"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#set-a-multi-job-output-variable
+    look_for: "To give a variable to future jobs, mark it with isOutput=true and map it into the job with $[] and the name of the step that set it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Levels of output variables"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/set-variables-scripts?view=azure-devops#levels-of-output-variables
+    look_for: "With isOutput, the same job reads $(myTask.myVar); a future job uses the dependencies syntax in its variables section, and a future stage uses stageDependencies."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines YAML schema: jobs.job, Properties"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/jobs-job?view=azure-pipelines#properties
+    look_for: "The list of a job's properties, such as dependsOn, variables and steps; there is no outputs among them."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Pipeline runs, Variables"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops#variables
+    look_for: "Template expansion works only on the text of the YAML file; runtime variables don't exist yet at that step."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed on the schema page that a job has no outputs property, and that without isOutput=true the expression in Publish stays empty; two earlier option sets gave the answer away." }
+
+status: verified

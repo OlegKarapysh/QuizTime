@@ -1065,6 +1065,26 @@
   area: "Tools, DevOps & cloud"
   nodes: [sql-server, stored-procedures]
 
+- id: custom-condition-replaces-succeeded
+  idea: "In Azure Pipelines, a condition replaces the default succeeded(), so a step, job or stage that only checks the branch also runs after a failure"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
+- id: secret-variable-must-be-mapped
+  idea: "Azure Pipelines doesn't put secret variables into the environment of a script; each step that needs one maps it with env"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
+- id: output-variable-needs-its-job-and-step
+  idea: "A variable that a script sets reaches another job only as an output variable of a named step, read through dependencies or stageDependencies"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
+- id: template-expression-is-read-before-the-run
+  idea: "Azure Pipelines works out ${{ }} when it expands the YAML, before the run starts, so a value that a script sets later can't change it"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
 - id: replace-writes-back-the-whole-document
   idea: "Replacing a loaded document writes back every field as it was at loading, so changes that others made in between are lost; an update with $set touches only its own fields"
   area: "Tools, DevOps & cloud"
