@@ -1,0 +1,67 @@
+id: elasticsearch-002
+roadmap: dotnet-developer
+node: elasticsearch
+concept: term-query-is-not-analyzed
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Elasticsearch, version: "9.6" }, { name: Elastic.Clients.Elasticsearch, version: "9.6" }] }
+
+stem: |
+  The Shop (.NET 10, Elastic.Clients.Elasticsearch 9.6, Elasticsearch 9.6) filters products
+  by brand with the code below (a fragment). Nobody defined a mapping: the index was
+  created when the first product was saved. For the brand `Nordic` the search returns
+  nothing, although `GetAsync` shows many products with `"brand": "Nordic"`, all saved days
+  ago. Why?
+
+code:
+  lang: csharp
+  text: |
+    var response = await client.SearchAsync<Product>(s => s
+        .Indices("products")
+        .Query(q => q.Term(t => t.Field(p => p.Brand).Value(brand))));
+
+options:
+  - { id: a, text: "The query asks for the field `Brand`, but the documents call the field `brand`" }
+  - { id: b, text: "A field without a mapping is stored with the document, but it isn't indexed" }
+  - { id: c, text: "The index holds the word as `nordic`, and a term query looks for `Nordic`" }
+  - { id: d, text: "A term query compares numbers, dates and booleans, but never matches a string" }
+answer: c
+
+explanation:
+  takeaway: >-
+    With the default analyzer, a `text` field is indexed as lower-case words, but a term
+    query looks for its value unchanged. For exact values, search a `keyword` field.
+  details: |
+    Without a mapping, Elasticsearch makes a string a `text` field with a `keyword` field
+    below it. For `brand` the index holds the word `nordic`. The term query looks for
+    `Nordic` with a capital letter, which isn't there.
+
+    `brand.keyword` holds the value as it was saved, so this filter works:
+    `t.Field(p => p.Brand.Suffix("keyword")).Value(brand)`. A match query on `brand` finds
+    the products too, because it changes the search text in the same way. But for a brand of
+    two words it also finds products that share only one of them.
+
+    The tempting answer a is wrong, because the client turns `p.Brand` into `brand` by
+    default. And b is wrong, because Elasticsearch creates a mapping by itself and indexes
+    the field.
+
+sources:
+  - kind: proof
+    title: "Elasticsearch: Term query, Avoid using the term query for text fields"
+    url: https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-term-query#avoid-term-query-text-fields
+    look_for: "Elasticsearch changes the values of text fields during analysis, the term query doesn't analyze the search term, and so it may return poor or no results on text fields."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Elasticsearch: Dynamic field mapping"
+    url: https://www.elastic.co/docs/manage-data/data-store/mapping/dynamic-field-mapping
+    look_for: "A string that isn't a date or a number is mapped as a text field with a keyword sub-field."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/elasticsearch-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the request looks for Nordic in brand while the index holds nordic. The first audit failed because the takeaway ignored other analyzers, the second because the check didn't read the field name that the client sends." }
+
+status: verified

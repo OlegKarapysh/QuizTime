@@ -1,0 +1,74 @@
+id: elasticsearch-003
+roadmap: dotnet-developer
+node: elasticsearch
+concept: object-arrays-lose-their-pairs
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Elasticsearch, version: "9.6" }, { name: Elastic.Clients.Elasticsearch, version: "9.6" }] }
+
+stem: |
+  The Shop (.NET 10, Elastic.Clients.Elasticsearch 9.6, Elasticsearch 9.6) wants to find
+  orders with at least 10 kettles. Each order is one document with an array `lines`, and
+  each line has a `product` and a `quantity`. The index was created by saving the first
+  order, without a mapping. The code is a fragment. Which of the three orders does the
+  query return?
+
+code:
+  lang: csharp
+  text: |
+    // Order 1:  1 kettle and 12 mugs
+    // Order 2: 15 kettles
+    // Order 3: 20 mugs
+    var response = await client.SearchAsync<Order>(s => s
+        .Indices("orders")
+        .Query(q => q.Bool(b => b.Filter(
+            f => f.Term(t => t.Field("lines.product.keyword").Value("kettle")),
+            f => f.Range(r => r.Number(n => n.Field("lines.quantity").Gte(10)))))));
+
+options:
+  - { id: a, text: "Order 2, because one line has to meet both of the conditions" }
+  - { id: b, text: "Orders 1 and 2, because different lines can meet the conditions" }
+  - { id: c, text: "None of them, because an array needs a `nested` query to match" }
+  - { id: d, text: "All of them, because a `filter` needs only one of its conditions" }
+answer: b
+
+explanation:
+  takeaway: >-
+    By default Elasticsearch flattens arrays of objects, so different objects can meet the
+    conditions of a query. To test each object alone, use a `nested` field and one `nested`
+    query.
+  details: |
+    Elasticsearch flattens the array into one list per field. Order 1 becomes
+    `lines.product: [kettle, mug]` and `lines.quantity: [1, 12]`. Nothing says any more that
+    the 12 belongs to the mugs. The order has a kettle and it has a quantity of at least
+    10, so it matches.
+
+    To get only order 2, map `lines` as `nested` when you create the index, and put both
+    conditions into one `nested` query with the path `lines`. The type of an existing field
+    can't be changed to `nested`, so you have to index the orders again. Each line then
+    counts as a document of its own, which makes the index larger and queries slower.
+
+    The tempting answer a is what the query seems to say. Answer c is wrong, because
+    ordinary queries do search arrays. Order 3 has no kettle, and `filter` needs both
+    conditions.
+
+sources:
+  - kind: proof
+    title: "Elasticsearch: Nested field type, How arrays of objects are flattened"
+    url: https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/nested#nested-arrays-flattening-objects
+    look_for: "Elasticsearch flattens arrays of objects into multi-value fields, so the association between the fields of one object is lost and a query can match values of different objects."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Elasticsearch: Nested field type, Using nested fields for arrays of objects"
+    url: https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/nested#nested-fields-array-objects
+    look_for: "The nested type indexes each object of an array as a separate hidden document, so that each can be queried independently with the nested query."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/elasticsearch-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the array is flattened, so orders 1 and 2 match. The first audit failed because the takeaway made a nested mapping alone the fix." }
+
+status: verified
