@@ -1,0 +1,69 @@
+id: serilog-003
+roadmap: dotnet-developer
+node: serilog
+concept: destructuring-keeps-the-properties
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Serilog, version: "4.4" }] }
+
+stem: |
+  The Shop (.NET 10, Serilog 4.4) logs every new order with the line below. `Order` is a
+  class with the properties `Id` and `Total`. The log server stores the properties of an
+  event as JSON, but in every event `Order` is just the string `Shop.Orders.Order`, so
+  nobody can search for orders by `Order.Total`. Which change makes that possible?
+
+code:
+  lang: csharp
+  text: |
+    Log.Information("Created {Order}", order);
+
+options:
+  - { id: a, text: "Write `{$Order}` in the message template, so that Serilog stores the whole object" }
+  - { id: b, text: "Write `{Order:j}` in the message template, so that Serilog stores the order as JSON" }
+  - { id: c, text: "Override `ToString` in the class `Order`, so that it returns the order as JSON" }
+  - { id: d, text: "Write `{@Order}` in the message template, so that Serilog stores the properties" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Serilog stores an object of a type it doesn't know as the string from `ToString()`. The
+    `@` operator tells it to store the object's properties instead.
+  details: |
+    With `{@Order}` the event holds a structure with `Id` and `Total`, which a log server
+    can index and search.
+
+    `@` takes every public property, also a customer's address or a long list. For types
+    like that, log the single values you need, or choose the properties once with
+    `Destructure.ByTransforming` in the logger's configuration.
+
+    The tempting answer b mixes up operators and formats. An operator such as `@` decides
+    what is stored. A format after a colon only decides how the value looks in text. With
+    answer c the server gets JSON, but inside a string, so `Order` still has no field
+    `Total`. The operator `$` does the opposite of what is needed: it always stores a
+    string.
+
+sources:
+  - kind: proof
+    title: "Serilog wiki: Structured Data, Preserving Object Structure"
+    url: https://github.com/serilog/serilog/wiki/Structured-Data#user-content-preserving-object-structure
+    look_for: "The @ operator breaks an object down into properties with values."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Serilog wiki: Structured Data, Objects"
+    url: https://github.com/serilog/serilog/wiki/Structured-Data#user-content-objects
+    look_for: "An object of a type that Serilog doesn't recognise is rendered with ToString() when no operator is given."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Serilog wiki: Structured Data, Operators vs. Formats"
+    url: https://github.com/serilog/serilog/wiki/Structured-Data#user-content-operators-vs-formats
+    look_for: "Operators apply when a property is captured; formats only affect how it's displayed as text, not the stored value."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/serilog-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check: only {@Order} stores Order.Total as a JSON field; the wiki states the @ operator, the ToString default, and that formats don't change what is stored." }
+
+status: verified

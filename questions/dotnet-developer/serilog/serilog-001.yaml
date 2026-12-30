@@ -1,0 +1,67 @@
+id: serilog-001
+roadmap: dotnet-developer
+node: serilog
+concept: sink-level-only-narrows
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Serilog, version: "4.4" }] }
+
+stem: |
+  An import job of the Shop (.NET 10, Serilog 4.4) should show events from Information up
+  on the console and write Debug events to a file as well. With this configuration the
+  file gets the same events as the console, and no Debug event at all. Which change gives
+  each sink what it should have?
+
+code:
+  lang: csharp
+  text: |
+    Log.Logger = new LoggerConfiguration()
+        .WriteTo.Console()
+        .WriteTo.File("import.txt", restrictedToMinimumLevel: LogEventLevel.Debug)
+        .CreateLogger();
+
+options:
+  - { id: a, text: "Restrict the file sink to `LogEventLevel.Verbose`, the lowest level that there is" }
+  - { id: b, text: "Configure the file sink before the console sink, so that it gets each event first" }
+  - { id: c, text: "Set the logger's minimum level to Debug, and restrict the console to Information" }
+  - { id: d, text: "Write to the file through `WriteTo.Logger`, with Debug as that logger's minimum" }
+answer: c
+
+explanation:
+  takeaway: >-
+    The logger's minimum level, Information by default, decides which events exist at all.
+    The level of a sink can only leave out more of them.
+  details: |
+    `Log.Debug` asks the logger first. Its minimum is Information, so no event is created,
+    and no sink gets anything to filter. The setting of the file sink allows Debug events
+    that never come.
+
+    So the logger needs the lowest level that any sink wants: `.MinimumLevel.Debug()`. The
+    console is then restricted with `restrictedToMinimumLevel: LogEventLevel.Information`,
+    or it would show the Debug events too.
+
+    The tempting answer d gives the file a logger of its own with the right level. But that
+    logger is a sink of the outer one, and it only gets the events that the outer logger
+    has let through. The order of the sinks doesn't matter: each one gets every event that
+    exists.
+
+sources:
+  - kind: proof
+    title: "Serilog wiki: Configuration Basics, Overriding per sink"
+    url: https://github.com/serilog/serilog/wiki/Configuration-Basics#user-content-overriding-per-sink
+    look_for: "The level can only be raised for sinks, not lowered: with the logger at Information, a sink set to Debug still sees only Information events."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Serilog wiki: Configuration Basics, Minimum level"
+    url: https://github.com/serilog/serilog/wiki/Configuration-Basics#user-content-minimum-level
+    look_for: "Without a MinimumLevel, events of Information and higher are processed."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/serilog-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer read the check and the wiki: a sink can only raise the logger's minimum, which is Information by default, so the sub-logger of option d gets no Debug events either." }
+
+status: verified
