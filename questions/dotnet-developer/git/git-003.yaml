@@ -1,0 +1,65 @@
+id: git-003
+roadmap: dotnet-developer
+node: git
+concept: gitignore-skips-tracked-files
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Git, version: "2.56" }] }
+
+stem: |
+  In the Shop repository (Git 2.56), the file `src/Shop.Api/appsettings.Development.json`
+  was committed long ago. Now each developer needs their own version of it. You add the
+  line `appsettings.Development.json` to the `.gitignore` in the root folder. But each time
+  you edit the file, `git status` still lists it as modified. What makes Git ignore the
+  file, and leaves it on your disk?
+
+options:
+  - { id: a, text: "Change the line to `**/appsettings.Development.json`, so that it matches in all folders" }
+  - { id: b, text: "Commit the new `.gitignore`, because Git reads the rules from the last commit" }
+  - { id: c, text: "Run `git restore --staged` on the file, so that Git takes it out of the index" }
+  - { id: d, text: "Run `git rm --cached` on the file and commit that, so that Git stops tracking it" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `.gitignore` affects only files that Git doesn't track yet. To ignore a tracked file,
+    remove it from the index with `git rm --cached` and commit that.
+  details: |
+    The new line is right, but the file is already in Git's index, the list of tracked
+    files. `git rm --cached` takes it out of the index and leaves it on your disk. From
+    then on the file is untracked, and the line in `.gitignore` applies.
+
+    The tempting b is wrong: Git reads `.gitignore` from your working folder, so a new line
+    works before you commit it. a changes nothing, because a name without a slash already
+    matches in all folders. c copies the file's entry from the last commit back into the
+    index, so Git still tracks the file.
+
+    Warn your team: when they pull your commit, Git deletes the file from their disk, or
+    stops the pull if they have uncommitted changes in it. The old versions stay in the
+    history, so replace any passwords in them.
+
+sources:
+  - kind: proof
+    title: "Git documentation, gitignore, page for 2.55.0 to 2.56.1: Notes"
+    url: https://git-scm.com/docs/gitignore/2.55.0#_notes
+    look_for: "To stop tracking a file that is currently tracked, use git rm --cached to remove it from the index; the .gitignore entry then keeps it from coming back."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, gitignore, page for 2.55.0 to 2.56.1: Description"
+    url: https://git-scm.com/docs/gitignore/2.55.0#_description
+    look_for: "A gitignore file names untracked files that Git should ignore; files already tracked by Git are not affected."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, git rm, page for 2.50.0 to 2.56.1: --cached"
+    url: https://git-scm.com/docs/git-rm/2.50.0#Documentation/git-rm.txt---cached
+    look_for: "The option removes paths only from the index; files in the working tree, modified or not, are left alone."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/git-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only git rm --cached stops the tracking and keeps the file; after round 1, the details say that a teammate's uncommitted changes stop the pull." }
+
+status: verified

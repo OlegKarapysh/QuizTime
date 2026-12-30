@@ -1030,6 +1030,26 @@
   area: "Tools, DevOps & cloud"
   nodes: [dotnet-cli, docker]
 
+- id: reverted-merge-still-counts-as-merged
+  idea: "Reverting a merge undoes its changes but not its history, so merging the branch again brings only later commits"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
+- id: reflog-finds-commits-without-a-branch
+  idea: "Commits that no branch points to any more, as after a hard reset or a deleted branch, can be found in the reflog for a while"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
+- id: gitignore-skips-tracked-files
+  idea: ".gitignore affects only untracked files, so a tracked file must be removed from the index first"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
+- id: force-with-lease-refuses-unseen-commits
+  idea: "A plain force push overwrites commits that others pushed meanwhile; --force-with-lease refuses when the branch has moved since the last fetch"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
 - id: localhost-is-the-container-itself
   idea: "Inside a container, localhost is the container, so an app that listens there can't be reached from outside"
   area: "Tools, DevOps & cloud"
