@@ -1,0 +1,86 @@
+id: xunit-003
+roadmap: dotnet-developer
+node: xunit
+concept: test-classes-run-in-parallel
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: xUnit.net v3, version: "4.0" }] }
+
+stem: |
+  Two test classes of the Shop (.NET 10, xUnit.net v3 4.0 with its default settings) use
+  the same database and empty its `orders` table before each test. Each class is green when
+  it runs alone. When all tests run, tests of both classes fail now and then with a wrong
+  count. Which change makes them reliable?
+
+code:
+  lang: csharp
+  text: |
+    public class OrderTests
+    {
+        public OrderTests() => TestDatabase.Execute("TRUNCATE orders");
+
+        [Fact]
+        public void Saves_an_order()
+        {
+            TestDatabase.Execute("INSERT INTO orders VALUES (17)");
+            Assert.Equal(1, TestDatabase.CountOrders());
+        }
+    }
+
+    public class ReportTests
+    {
+        public ReportTests() => TestDatabase.Execute("TRUNCATE orders");
+
+        [Fact]
+        public void Counts_two_orders()
+        {
+            TestDatabase.Execute("INSERT INTO orders VALUES (1), (2)");
+            Assert.Equal(2, TestDatabase.CountOrders());
+        }
+    }
+
+options:
+  - { id: a, text: "Put `[Collection(\"Orders database\")]` on both of the test classes" }
+  - { id: b, text: "Empty the table in a `Dispose` method of both test classes as well" }
+  - { id: c, text: "Empty the table in a class fixture that both of the test classes use" }
+  - { id: d, text: "Put `[Collection]` with a name of its own on each of the test classes" }
+answer: a
+
+explanation:
+  takeaway: >-
+    xUnit runs test classes in parallel by default. Classes that change the same data can
+    share a collection, whose tests take turns, or use data of their own.
+  details: |
+    Each test class is a collection of its own unless you say otherwise, and collections
+    run at the same time. So `ReportTests` can empty the table or add rows between the
+    insert and the count of `OrderTests`. Alone, a class is safe, because by
+    default the tests of one class don't overlap.
+
+    One collection name on both classes makes their tests take turns. Other classes still
+    run in parallel. An alternative is a database or schema for each class.
+
+    The tempting answer b leaves a clean table behind, but the classes still run at the
+    same moment. A class fixture doesn't help either: xUnit creates one for each class,
+    and the two still overlap. Different names, as in d, are what the classes have by
+    default.
+
+sources:
+  - kind: proof
+    title: "xUnit.net: Running Tests in Parallel, Parallel mode: collections"
+    url: https://xunit.net/docs/running-tests-in-parallel#parallel-mode-collections
+    look_for: "By default each test class is its own collection, and tests of different collections run in parallel; classes with the same [Collection] name don't."
+    checked: 2026-12-30
+  - kind: proof
+    title: "xUnit.net: Running Tests in Parallel, Parallel modes"
+    url: https://xunit.net/docs/running-tests-in-parallel#parallel-modes
+    look_for: "The default mode of v3 projects is collections, also since 4.0, which added the mode all."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/xunit-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Third audit, after the takeaway stopped calling a shared collection the only way. The reviewer ran the check: only one collection name on both classes keeps their tests from overlapping." }
+
+status: verified
