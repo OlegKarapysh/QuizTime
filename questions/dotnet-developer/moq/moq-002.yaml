@@ -1,0 +1,71 @@
+id: moq-002
+roadmap: dotnet-developer
+node: moq
+concept: returns-value-is-read-at-setup
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Moq, version: "4.21" }] }
+
+stem: |
+  In the Shop (.NET 10, xUnit, Moq 4.21), `Shop.Buy` returns `false` if `GetStock` gives 0.
+  Otherwise it calls `Take` and returns `true`. The code is the body of a test. Its last
+  line is red, because the second `Buy` returns `true` as well. Which change to the test
+  makes it green?
+
+code:
+  lang: csharp
+  text: |
+    var stock = 1;
+    var warehouse = new Mock<IWarehouse>();
+    warehouse.Setup(w => w.GetStock("sku-1")).Returns(stock);
+    warehouse.Setup(w => w.Take("sku-1")).Callback(() => stock--);
+    var shop = new Shop(warehouse.Object);
+
+    Assert.True(shop.Buy("sku-1"));
+    Assert.False(shop.Buy("sku-1"));
+
+options:
+  - { id: a, text: "End the setup of `GetStock` with `.Returns(() => stock)`" }
+  - { id: b, text: "End the setup of `GetStock` with `.Returns(stock).Verifiable()`" }
+  - { id: c, text: "Create the mock with `MockBehavior.Strict` as its argument" }
+  - { id: d, text: "Move the setup of `Take` above the setup of `GetStock`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `Returns(stock)` hands Moq the value that `stock` has at that moment. `Returns(() =>
+    stock)` hands it a function, which runs at each call.
+  details: |
+    `Returns(stock)` reads the variable once, when the setup runs, and the mock keeps what
+    it got: 1. The callback of `Take` does lower the variable to 0, but the mock knows
+    nothing about that and answers 1 on every call. The function reads the variable each
+    time `GetStock` is called, so the second `Buy` sees 0.
+
+    The same happens with anything computed in the setup, such as `Returns(Guid.NewGuid())`:
+    every call gets the same value. When the results are known in advance,
+    `SetupSequence` with one `Returns` for each call is an alternative.
+
+    The tempting answer d looks as if the callback had to come first. But setups only
+    describe later calls, and their order doesn't matter when they are for different
+    methods.
+
+sources:
+  - kind: proof
+    title: "Moq Quickstart: Methods"
+    url: https://github.com/devlooped/moq/wiki/Quickstart#user-content-methods
+    look_for: "The example 'lazy evaluating return value' passes a function, Returns(() => count), instead of the value."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Passing arguments: value types and reference types"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/method-parameters
+    look_for: "By default C# passes arguments by value, which passes a copy of the variable to the method."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/moq-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Second audit, after a wrong reason (a copy because of int) left the explanation. The reviewer ran the check: only the function form makes the second Buy see 0; the quickstart shows it as lazy." }
+
+status: verified

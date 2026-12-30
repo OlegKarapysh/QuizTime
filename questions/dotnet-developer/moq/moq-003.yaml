@@ -1,0 +1,73 @@
+id: moq-003
+roadmap: dotnet-developer
+node: moq
+concept: moq-needs-overridable-members
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Moq, version: "4.21" }] }
+
+stem: |
+  In the Shop (.NET 10, xUnit, Moq 4.21), `Checkout` catches a failed payment and logs it
+  with `logger.LogError("Payment of order {OrderId} failed", orderId)`. The code is the
+  body of a test, and its last line throws a `NotSupportedException`: `Unsupported
+  expression: l => l.LogError(...)`. Which change lets the test check the log entry?
+
+code:
+  lang: csharp
+  text: |
+    var logger = new Mock<ILogger<Checkout>>();
+    var checkout = new Checkout(new BrokenGateway(), logger.Object);
+
+    await checkout.PayAsync(orderId: 17);
+
+    logger.Verify(l => l.LogError("Payment of order {OrderId} failed", 17), Times.Once);
+
+options:
+  - { id: a, text: "Create the mock with `CallBase = true`, so that it runs and records the real `LogError`" }
+  - { id: b, text: "Mock the class `Logger<Checkout>` instead of the interface, so that `LogError` has a body" }
+  - { id: c, text: "Set up `LogError` on the mock before the call, so that `Verify` has a setup to look for" }
+  - { id: d, text: "Pass a `FakeLogger<Checkout>` instead of the mock, and check the records it has collected" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Moq works by overriding members. `LogError` is an extension method, so there's nothing
+    to override. `FakeLogger` collects the log entries instead.
+  details: |
+    `ILogger` itself has only a few members, such as `Log` and `IsEnabled`. `LogError` is a
+    static method that calls `Log`, and Moq sees only calls of members that it can
+    override. For the same reason it can't set up non-virtual methods of a class.
+
+    `FakeLogger<T>` from the package `Microsoft.Extensions.Diagnostics.Testing` is a real
+    `ILogger<T>` that keeps every record. The test reads the level and the message from
+    `LatestRecord`. Verifying the call of `Log` on the mock is possible too, but it needs
+    matchers for its generic state and is hard to read.
+
+    The tempting answer b changes the type of the mock, but `LogError` doesn't become a
+    member of `Logger<T>`: it's still the same extension method.
+
+sources:
+  - kind: proof
+    title: "Moq Quickstart: Methods"
+    url: https://github.com/devlooped/moq/wiki/Quickstart#user-content-methods
+    look_for: "Setup works for any of a mock's overridable methods."
+    checked: 2026-12-30
+  - kind: proof
+    title: "LoggerExtensions class"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.loggerextensions?view=net-10.0-pp
+    look_for: "A static class with extension methods for ILogger; LogError is one of them."
+    checked: 2026-12-30
+  - kind: proof
+    title: "FakeLogger<T> class"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.testing.fakelogger-1?view=net-10.0-pp
+    look_for: "A logger that captures everything logged to it and enables inspection, in the package Microsoft.Extensions.Diagnostics.Testing."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/moq-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer went through the options and all three pages: LogError is an extension method, so every option that keeps it in the expression throws, and FakeLogger is documented for this." }
+
+status: verified
