@@ -1,0 +1,74 @@
+id: sql-server-004
+roadmap: dotnet-developer
+node: sql-server
+concept: cached-plan-fits-the-first-parameter
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: SQL Server, version: "2025" }] }
+
+stem: |
+  Two parts of the Shop call the procedure below on SQL Server 2025: a page that shows the
+  orders of the last hour, and a nightly report on the whole year. `CreatedAt` has a
+  nonclustered index, and `Id` is the clustered primary key. The report usually takes 20
+  seconds. One night it took 40 minutes, with nearly the same data. An administrator ran
+  `EXEC sp_recompile 'OrdersSince'` and started the report again: 20 seconds. Why was it slow?
+
+code:
+  lang: sql
+  text: |
+    CREATE PROCEDURE OrdersSince @since datetime2 AS
+    SELECT Id, CreatedAt, CustomerId, Total
+    FROM Orders
+    WHERE CreatedAt >= @since;
+
+options:
+  - { id: a, text: "It waited for locks that the page held, until the recompile ended the page's calls" }
+  - { id: b, text: "It ran with a plan that SQL Server had compiled for a call with the last hour" }
+  - { id: c, text: "It read a fragmented index on `CreatedAt`, which the recompile then built again" }
+  - { id: d, text: "It got a new plan, as every call does, and SQL Server had chosen a bad one by chance" }
+answer: b
+
+explanation:
+  takeaway: >-
+    SQL Server compiles a procedure's plan for the parameter values of one call and reuses
+    it for others. A plan for few rows can be very slow for many.
+  details: |
+    For the last hour, the best plan finds the rows in the index on `CreatedAt` and looks up
+    each order in the table. For a whole year that means millions of single lookups, while
+    one scan of the table would be much faster. Whichever call comes first after the old
+    plan is gone decides for both. That night it was the page. After `sp_recompile` the
+    report came first.
+
+    This is called parameter sniffing. Here you could add `OPTION (RECOMPILE)` to the query,
+    so that each call gets a plan for its own value, or give the report a procedure of its
+    own. The Parameter Sensitive Plan optimization of newer versions doesn't help, because
+    it covers only equality conditions, not `>=`.
+
+    The tempting answer d is wrong, because SQL Server doesn't compile the procedure for
+    every call. `sp_recompile` only marks it for a new plan, and doesn't touch indexes.
+
+sources:
+  - kind: proof
+    title: "Query processing architecture guide: Stored procedure and trigger execution"
+    url: https://learn.microsoft.com/sql/relational-databases/query-processing-architecture-guide?view=sql-server-ver17#stored-procedure-and-trigger-execution
+    look_for: "A stored procedure is compiled into an execution plan when it is first executed; later executions reuse the plan while it is in memory."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Query processing architecture guide: Parameter sensitivity"
+    url: https://learn.microsoft.com/sql/relational-databases/query-processing-architecture-guide?view=sql-server-ver17#parameter-sensitivity
+    look_for: "The Database Engine sniffs the current parameter values during compilation, also for stored procedures, and passes them to the optimizer; OPTION (RECOMPILE) makes a plan for the current values."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Parameter Sensitive Plan optimization: Remarks"
+    url: https://learn.microsoft.com/sql/relational-databases/performance/parameter-sensitive-plan-optimization?view=sql-server-ver17#remarks
+    look_for: "The PSP optimization currently works only with equality predicates."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/sql-server-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the plan is compiled for the first call's value and reused, and that parameter-sensitive plans cover only equality predicates, so they don't help here." }
+
+status: verified

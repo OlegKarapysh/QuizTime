@@ -1,0 +1,72 @@
+id: sql-server-003
+roadmap: dotnet-developer
+node: sql-server
+concept: failed-statement-does-not-end-the-transaction
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: SQL Server, version: "2025" }, { name: Microsoft.Data.SqlClient, version: "7.1" }] }
+
+stem: |
+  The Shop (.NET 10, Microsoft.Data.SqlClient 7.1) calls the procedure below on SQL Server
+  2025, with the default settings of a connection and no transaction of its own. Once it
+  passes a product that doesn't exist. `OrderLines.ProductId` has a foreign key to
+  `Products`, so the second `INSERT` fails, and the Shop gets a `SqlException` with number
+  547. What has the call left in the database?
+
+code:
+  lang: sql
+  text: |
+    CREATE PROCEDURE AddOrder @orderId int, @customerId int, @productId int AS
+    BEGIN
+        SET NOCOUNT ON;
+        BEGIN TRANSACTION;
+        INSERT INTO Orders (Id, CustomerId) VALUES (@orderId, @customerId);
+        INSERT INTO OrderLines (OrderId, ProductId) VALUES (@orderId, @productId);
+        COMMIT TRANSACTION;
+    END
+
+options:
+  - { id: a, text: "The order without a line, because the procedure went on and reached its `COMMIT`" }
+  - { id: b, text: "Nothing, because an error inside a transaction rolls back everything done in it" }
+  - { id: c, text: "Nothing, because SqlClient rolls the transaction back before it throws an exception" }
+  - { id: d, text: "The order in an open transaction, because the procedure stopped before its `COMMIT`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    By default, many T-SQL errors undo only the statement that failed. The next statement
+    runs, and a `COMMIT` keeps what the others did, unless `XACT_ABORT` is `ON`.
+  details: |
+    The failed `INSERT` adds no line, but the transaction stays open and the procedure goes
+    on. `COMMIT` then saves the order. SqlClient reports the error as an exception, so to
+    the Shop it looks as if nothing had been saved.
+
+    Start such procedures with `SET XACT_ABORT ON`. Then a run-time error ends the
+    procedure and rolls the whole transaction back. A `TRY...CATCH` block with a `ROLLBACK`
+    works too.
+
+    The tempting answer b describes PostgreSQL, which refuses to go on after an error in a
+    transaction. In SQL Server it depends on the error and on `XACT_ABORT`: a deadlock, for
+    example, does roll everything back. Answer d is what remains when a procedure really
+    stops early, for example after a timeout in the client.
+
+sources:
+  - kind: proof
+    title: "SET XACT_ABORT (Transact-SQL): Remarks"
+    url: https://learn.microsoft.com/sql/t-sql/statements/set-xact-abort-transact-sql?view=sql-server-ver17#remarks
+    look_for: "With XACT_ABORT OFF, the default in a T-SQL statement, in some cases only the statement that raised the error is rolled back and the transaction continues; with ON, a run-time error rolls back the entire transaction."
+    checked: 2026-12-30
+  - kind: proof
+    title: "SET XACT_ABORT (Transact-SQL): Examples"
+    url: https://learn.microsoft.com/sql/t-sql/statements/set-xact-abort-transact-sql?view=sql-server-ver17#examples
+    look_for: "A foreign key violation in a transaction: with OFF, the other statements execute and the transaction is committed; with ON, the batch ends and the transaction is rolled back."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/sql-server-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that with XACT_ABORT off the failed INSERT alone is undone and the COMMIT still runs, and that the page's own example shows the same with a foreign key." }
+
+status: verified

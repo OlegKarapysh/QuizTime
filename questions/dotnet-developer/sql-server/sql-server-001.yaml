@@ -1,0 +1,74 @@
+id: sql-server-001
+roadmap: dotnet-developer
+node: sql-server
+concept: nvarchar-parameter-scans-a-varchar-index
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: SQL Server, version: "2025" }, { name: Microsoft.Data.SqlClient, version: "7.1" }] }
+
+stem: |
+  The Shop (.NET 10, Microsoft.Data.SqlClient 7.1, SQL Server 2025) looks up a customer by
+  email with the code below (a fragment). `Email` is a `varchar(200)` column with a unique
+  index and the collation `SQL_Latin1_General_CP1_CI_AS`. The table has 2 million
+  customers, and the plan shows a scan of the whole index on `Email` instead of a seek.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    await using var command = new SqlCommand(
+        "SELECT Id, Name FROM Customers WHERE Email = @email", connection);
+    command.Parameters.AddWithValue("@email", email);
+    await using var reader = await command.ExecuteReaderAsync();
+
+options:
+  - { id: a, text: "The collation ignores case, so SQL Server has to compare every email in the index" }
+  - { id: b, text: "`Name` isn't part of the index, so SQL Server can't use the index for a seek" }
+  - { id: c, text: "The parameter is `nvarchar`, so SQL Server converts the column to compare the two" }
+  - { id: d, text: "The parameter has no declared length, so SQL Server can't tell how many rows match" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `AddWithValue` sends a .NET string as `nvarchar`. Compared with a `varchar` column, it
+    makes SQL Server convert the column, and that can cost you the index seek.
+  details: |
+    When two types meet, SQL Server converts the one with the lower precedence, and `varchar`
+    is below `nvarchar`. With a SQL collation such as this one, it converts every `Email` in
+    the index before it compares, and so it scans 2 million entries for one row.
+
+    Declare the parameter with the type of the column:
+    `command.Parameters.Add("@email", SqlDbType.VarChar, 200).Value = email`. EF Core also
+    sends strings as `nvarchar`, unless the property is mapped to a `varchar` column, for
+    example with `IsUnicode(false)`.
+
+    The tempting answer d is wrong, because an `nvarchar` parameter with a length of 200
+    leads to the same scan. A seek works with this collation, and it also works when `Name`
+    has to be fetched from the table afterwards. The plan shows the real cause as
+    `CONVERT_IMPLICIT` around the column.
+
+sources:
+  - kind: proof
+    title: "Troubleshoot high-CPU-usage issues in SQL Server: Investigate and resolve SARGability issues"
+    url: https://learn.microsoft.com/troubleshoot/sql/database-engine/performance/troubleshoot-high-cpu-usage-issues#step-6-investigate-and-resolve-sargability-issues
+    look_for: "A conversion of a column to another data type defeats the use of its index, and an implicit conversion between different types causes the same issue; compare the same data types."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Data type precedence (Transact-SQL)"
+    url: https://learn.microsoft.com/sql/t-sql/data-types/data-type-precedence-transact-sql?view=sql-server-ver17
+    look_for: "The data type with the lower precedence is converted to the one with the higher precedence; in the list, nvarchar comes before varchar."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Configuring parameters and parameter data types: Specifying parameter data types"
+    url: https://learn.microsoft.com/dotnet/framework/data/adonet/configuring-parameters-and-parameter-data-types#specifying-parameter-data-types
+    look_for: "The type of a parameter is inferred from the .NET type of its value; in the table, String becomes NVarChar."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/sql-server-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked the answer out alone and confirmed that the conversion rules out a seek with a SQL collation, which the stem names; the type precedence page puts varchar below nvarchar." }
+
+status: verified
