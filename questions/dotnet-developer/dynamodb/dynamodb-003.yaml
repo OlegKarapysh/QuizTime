@@ -1,0 +1,69 @@
+id: dynamodb-003
+roadmap: dotnet-developer
+node: dynamodb
+concept: dynamodb-query-returns-one-page
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Amazon DynamoDB }, { name: AWSSDK.DynamoDBv2, version: "4.1" }] }
+
+stem: |
+  Billing (.NET 10, AWSSDK.DynamoDBv2 4.1) adds up the orders of a customer in a year with
+  the code below (a fragment). `Orders` has the partition key `CustomerId` and the sort key
+  `CreatedAt`, and an order has about 2 KB. For most customers the sum is right. For the
+  largest one, with 9,000 orders last year, it's far too low each time, without an error.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    var response = await dynamoDb.QueryAsync(new QueryRequest
+    {
+        TableName = "Orders",
+        KeyConditionExpression = "CustomerId = :customer AND begins_with(CreatedAt, :year)",
+        ExpressionAttributeValues = new()
+        {
+            [":customer"] = new(customerId),
+            [":year"] = new("2025-"),
+        },
+    });
+    return response.Items.Sum(item => decimal.Parse(item["Total"].N, CultureInfo.InvariantCulture));
+
+options:
+  - { id: a, text: "One response covers at most 1 MB of orders, and the code reads only the first" }
+  - { id: b, text: "A query returns at most 100 items, unless the request sets a higher `Limit`" }
+  - { id: c, text: "The read is eventually consistent, so it leaves out part of the older orders" }
+  - { id: d, text: "DynamoDB throttled the query and returned the orders it had read until then" }
+answer: a
+
+explanation:
+  takeaway: >-
+    One DynamoDB query response covers at most 1 MB of items. If `LastEvaluatedKey` is set,
+    ask again from there, or the rest is silently missing.
+  details: |
+    9,000 orders of 2 KB are about 18 MB, so the first response has only some 500 of them.
+    It's a normal, successful response. The only sign is `LastEvaluatedKey`. Pass it on as
+    `ExclusiveStartKey` in the next request, until a response comes without one, or let the
+    SDK do it: `await foreach (var page in dynamoDb.Paginators.Query(request).Responses)`.
+
+    Small customers fit into one response, so tests with little data don't show the mistake.
+
+    The 100 in the tempting answer b comes from `BatchGetItem`, which takes at most 100 keys.
+    A query has no default for the number of items, and `Limit` can only make a page smaller.
+    A throttled request fails with an exception once the SDK has given up retrying. And an
+    eventually consistent read can miss a very recent write, not most of last year.
+
+sources:
+  - kind: proof
+    title: "DynamoDB Developer Guide: Paginating table query results"
+    url: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html
+    look_for: "A single Query returns only a result set that fits within the 1 MB size limit; pass LastEvaluatedKey as ExclusiveStartKey in a new request until it is empty."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/dynamodb-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed the 1 MB limit of one response and LastEvaluatedKey. The first audit failed for a false sentence on BatchGetItem, whose limit of 100 keys can't be raised." }
+
+status: verified

@@ -1,0 +1,70 @@
+id: dynamodb-004
+roadmap: dotnet-developer
+node: dynamodb
+concept: dynamodb-ttl-deletes-late
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Amazon DynamoDB }, { name: AWSSDK.DynamoDBv2, version: "4.1" }] }
+
+stem: |
+  The Shop (.NET 10, AWSSDK.DynamoDBv2 4.1) keeps login sessions in the DynamoDB table
+  `Sessions`. Time to Live is turned on for the attribute `ExpiresAt`, a number that holds
+  the end of the session in epoch seconds. The code below (a fragment) decides whether a
+  session is still valid. Some users are still logged in hours after their session has
+  ended. Which change ends each session on time?
+
+code:
+  lang: csharp
+  text: |
+    var response = await dynamoDb.GetItemAsync(new GetItemRequest
+    {
+        TableName = "Sessions",
+        Key = new() { ["Id"] = new(sessionId) },
+    });
+    return response.IsItemSet;
+
+options:
+  - { id: a, text: "Set `ConsistentRead = true`, so that the response leaves out expired sessions" }
+  - { id: b, text: "Store `ExpiresAt` in milliseconds, so that DynamoDB deletes it to the second" }
+  - { id: c, text: "Compare `ExpiresAt` with the current time, and refuse a session that has ended" }
+  - { id: d, text: "Add an index on `ExpiresAt`, so that DynamoDB finds ended sessions faster" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Time to Live cleans up, it doesn't enforce a deadline. DynamoDB deletes expired items
+    within a few days, and returns them until then.
+  details: |
+    A background process deletes expired items when it gets to them, typically within a few
+    days. So the code has to check the time itself. In a query or a scan, a filter such as
+    `ExpiresAt > :now` does the same. Keep Time to Live turned on: it removes the old
+    sessions for you.
+
+    The tempting answer b makes it worse. DynamoDB expects seconds, so a value in
+    milliseconds is a date tens of thousands of years from now, and the session is never
+    deleted. A consistent read returns the latest state of the item, and the item is still
+    there. An index on `ExpiresAt` doesn't change when DynamoDB deletes.
+
+    The same goes for reset links, reservations and locks: whenever an old item would do
+    harm, compare the time when you read it.
+
+sources:
+  - kind: proof
+    title: "DynamoDB Developer Guide: Working with expired items and time to live (TTL)"
+    url: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ttl-expired-items.html
+    look_for: "Expired items that aren't filtered continue to show in read operations until the background process deletes them; filter them when expired data must not be used."
+    checked: 2026-12-30
+  - kind: proof
+    title: "DynamoDB Developer Guide: Using time to live (TTL)"
+    url: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html
+    look_for: "DynamoDB automatically deletes expired items within a few days of their expiration time, without consuming write throughput; the timestamp is a Number in epoch seconds."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/dynamodb-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that expired items are returned until the background process deletes them, typically within a few days, and that a value in milliseconds never expires." }
+
+status: verified
