@@ -829,3 +829,83 @@
   idea: "Files written inside a container are gone when it is replaced, also the data protection keys that cookies depend on"
   area: "Tools, DevOps & cloud"
   nodes: [docker]
+
+- id: nvarchar-parameter-scans-a-varchar-index
+  idea: "A .NET string goes to SQL Server as nvarchar; compared with a varchar column it converts the column, which can turn an index seek into a scan"
+  area: "Tools, DevOps & cloud"
+  nodes: [sql-server]
+
+- id: read-committed-readers-wait-for-writers
+  idea: "By default SQL Server readers wait for rows that another transaction has changed; READ_COMMITTED_SNAPSHOT gives them the last committed version instead"
+  area: "Tools, DevOps & cloud"
+  nodes: [sql-server, transactions]
+
+- id: failed-statement-does-not-end-the-transaction
+  idea: "Without XACT_ABORT, many T-SQL errors undo only their own statement; the batch goes on, and a later COMMIT keeps the rest"
+  area: "Tools, DevOps & cloud"
+  nodes: [sql-server, transactions, stored-procedures]
+
+- id: cached-plan-fits-the-first-parameter
+  idea: "SQL Server compiles a procedure's plan for the parameter values of one call and reuses it for others, for which it can be a bad plan"
+  area: "Tools, DevOps & cloud"
+  nodes: [sql-server, stored-procedures]
+
+- id: replace-writes-back-the-whole-document
+  idea: "Replacing a loaded document writes back every field as it was at loading, so changes that others made in between are lost; an update with $set touches only its own fields"
+  area: "Tools, DevOps & cloud"
+  nodes: [mongodb]
+
+- id: index-keys-equality-sort-range
+  idea: "A compound index returns sorted results without a sort only if the sort key comes right after the keys with equality conditions, and before those with ranges"
+  area: "Tools, DevOps & cloud"
+  nodes: [mongodb]
+
+- id: ttl-index-needs-a-date-value
+  idea: "A MongoDB TTL index expires only documents whose indexed field holds a date; any other type stays for ever, without an error"
+  area: "Tools, DevOps & cloud"
+  nodes: [mongodb]
+
+- id: operation-without-session-skips-the-transaction
+  idea: "A MongoDB operation belongs to a transaction only if it gets the session; without it, it takes effect at once and an abort doesn't undo it"
+  area: "Tools, DevOps & cloud"
+  nodes: [mongodb, transactions]
+
+- id: search-sees-only-refreshed-documents
+  idea: "Elasticsearch finds a new document in searches only after the next refresh, although reading it by id works at once"
+  area: "Tools, DevOps & cloud"
+  nodes: [elasticsearch]
+
+- id: term-query-is-not-analyzed
+  idea: "A text field holds analyzed, lower-case words, while a term query looks for its value unchanged; exact matches need a keyword field"
+  area: "Tools, DevOps & cloud"
+  nodes: [elasticsearch]
+
+- id: object-arrays-lose-their-pairs
+  idea: "Elasticsearch flattens an array of objects into one list per field, so conditions can be met by different objects unless the field is nested"
+  area: "Tools, DevOps & cloud"
+  nodes: [elasticsearch]
+
+- id: bulk-reports-failures-per-item
+  idea: "A bulk request to Elasticsearch succeeds as a whole even when some of its items failed; each item has its own result that the code must check"
+  area: "Tools, DevOps & cloud"
+  nodes: [elasticsearch]
+
+- id: dynamodb-limit-counts-before-the-filter
+  idea: "DynamoDB applies Limit and the read capacity to the items it reads, and the filter only afterwards, so a page can hold fewer matches than exist"
+  area: "Tools, DevOps & cloud"
+  nodes: [dynamodb]
+
+- id: dynamodb-condition-checks-in-the-write
+  idea: "A DynamoDB condition is checked against the current item as part of the write, so two concurrent requests can't both act on an old read"
+  area: "Tools, DevOps & cloud"
+  nodes: [dynamodb]
+
+- id: dynamodb-query-returns-one-page
+  idea: "One DynamoDB query response covers at most 1 MB of items; LastEvaluatedKey says that the code has to ask for more"
+  area: "Tools, DevOps & cloud"
+  nodes: [dynamodb]
+
+- id: dynamodb-ttl-deletes-late
+  idea: "DynamoDB deletes expired items some time after their TTL, often days, and returns them until then, so reads must check the expiry themselves"
+  area: "Tools, DevOps & cloud"
+  nodes: [dynamodb]
