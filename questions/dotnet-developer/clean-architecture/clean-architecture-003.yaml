@@ -1,0 +1,79 @@
+id: clean-architecture-003
+roadmap: dotnet-developer
+node: clean-architecture
+concept: endpoint-validation-guards-one-entry
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In the Shop (ASP.NET Core 10), a request with a quantity of 0 is answered with 400. The
+  import calls the same service (a fragment), and one morning there are orders with a
+  quantity of 0 in the database. `PlaceAsync` stores what it gets. Why was the quantity
+  not rejected there?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddValidation();
+    var app = builder.Build();
+
+    app.MapPost("/orders", async (NewOrder order, OrderService orders) =>
+    {
+        await orders.PlaceAsync(order);
+        return Results.Ok();
+    });
+
+    // runs every night with the orders from a partner's file
+    async Task ImportAsync(List<NewOrder> partnerOrders, OrderService orders)
+    {
+        foreach (var order in partnerOrders)
+            await orders.PlaceAsync(order);
+    }
+
+    public record NewOrder(int ProductId, [Range(1, 100)] int Quantity);
+
+options:
+  - { id: a, text: "The attribute counts only for values that come from a JSON body" }
+  - { id: b, text: "Only the endpoint reads the attribute, before it runs its handler" }
+  - { id: c, text: "The import runs in a scope for which `AddValidation` isn't registered" }
+  - { id: d, text: "The error was raised in the import too, but nobody has handled it" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Validation at an endpoint protects only that endpoint. A rule that must hold for all data
+    belongs where every caller passes, such as in the entity or the use case.
+  details: |
+    An attribute like `[Range]` does nothing by itself; somebody has to read it. With
+    `AddValidation`, ASP.NET Core does that for the parameters of an endpoint before the
+    handler runs. Creating a `NewOrder` or passing it to `PlaceAsync` checks nothing.
+
+    c is the tempting one, because the import does have a scope of its own. But registrations
+    apply to all scopes, and `PlaceAsync` doesn't check the quantity inside a request either.
+    a is wrong, because values from the query string or the route are checked as well. With d,
+    an error in the import would have stopped it before the order was stored.
+
+    Check the quantity in the constructor of `Order` or in `PlaceAsync`. The attribute at the
+    endpoint is still useful: the client gets a 400 that names the field.
+
+sources:
+  - kind: proof
+    title: "Validation in ASP.NET Core: Register validation services"
+    url: https://learn.microsoft.com/en-us/aspnet/core/fundamentals/validation?view=aspnetcore-10.0#register-validation-services
+    look_for: "For Minimal APIs, AddValidation validates supported parameters before the endpoint handler runs."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Design validations in the domain model layer"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/domain-model-layer-validations
+    look_for: "Rules that must always hold, such as a positive quantity, are the responsibility of the domain entities."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/clean-architecture-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Validation runs only for the endpoint, so the import stores 0; the reviewer confirmed in a scratch app that option a is false." }
+
+status: verified

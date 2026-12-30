@@ -1,0 +1,80 @@
+id: manual-mapping-001
+roadmap: dotnet-developer
+node: manual-mapping
+concept: mapping-method-is-opaque-to-ef
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0" }
+
+stem: |
+  A new page of the Shop lists orders with this fragment (EF Core 10, lazy loading is
+  off). Every order in the database has a customer, but `CustomerName` is null in every
+  row. Why?
+
+code:
+  lang: csharp
+  text: |
+    var orders = await db.Orders
+        .Select(o => OrderMapping.ToDto(o))
+        .ToListAsync();
+
+    record OrderDto(int Id, string? CustomerName);
+
+    static class OrderMapping
+    {
+        public static OrderDto ToDto(Order o) => new(o.Id, o.Customer?.Name);
+    }
+
+options:
+  - { id: a, text: "`?.` has no counterpart in SQL, so EF Core puts null in place of the name" }
+  - { id: b, text: "EF Core can't see that `ToDto` needs the customer, so it doesn't load it" }
+  - { id: c, text: "A query with `Select` tracks no entities, so the customer isn't attached" }
+  - { id: d, text: "The customer is loaded only after `ToDto` has already read the property" }
+answer: b
+
+explanation:
+  takeaway: >-
+    EF Core can't look into a mapping method of your own. It runs the method in memory
+    and doesn't load related data for it by itself.
+  details: |
+    EF Core turns the expression in `Select` into SQL, but it can't look into `ToDto`.
+    As this is the last `Select`, it's allowed to run on the client: EF Core reads all
+    columns of the orders and calls the method for each row. Nothing tells it to join
+    the customers.
+
+    a is the tempting one, because `?.` can't be used in an expression tree. But here
+    it's inside a normal method, which never becomes SQL. Without it, the method would
+    throw a `NullReferenceException`. c is wrong, because the orders that go to
+    `ToDto` are tracked. But tracking loads nothing: it only connects customers that
+    the context already has. With lazy loading off, nothing loads the customer later
+    either.
+
+    Write the mapping into `Select`, or keep it in one place as an
+    `Expression<Func<Order, OrderDto>>` and pass that to `Select`. EF Core then joins
+    the customers and reads only the two columns.
+
+sources:
+  - kind: proof
+    title: "Client vs. server evaluation: Client evaluation in the top-level projection"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/client-eval#client-evaluation-in-the-top-level-projection
+    look_for: "The provider has no insight into how a helper method is implemented, so it can't become SQL and runs on the client."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Loading related data: Eager loading"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/related-data/eager
+    look_for: "Include specifies the related data to load. Without it, a navigation property is still filled if the related entities were loaded earlier."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Tracking vs. no-tracking queries: Tracking and custom projections"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/tracking#tracking-and-custom-projections
+    look_for: "If EF Core materializes an entity for client evaluation, such as the one passed to a client method, it's tracked."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/manual-mapping-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check with the SQL printed: no join for the method, a join for the inline mapping; all three sources state their claims." }
+
+status: verified

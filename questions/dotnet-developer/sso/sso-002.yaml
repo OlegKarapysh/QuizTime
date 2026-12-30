@@ -1,0 +1,73 @@
+id: sso-002
+roadmap: dotnet-developer
+node: sso
+concept: shared-cookie-needs-shared-key-ring
+area: Security
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop (`www.shop.example`) and its partner portal (`partner.shop.example`) are two
+  ASP.NET Core 10 apps in different folders of one server. Users who sign in to one of
+  them should be signed in to the other as well. Both apps run this fragment and can read
+  and write the key folder. The browser sends the cookie of the Shop to the portal, but
+  there the user isn't signed in. Which change to both apps fixes that?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo("/var/shop-keys"));
+
+    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+        .AddCookie(o =>
+        {
+            o.Cookie.Name = ".Shop.Auth";
+            o.Cookie.Domain = ".shop.example";
+        });
+
+options:
+  - { id: a, text: "Set `Cookie.SameSite` to `None`, because the two apps have different hosts" }
+  - { id: b, text: "Call `SetApplicationName` with one shared name, because the default differs" }
+  - { id: c, text: "Give each app its own `Cookie.Name`, so that neither replaces the other's" }
+  - { id: d, text: "Set a longer `ExpireTimeSpan`, so that the cookie is valid in both apps" }
+answer: b
+
+explanation:
+  takeaway: >-
+    To read each other's authentication cookies, two apps need the same data protection keys
+    and the same application name. By default, the name comes from the app's folder.
+  details: |
+    The cookie is encrypted by data protection. The keys are shared here, but the
+    application name also goes into the encryption, so that apps on one server don't
+    read each other's data by accident. The default is the content root path, and
+    these apps have different folders. So the portal can't decrypt the cookie and
+    ignores it without an exception.
+
+    a is the tempting one, because the hosts differ. But both belong to the site
+    `shop.example`, and the browser already sends the cookie. With c, the portal
+    wouldn't even look at the Shop's cookie. d changes how long a cookie is valid, not
+    who can read it.
+
+    The authentication scheme must be the same in both apps too, as it is here.
+
+sources:
+  - kind: proof
+    title: "Share authentication cookies among ASP.NET apps"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/cookie-sharing?view=aspnetcore-10.0#share-authentication-cookies-with-aspnet-core-identity
+    look_for: "The data protection keys and the app name must be shared among the apps; SetApplicationName sets a common name."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Configure ASP.NET Core Data Protection: Set the application name"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0#set-the-application-name-setapplicationname
+    look_for: "By default, apps are isolated from one another based on their content root paths, even if they share the same key repository."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/sso-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Both apps see the same key and only a shared application name signs the user in to the portal; both sources state their claims on the 10.0 pages." }
+
+status: verified

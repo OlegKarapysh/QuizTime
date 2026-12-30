@@ -1,0 +1,70 @@
+id: microservices-003
+roadmap: dotnet-developer
+node: microservices
+concept: rollback-does-not-undo-remote-calls
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  When the Shop places an order, this fragment runs (EF Core 10, PostgreSQL 16).
+  `payments` calls another service over HTTP, and that service books the payment in its own
+  database. Sometimes `SaveChangesAsync` fails, because the order number is taken. The
+  customer is then charged for an order that doesn't exist. Which change repairs this case?
+
+code:
+  lang: csharp
+  text: |
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    await payments.ChargeAsync(order.Number, order.Total);
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+
+options:
+  - { id: a, text: "Use a `TransactionScope`, so that the call becomes part of the transaction" }
+  - { id: b, text: "Catch the error and call the payment service again to cancel the charge" }
+  - { id: c, text: "Give the transaction the isolation level `Serializable` to avoid the error" }
+  - { id: d, text: "Send the id of the transaction along, so that the service can roll back too" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A rollback doesn't reach a service that was called over HTTP. What it has done
+    must be undone by another call to it: a compensating transaction.
+  details: |
+    The payment service has booked the charge and answered before the Shop saves anything. The
+    transaction covers the statements that the Shop sends on its connection, and an HTTP call
+    isn't one of them.
+
+    a is the tempting one, because a `TransactionScope` can cover several databases. But each
+    of them has to take part, and an HTTP service doesn't. d fails for the same reason: the id
+    means nothing to a service with a database of its own. With c, the number is still taken,
+    and saving fails as before.
+
+    Even better, change the order of the steps. Save the order as "payment pending" first,
+    then charge, and then confirm it. An error in saving then costs nothing.
+
+    If the Shop itself stops before it can cancel the charge, nobody does it. That's why
+    longer processes store each step and continue later: the saga pattern.
+
+sources:
+  - kind: proof
+    title: "Compensating Transaction pattern: Context and problem"
+    url: https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#context-and-problem
+    look_for: "To undo a step that changed the state of another service, that service may have to be called again to reverse the effects."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Saga design pattern"
+    url: https://learn.microsoft.com/en-us/azure/architecture/patterns/saga
+    look_for: "Each service has local transactions; if a step fails, compensating transactions undo the completed steps."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/microservices-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only a second call to the payment service undoes the charge; both sources state the compensating transaction and the saga." }
+
+status: verified

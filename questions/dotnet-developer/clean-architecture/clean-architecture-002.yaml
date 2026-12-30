@@ -1,0 +1,67 @@
+id: clean-architecture-002
+roadmap: dotnet-developer
+node: clean-architecture
+concept: project-references-are-transitive
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop has three SDK-style projects (.NET 10), and `Web` should reach the data only
+  through `Business`. These are all project references. In a review you find a page in
+  `Web` that uses the class `ShopContext` from `Data` directly, and the build succeeds. No
+  public member of `Business` mentions `ShopContext`. Why does the page compile?
+
+code:
+  lang: xml
+  text: |
+    <!-- Web.csproj -->
+    <ItemGroup>
+      <ProjectReference Include="../Business/Business.csproj" />
+    </ItemGroup>
+
+    <!-- Business.csproj -->
+    <ItemGroup>
+      <ProjectReference Include="../Data/Data.csproj" />
+    </ItemGroup>
+
+options:
+  - { id: a, text: "`Web` also gets the references of the projects that it references" }
+  - { id: b, text: "All projects in the same solution can see each other's public types" }
+  - { id: c, text: "The build copies `Data.dll` next to `Web.dll` and compiles against it" }
+  - { id: d, text: "The compiler opens `Data` as soon as a method of `Business` needs it" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Project references are transitive in SDK-style projects: a project can use the
+    public types of every project that its references reach. A layer isn't closed by
+    itself.
+  details: |
+    The SDK adds the references of `Business` to those of `Web`. For the compiler,
+    that's the same as a `ProjectReference` to `Data` in `Web.csproj`.
+
+    c is the tempting one, because `Data.dll` is indeed copied to the output folder of
+    `Web`. But the compiler doesn't look there. The file is copied even if transitive
+    references are turned off, and then the page doesn't compile. A solution (b) only
+    lists projects and gives none of them a reference.
+
+    To close the layer, set `DisableTransitiveProjectReferences` to `true` in
+    `Web.csproj`, or `PrivateAssets="all"` on the reference in `Business.csproj`. Then
+    the page fails to compile. An architecture test can watch over the rule as well.
+
+sources:
+  - kind: proof
+    title: "MSBuild reference for .NET SDK projects: DisableTransitiveProjectReferences"
+    url: https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props#disabletransitiveprojectreferences
+    look_for: "There are implicit project references, and the property turns them off, so that references aren't transitive any more."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/clean-architecture-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The page compiles only with transitive project references; the reviewer built the PrivateAssets fix from the details, and the page then fails with CS0246." }
+
+status: verified

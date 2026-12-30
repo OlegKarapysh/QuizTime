@@ -1,0 +1,71 @@
+id: manual-mapping-002
+roadmap: dotnet-developer
+node: manual-mapping
+concept: required-members-catch-forgotten-mapping
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop maps its orders to DTOs by hand, in about twenty places like this fragment
+  (C# 14). `DeliveryDate` was added to `OrderDto` last week. Three places were forgotten,
+  and there the API now answers with the date `0001-01-01`. Which change makes the
+  compiler report every place that forgets a property?
+
+code:
+  lang: csharp
+  text: |
+    OrderDto dto = new()
+    {
+        Id = order.Id,
+        Total = order.Total,
+    };
+
+    class OrderDto
+    {
+        public int Id { get; init; }
+        public decimal Total { get; init; }
+        public DateOnly DeliveryDate { get; init; }
+    }
+
+options:
+  - { id: a, text: "Turn on nullable reference types and treat all warnings as errors" }
+  - { id: b, text: "Put the attribute `[Required]` on each of the properties of `OrderDto`" }
+  - { id: c, text: "Add the modifier `required` to each of the properties of `OrderDto`" }
+  - { id: d, text: "Change `class OrderDto` to `record OrderDto` and keep its properties" }
+answer: c
+
+explanation:
+  takeaway: >-
+    The compiler doesn't mind if an object initializer leaves out a property. If the property
+    is `required`, leaving it out is a compile error, which suits mappings written by hand.
+  details: |
+    An `init` property may be set in an initializer, but nobody has to. `DeliveryDate` then
+    keeps the default of its type. With `required`, each `new()` that doesn't set the property
+    fails with the error CS9035.
+
+    b is the tempting one, because the names are alike. The attribute `[Required]` is only
+    data that a validator reads at run time, and the compiler ignores it. For a `DateOnly` it
+    wouldn't help there either, because the property always has a value.
+
+    a is about references that may be null, and `DateOnly` is a struct. With d, only the kind
+    of type changes. A positional record such as `record OrderDto(int Id, ...)` would work,
+    because then the values are constructor parameters.
+
+    `required` doesn't check the values: `DeliveryDate = default` still compiles.
+
+sources:
+  - kind: proof
+    title: "The required modifier (C# reference)"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/required
+    look_for: "Any expression that creates an instance must initialize all required members, and the compiler issues an error if one isn't initialized."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/manual-mapping-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Each option was compiled: only required makes every incomplete initializer an error, as the C# reference states." }
+
+status: verified

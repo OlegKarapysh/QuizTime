@@ -1,0 +1,78 @@
+id: cqrs-mediator-002
+roadmap: dotnet-developer
+node: cqrs-mediator
+concept: generic-dispatch-uses-the-static-type
+area: "Async, DI & architecture"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop has a small mediator of its own (a fragment, .NET 10). `OrderPlaced`
+  implements `IDomainEvent`, and its handler is registered with
+  `AddScoped<IEventHandler<OrderPlaced>, SendConfirmation>()`. The mediator is scoped
+  too. An order has one event, an `OrderPlaced`, but the handler never runs, and there's
+  no exception. Why?
+
+code:
+  lang: csharp
+  text: |
+    foreach (IDomainEvent domainEvent in order.DomainEvents)
+        await mediator.PublishAsync(domainEvent);
+
+    class Mediator(IServiceProvider services)
+    {
+        public async Task PublishAsync<TEvent>(TEvent domainEvent) where TEvent : IDomainEvent
+        {
+            foreach (var handler in services.GetServices<IEventHandler<TEvent>>())
+                await handler.HandleAsync(domainEvent);
+        }
+    }
+
+options:
+  - { id: a, text: "`IServiceProvider` is the root container here, and it skips scoped handlers" }
+  - { id: b, text: "An event in an `IDomainEvent` variable no longer has the type `OrderPlaced`" }
+  - { id: c, text: "`TEvent` is `IDomainEvent` here, and no handler is registered for that type" }
+  - { id: d, text: "`GetServices` finds generic services only if they're registered as open types" }
+answer: c
+
+explanation:
+  takeaway: >-
+    The compiler infers a type argument from the type of the variable, not of the object in it.
+    If events are published through their interface, look up handlers by `GetType()`.
+  details: |
+    `domainEvent` is declared as `IDomainEvent`, so the call means
+    `PublishAsync<IDomainEvent>(domainEvent)`. The mediator asks for
+    `IEventHandler<IDomainEvent>`. Nobody has registered that, and `GetServices` then returns
+    an empty sequence instead of an exception.
+
+    b is the tempting one, but the object is still an `OrderPlaced`; only the variable has
+    another type. That's why the event's own type can be used for the lookup: build the type
+    of the handler with `typeof(IEventHandler<>).MakeGenericType(domainEvent.GetType())` and
+    pass it to `GetServices`.
+
+    a is wrong, because a scoped class gets the provider of its scope. d is wrong, because a
+    closed registration such as this one is found when exactly its type is asked for.
+
+    An event without a handler can be fine. Still, log it, so that a mistake like this one is
+    seen.
+
+sources:
+  - kind: proof
+    title: "Generic methods (C# programming guide)"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/generics/generic-methods
+    look_for: "The compiler can infer the type parameters based on the method arguments you pass in. Type inference occurs at compile time."
+    checked: 2026-12-29
+  - kind: proof
+    title: "C# specification: Binding"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#1231-general
+    look_for: "The binding of an operation, such as a method call, is usually determined at compile time, based on the compile-time type of its subexpressions."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/cqrs-mediator-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "TEvent is inferred from the declared type; the check's controls rule out a, b and d, and both sources state their claims." }
+
+status: verified

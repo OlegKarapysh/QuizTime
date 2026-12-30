@@ -85,6 +85,21 @@
 
 # ASP.NET Core / APIs
 
+- id: mapping-method-is-opaque-to-ef
+  idea: "EF Core can't look into a mapping method that is called in Select: it reads the whole entity and no related data, while a mapping written as an expression becomes SQL"
+  area: ASP.NET Core / APIs
+  nodes: [manual-mapping, ef-querying]
+
+- id: required-members-catch-forgotten-mapping
+  idea: "If the properties of a DTO are required, the compiler refuses every object initializer that leaves one out"
+  area: ASP.NET Core / APIs
+  nodes: [manual-mapping]
+
+- id: binding-to-an-entity-allows-overposting
+  idea: "An endpoint that binds its body to an entity lets the caller set every settable property, also those that the form doesn't show"
+  area: ASP.NET Core / APIs
+  nodes: [manual-mapping, rest]
+
 - id: middleware-order-wraps-later
   idea: "Middleware added earlier wraps everything added after it: it runs first on the request and last on the response"
   area: ASP.NET Core / APIs
@@ -364,6 +379,81 @@
 
 # Async, DI & architecture
 
+- id: child-insert-leaves-root-version-alone
+  idea: "A concurrency token is compared only when its own row is updated, so adding a child row doesn't guard a rule of the whole aggregate"
+  area: Async, DI & architecture
+  nodes: [ddd, transactions]
+
+- id: with-skips-constructor-checks
+  idea: "A with expression copies a record and sets properties without running its other constructors, so checks made only there are skipped"
+  area: Async, DI & architecture
+  nodes: [ddd, csharp]
+
+- id: side-effects-wait-for-the-commit
+  idea: "An effect that can't be undone must not start before the data is saved, or it stays when the save fails"
+  area: Async, DI & architecture
+  nodes: [ddd, messaging]
+
+- id: inner-layer-owns-the-interface
+  idea: "The layer that needs a service defines its interface and the outer layer implements it, so that the project references point inwards"
+  area: Async, DI & architecture
+  nodes: [clean-architecture, architectural-principles]
+
+- id: project-references-are-transitive
+  idea: "A project also gets the projects that its references refer to, so layers can be skipped unless that is turned off"
+  area: Async, DI & architecture
+  nodes: [clean-architecture]
+
+- id: endpoint-validation-guards-one-entry
+  idea: "Validation that runs before an endpoint protects only that way in; other callers of the same service skip it"
+  area: Async, DI & architecture
+  nodes: [clean-architecture, minimal-apis]
+
+- id: read-model-lags-behind-writes
+  idea: "A read model that is updated after the write can miss a change that was already confirmed"
+  area: Async, DI & architecture
+  nodes: [cqrs-mediator]
+
+- id: generic-dispatch-uses-the-static-type
+  idea: "A type argument is inferred from the compile-time type, so an event published through its interface looks for handlers of the interface"
+  area: Async, DI & architecture
+  nodes: [cqrs-mediator, csharp]
+
+- id: retry-must-wrap-the-transaction
+  idea: "After an error PostgreSQL refuses every further statement of the transaction, so a retry has to start a new one"
+  area: Async, DI & architecture
+  nodes: [cqrs-mediator, transactions]
+
+- id: inherited-members-bypass-an-added-rule
+  idea: "A class that inherits from a list to add a rule to one method still offers every other way in; a private field with own methods doesn't"
+  area: Async, DI & architecture
+  nodes: [architectural-principles, csharp]
+
+- id: subtype-may-refuse-an-operation
+  idea: "A type can implement an interface and still refuse a part of it: an array is an IList<T> whose Add throws"
+  area: Async, DI & architecture
+  nodes: [architectural-principles, csharp]
+
+- id: virtual-call-in-constructor-runs-too-early
+  idea: "A virtual method called by a base constructor runs in the derived class before the derived constructor has set its fields"
+  area: Async, DI & architecture
+  nodes: [architectural-principles, csharp]
+
+- id: liveness-must-not-check-dependencies
+  idea: "A liveness probe that checks a dependency gets healthy instances restarted during an outage; such checks belong to readiness"
+  area: Async, DI & architecture
+  nodes: [microservices]
+
+- id: standard-resilience-retries-every-method
+  idea: "The standard resilience handler of HttpClient also retries POST, so a request that was processed can be sent again"
+  area: Async, DI & architecture
+  nodes: [microservices, http-client]
+
+- id: rollback-does-not-undo-remote-calls
+  idea: "A database transaction covers only its own database; what another service has done must be undone by another call to it"
+  area: Async, DI & architecture
+  nodes: [microservices, transactions]
+
 - id: whenall-await-rethrows-one
   idea: "Awaiting Task.WhenAll rethrows only one of the exceptions; the rest are reachable only through the returned task's Exception"
   area: Async, DI & architecture
@@ -430,6 +520,21 @@
   nodes: [dependency-injection]
 
 # Security
+
+- id: sign-out-must-reach-the-provider
+  idea: "Deleting the app's cookie ends only the app's session; as long as the provider's session lives, the next challenge signs the user in again"
+  area: Security
+  nodes: [sso, authentication]
+
+- id: shared-cookie-needs-shared-key-ring
+  idea: "Two apps can read one authentication cookie only if they share the data protection keys and the application name"
+  area: Security
+  nodes: [sso, authentication]
+
+- id: proxy-hides-the-https-scheme
+  idea: "Behind a proxy that ends HTTPS the app sees HTTP and builds http links, unless the forwarded headers are processed"
+  area: Security
+  nodes: [sso]
 
 - id: fromsql-interpolation-parameterized
   idea: "FromSql turns interpolation holes into parameters, while FromSqlRaw runs a pre-built string as-is, so interpolating into it is injectable"
@@ -592,3 +697,35 @@
   idea: "An observable instrument's callback runs at each collection and must return the current value, for a counter the running total, not the change since the last call"
   area: Observability
   nodes: [metrics]
+
+# Tools, DevOps & cloud
+
+- id: publish-builds-release-by-default
+  idea: "dotnet build and dotnet test use Debug by default and dotnet publish uses Release, so steps without a build in between must name one configuration"
+  area: "Tools, DevOps & cloud"
+  nodes: [dotnet-cli]
+
+- id: launch-settings-only-for-dotnet-run
+  idea: "launchSettings.json is read by dotnet run and the IDE, not by the app, so a DLL started directly runs in Production"
+  area: "Tools, DevOps & cloud"
+  nodes: [dotnet-cli]
+
+- id: self-contained-app-brings-its-runtime
+  idea: "A self-contained app runs on the runtime it was published with, so updates of the machine's runtime don't reach it"
+  area: "Tools, DevOps & cloud"
+  nodes: [dotnet-cli, docker]
+
+- id: localhost-is-the-container-itself
+  idea: "Inside a container, localhost is the container, so an app that listens there can't be reached from outside"
+  area: "Tools, DevOps & cloud"
+  nodes: [docker]
+
+- id: restore-needs-a-layer-of-its-own
+  idea: "A changed file invalidates every later layer, so the project file is copied and restored before the rest of the source"
+  area: "Tools, DevOps & cloud"
+  nodes: [docker]
+
+- id: container-files-vanish-with-it
+  idea: "Files written inside a container are gone when it is replaced, also the data protection keys that cookies depend on"
+  area: "Tools, DevOps & cloud"
+  nodes: [docker]

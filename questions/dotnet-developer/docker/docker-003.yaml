@@ -1,0 +1,63 @@
+id: docker-003
+roadmap: dotnet-developer
+node: docker
+concept: container-files-vanish-with-it
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop (ASP.NET Core 10) runs in one container on a server. Each deployment removes
+  the container and starts a new one from the new image with the same `docker run`
+  command. After each deployment, all users have to sign in again. Their browsers still
+  send the cookie to the new container. This is all that the app configures for signing
+  in. Which change keeps the users signed in?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+        .AddCookie(o => o.ExpireTimeSpan = TimeSpan.FromDays(30));
+
+options:
+  - { id: a, text: "Store the data protection keys on a volume, so that new containers have them" }
+  - { id: b, text: "Sign in with `IsPersistent = true`, so that the cookie outlives a session" }
+  - { id: c, text: "Raise `ExpireTimeSpan` to 365 days, so that the cookie stays valid for longer" }
+  - { id: d, text: "Store the session state in Redis, so that each new container finds the users" }
+answer: a
+
+explanation:
+  takeaway: >-
+    What an app writes inside a container is gone when the container is removed. The keys that
+    protect ASP.NET Core's cookies must therefore be stored outside of it.
+  details: |
+    ASP.NET Core encrypts the cookie with a key from data protection. Without
+    configuration, a container keeps these keys in its own files or only in memory.
+    The new container starts without them and creates a new key. It can't decrypt the
+    old cookies and treats the users as signed out.
+
+    b is the tempting one, because it also keeps users signed in, but for another
+    case: the cookie then survives closing the browser. Here the browser still sends
+    it. c only makes cookies valid for longer, but the new container can't decrypt the
+    old ones. d doesn't help, because cookie authentication keeps the user in the
+    cookie, not in the session state.
+
+    Call `AddDataProtection().PersistKeysToFileSystem(...)` with a folder on a volume,
+    or keep the keys in a store such as Redis. Several containers that serve the same
+    users need that too. Then restrict who can read the keys, or encrypt them.
+
+sources:
+  - kind: proof
+    title: "Data protection key management and lifetime: Key management"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/default-settings?view=aspnetcore-10.0#key-management
+    look_for: "When hosting in a Docker container, keys should be persisted in a folder that's a Docker volume or in an external provider."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/docker-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The reviewer ran the check and looked at the image's environment: the keys are in the container's own files, and only a volume keeps them; the 10.0 page states it." }
+
+status: verified

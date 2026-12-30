@@ -1,0 +1,72 @@
+id: sso-003
+roadmap: dotnet-developer
+node: sso
+concept: proxy-hides-the-https-scheme
+area: Security
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Users sign in to the Shop (ASP.NET Core 10) through an OpenID Connect provider. In
+  production, a load balancer accepts the HTTPS requests and passes them to the app with
+  the original host name and an `X-Forwarded-Proto` header. There, every sign-in ends on an
+  error page of the provider: the `redirect_uri` isn't registered. The address
+  `https://www.shop.example/signin-oidc` is registered. Neither this fragment nor the
+  environment configures anything for the load balancer. What's the cause?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddAuthentication(o =>
+        {
+            o.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+            o.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+        })
+        .AddCookie()
+        .AddOpenIdConnect(o => builder.Configuration.Bind("Oidc", o));
+
+    var app = builder.Build();
+
+    app.UseAuthentication();
+    app.UseAuthorization();
+
+options:
+  - { id: a, text: "No `CallbackPath` is set, so the app sends the address of the start page" }
+  - { id: b, text: "The app builds the address from the internal name of its own server" }
+  - { id: c, text: "The app sees a plain HTTP request and sends an address with `http://`" }
+  - { id: d, text: "The load balancer drops the cookie that the handler sets before the redirect" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Behind a proxy that ends HTTPS, the app sees HTTP requests. Unless it processes the
+    forwarded headers, the links and redirect addresses that it builds start with `http://`.
+  details: |
+    The handler builds `redirect_uri` from the current request: scheme, host and
+    `CallbackPath`. The request reaches the app over HTTP, so it sends
+    `http://www.shop.example/signin-oidc`, and the provider compares the whole address.
+
+    b is the tempting one, and it would be right if the load balancer replaced the host name.
+    Here it passes on the original one. a is wrong because the default of `CallbackPath` is
+    `/signin-oidc`. d would break the sign-in too, but only later and with an error in the
+    app, not at the provider.
+
+    Configure `ForwardedHeadersOptions` with `XForwardedProto` and call `UseForwardedHeaders`
+    before the authentication. By default, only proxies on the same machine are trusted, so
+    add the address of the load balancer too.
+
+sources:
+  - kind: proof
+    title: "Configure ASP.NET Core to work with proxy servers and load balancers"
+    url: https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0
+    look_for: "When HTTPS requests are proxied over HTTP, the original scheme is lost and must be forwarded in a header; redirects and authentication may need it."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/sso-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The handler builds redirect_uri from the request's scheme, so without forwarded headers it's http; the 10.0 page states it." }
+
+status: verified

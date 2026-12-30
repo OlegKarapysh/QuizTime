@@ -1,0 +1,76 @@
+id: architectural-principles-003
+roadmap: dotnet-developer
+node: architectural-principles
+concept: virtual-call-in-constructor-runs-too-early
+area: "Async, DI & architecture"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  In the Shop, each shipment gets its label when it's created (C# 14). What does this code
+  print?
+
+code:
+  lang: csharp
+  text: |
+    Console.WriteLine(new ExpressShipment(2).Label);
+
+    class Shipment
+    {
+        public Shipment() => Label = CreateLabel();
+
+        public string Label { get; }
+
+        protected virtual string CreateLabel() => "standard";
+    }
+
+    class ExpressShipment : Shipment
+    {
+        private readonly int _days;
+
+        public ExpressShipment(int days) => _days = days;
+
+        protected override string CreateLabel() => $"express, {_days} days";
+    }
+
+options:
+  - { id: a, text: "`standard`, since a base constructor calls its own class's method" }
+  - { id: b, text: "`express, 2 days`, since `_days` is set before the label is made" }
+  - { id: c, text: "`express, 0 days`, since `_days` is set only after the label is made" }
+  - { id: d, text: "Nothing, since using `_days` this early throws an exception" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A base class's constructor runs before the body of the derived one. If it calls a virtual
+    method, the override works with fields that the derived constructor hasn't set yet.
+  details: |
+    `new ExpressShipment(2)` first runs the constructor of `Shipment`. The object already is
+    an `ExpressShipment`, so the virtual call runs the override. The body of the derived
+    constructor hasn't run yet, `_days` still has its default 0, and the label keeps it for
+    good.
+
+    a is the tempting one if you know C++, where the call would stay in the base class. In C#,
+    the type of the object decides, during the constructor too. d would need a field that can
+    be null: with a `string` field, calling a method on it would throw a
+    `NullReferenceException`.
+
+    Avoid the call, for example with `public string Label => CreateLabel();`, which builds the
+    label when it's needed. The analyzer rule CA2214 finds such calls, but it's off by
+    default.
+
+sources:
+  - kind: proof
+    title: "CA2214: Do not call overridable methods in constructors: Rule description"
+    url: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2214#rule-description
+    look_for: "If a constructor calls a virtual method, the override may run before the constructor of its own class has executed."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/architectural-principles-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The base constructor calls the override before the derived constructor has set the field; the CA2214 page states it." }
+
+status: verified

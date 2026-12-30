@@ -1,0 +1,68 @@
+id: dotnet-cli-003
+roadmap: dotnet-developer
+node: dotnet-cli
+concept: self-contained-app-brings-its-runtime
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Two apps of the Shop run on one Linux server. The orders service is published with this
+  command, and the other app without `--self-contained`. After a security update of the
+  .NET 10 runtime on the server, both apps are restarted. A scan then shows the new
+  runtime version for the other app, but still the old one for the orders service. Why?
+
+code:
+  lang: shell
+  text: |
+    dotnet publish src/Shop.Orders -c Release -r linux-x64 --self-contained -o out
+
+options:
+  - { id: a, text: "`-r linux-x64` compiles the app to native code, which includes the runtime" }
+  - { id: b, text: "`runtimeconfig.json` makes the host load exactly the version written in it" }
+  - { id: c, text: "`dotnet` starts an app with the oldest version that's still on the server" }
+  - { id: d, text: "`out` has a copy of the runtime, and the app uses that and no other one" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A self-contained app brings its own runtime and doesn't use the one on the server. To get
+    a security patch, you must publish and deploy it again.
+  details: |
+    With `--self-contained`, the published folder contains the runtime next to the
+    app. An update of the server doesn't change that folder. The other app is
+    framework-dependent: at each start, it takes the newest patch of .NET 10 that's
+    installed, not the oldest (c).
+
+    b is the tempting one, because the file in `out` does contain the exact version.
+    But that's only a record: if you change it, the app still starts with the runtime
+    in `out`. In a framework-dependent app, the file names the lowest version that the
+    app accepts.
+
+    a mixes up two things. `-r` chooses the platform, but the app is still managed
+    code. Native code without a separate runtime needs Native AOT (`PublishAot`), and
+    that has the same drawback: a patch arrives only with a new build.
+
+    When you publish again, use an updated SDK, because it decides which runtime
+    version is put into the folder.
+
+sources:
+  - kind: proof
+    title: ".NET application publishing overview: Publish as self-contained"
+    url: https://learn.microsoft.com/en-us/dotnet/core/deploying/#publish-as-self-contained
+    look_for: "A self-contained app doesn't roll forward to the latest available .NET security patch."
+    checked: 2026-12-29
+  - kind: proof
+    title: ".NET application publishing overview: Publish as framework-dependent"
+    url: https://learn.microsoft.com/en-us/dotnet/core/deploying/#publish-as-framework-dependent
+    look_for: "A framework-dependent app rolls forward to the latest patch that's available where it runs."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/dotnet-cli-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The app loads the runtime from the published folder, and other versions in runtimeconfig.json change nothing; both sources state their claims." }
+
+status: verified
