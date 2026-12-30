@@ -1,0 +1,78 @@
+id: mongodb-003
+roadmap: dotnet-developer
+node: mongodb
+concept: ttl-index-needs-a-date-value
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: MongoDB, version: "8.0" }, { name: MongoDB.Driver, version: "3.14" }] }
+
+stem: |
+  The Shop (.NET 10, MongoDB.Driver 3.14 with its default serialization, MongoDB 8.0)
+  should delete login sessions 24 hours after they were created. It runs the code below (a
+  fragment) once, without an error. A week later all sessions are still in the collection.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    await sessions.Indexes.CreateOneAsync(new CreateIndexModel<Session>(
+        Builders<Session>.IndexKeys.Ascending(s => s.CreatedAt),
+        new CreateIndexOptions { ExpireAfter = TimeSpan.FromHours(24) }));
+
+    public class Session
+    {
+        public required string Id { get; set; }
+        public required string UserId { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+
+options:
+  - { id: a, text: "The index covers only sessions that are saved after the index was created" }
+  - { id: b, text: "The time starts again whenever a request reads the session from the collection" }
+  - { id: c, text: "MongoDB removes expired documents only when a query comes across them" }
+  - { id: d, text: "The driver saves a `DateTimeOffset` as a document, and only dates can expire" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A TTL index expires only documents whose indexed field holds a date. MongoDB.Driver
+    saves a `DateTimeOffset` as a document by default, so such a session never expires.
+  details: |
+    Since version 3.0 the driver writes `CreatedAt` as a small document with the fields
+    `DateTime`, `Ticks` and `Offset`. MongoDB finds no date in the indexed field, so it
+    leaves the document alone. It doesn't report that anywhere.
+
+    Use a `DateTime` in UTC for the property, or put
+    `[BsonRepresentation(BsonType.DateTime)]` on it. The sessions that are already saved
+    keep their old form, so convert or delete them as well.
+
+    The other options describe a TTL index wrongly. It also covers documents that existed
+    before it, and it counts from the value of the field, not from the last read. A
+    background task looks for expired documents every 60 seconds, without waiting for a
+    query. So a session can stay a little longer than 24 hours, but not a week.
+
+sources:
+  - kind: proof
+    title: "MongoDB 8.0 manual: TTL Indexes, Expiration of Data"
+    url: https://www.mongodb.com/docs/v8.0/core/index-ttl/#expiration-of-data
+    look_for: "If the indexed field doesn't contain one or more date values, the document will not expire."
+    checked: 2026-12-30
+  - kind: proof
+    title: "MongoDB C# Driver: Upgrade to version 3.x, Version 3.0 breaking changes"
+    url: https://www.mongodb.com/docs/drivers/csharp/current/reference/upgrade/v3/#version-30-breaking-changes
+    look_for: "By default, the driver serializes DateTimeOffset values as BSON documents."
+    checked: 2026-12-30
+  - kind: proof
+    title: "MongoDB 8.0 manual: TTL Indexes, Timing of the Delete Operation"
+    url: https://www.mongodb.com/docs/v8.0/core/index-ttl/#timing-of-the-delete-operation
+    look_for: "The background task that removes expired documents runs every 60 seconds, so documents may remain for a while after they expire."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/mongodb-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that driver 3.14 saves a DateTimeOffset as a document, which never expires; the array that the blind solver remembers was the default of driver 2." }
+
+status: verified

@@ -1,0 +1,77 @@
+id: dynamodb-001
+roadmap: dotnet-developer
+node: dynamodb
+concept: dynamodb-limit-counts-before-the-filter
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Amazon DynamoDB }, { name: AWSSDK.DynamoDBv2, version: "4.1" }] }
+
+stem: |
+  A page of the Shop (.NET 10, AWSSDK.DynamoDBv2 4.1) should show the 10 newest open orders
+  of a customer. It sends the request below (a fragment) once. The table `Orders` has the
+  partition key `CustomerId` and the sort key `CreatedAt`, and each order has about 1 KB. A
+  customer has 40 open orders among 400, none of them changed today, but the page shows
+  only 2. Why?
+
+code:
+  lang: csharp
+  text: |
+    var response = await dynamoDb.QueryAsync(new QueryRequest
+    {
+        TableName = "Orders",
+        KeyConditionExpression = "CustomerId = :customer",
+        FilterExpression = "OrderStatus = :open",
+        ExpressionAttributeValues = new()
+        {
+            [":customer"] = new(customerId),
+            [":open"] = new("open"),
+        },
+        ScanIndexForward = false,
+        Limit = 10,
+    });
+
+options:
+  - { id: a, text: "One response holds at most 1 MB, and the other open orders don't fit into it" }
+  - { id: b, text: "A filter sees all matching orders only if `OrderStatus` has its own index" }
+  - { id: c, text: "The read is eventually consistent, so the response leaves out some orders" }
+  - { id: d, text: "DynamoDB reads 10 orders, and the filter then drops those that aren't open" }
+answer: d
+
+explanation:
+  takeaway: >-
+    In DynamoDB, `Limit` counts the items that are read, not the ones you get. The filter
+    runs afterwards, so a page can hold fewer matches, or none at all.
+  details: |
+    The request reads the 10 newest orders of the customer and keeps the 2 open ones. The
+    response has `ScannedCount = 10`, `Count = 2` and a `LastEvaluatedKey`, which says that
+    the query stopped early. To fill the page, send the request again with that key as
+    `ExclusiveStartKey`, until you have 10 open orders or get no key, and show the first 10.
+
+    That works, but you pay for reading every order that the filter drops. If the page is
+    used a lot, let the key do the filtering: add an index with `CustomerId` and a sort key
+    that starts with the status, such as `open#2026-12-30`.
+
+    Answer b is tempting because of that index. But a filter works without one, and an index
+    helps only if the query names it in `IndexName`. The limit of 1 MB exists too, but 10
+    orders of 1 KB are far below it.
+
+sources:
+  - kind: proof
+    title: "DynamoDB Developer Guide: Limiting the number of items in the result set"
+    url: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Other.html#Query.Limit
+    look_for: "Limit is the number of items the query reads; with a filter expression, DynamoDB reads up to that many items and returns only those that match, even if more items would have matched."
+    checked: 2026-12-30
+  - kind: proof
+    title: "DynamoDB Developer Guide: Filter expressions for the Query operation"
+    url: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html
+    look_for: "A filter expression is applied after a Query finishes but before the results are returned, so the Query consumes the same read capacity with or without it."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/dynamodb-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that Limit counts the items read before the filter, which the developer guide states with an example, and that an index changes nothing unless the query names it." }
+
+status: verified

@@ -1,0 +1,60 @@
+id: sql-server-002
+roadmap: dotnet-developer
+node: sql-server
+concept: read-committed-readers-wait-for-writers
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: SQL Server, version: "2025" }] }
+
+stem: |
+  An import in the Shop changes the prices of all products in one transaction, which takes
+  two minutes. During that time the product pages don't load: their queries wait until the
+  import commits. The database runs on SQL Server 2025 and was created with
+  `CREATE DATABASE Shop`, without further options. The pages use the default isolation
+  level. Which change lets the pages load at once, and with committed prices only?
+
+options:
+  - { id: a, text: "Add `WITH (NOLOCK)` to the queries of the pages, so that they ask for no row locks" }
+  - { id: b, text: "Set `ALLOW_SNAPSHOT_ISOLATION` to `ON` for the database, so that rows are versioned" }
+  - { id: c, text: "Run the queries of the pages under `REPEATABLE READ`, so that prices don't change" }
+  - { id: d, text: "Set `READ_COMMITTED_SNAPSHOT` to `ON` for the database, so that rows are versioned" }
+answer: d
+
+explanation:
+  takeaway: >-
+    By default, a reader in SQL Server waits for rows that another transaction has changed.
+    With `READ_COMMITTED_SNAPSHOT` it reads the last committed version instead.
+  details: |
+    Under the default level, `READ COMMITTED`, a query takes shared locks, and these have to
+    wait for the locks of the import. `READ_COMMITTED_SNAPSHOT` keeps the level but changes
+    how it works: each statement sees the data that was committed when it started. The pages
+    show the old prices until the import commits. Azure SQL Database works like this by
+    default, SQL Server doesn't.
+
+    The tempting answer b turns on row versions too, but only transactions that ask for the
+    isolation level `SNAPSHOT` read them. The pages would still wait. `NOLOCK` doesn't wait,
+    but it shows prices that may be rolled back. `REPEATABLE READ` holds its locks even
+    longer.
+
+    While the option is being changed, no other connection may be open in the database.
+
+sources:
+  - kind: proof
+    title: "SET TRANSACTION ISOLATION LEVEL (Transact-SQL): READ COMMITTED"
+    url: https://learn.microsoft.com/sql/t-sql/statements/set-transaction-isolation-level-transact-sql?view=sql-server-ver17#read-committed
+    look_for: "With READ_COMMITTED_SNAPSHOT OFF, the default on SQL Server, shared locks block a statement from reading rows that other transactions have modified; with ON, each statement gets a consistent snapshot of the data as of its start."
+    checked: 2026-12-30
+  - kind: proof
+    title: "SET TRANSACTION ISOLATION LEVEL (Transact-SQL): SNAPSHOT"
+    url: https://learn.microsoft.com/sql/t-sql/statements/set-transaction-isolation-level-transact-sql?view=sql-server-ver17#snapshot
+    look_for: "ALLOW_SNAPSHOT_ISOLATION must be ON before you can start a transaction that uses the SNAPSHOT isolation level."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/sql-server-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that ALLOW_SNAPSHOT_ISOLATION, the strongest wrong option, helps only transactions that ask for SNAPSHOT, and that READ_COMMITTED_SNAPSHOT is off by default on SQL Server." }
+
+status: verified

@@ -1,0 +1,68 @@
+id: elasticsearch-001
+roadmap: dotnet-developer
+node: elasticsearch
+concept: search-sees-only-refreshed-documents
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Elasticsearch, version: "9.6" }, { name: Elastic.Clients.Elasticsearch, version: "9.6" }] }
+
+stem: |
+  An employee adds a product to the Shop (.NET 10, Elastic.Clients.Elasticsearch 9.6,
+  Elasticsearch 9.6). The code below, a fragment of the page's handler, saves it and
+  redirects to the product list, which searches the same index. The index has default
+  settings and is searched all the time. The new product is usually missing from the list,
+  until the page is loaded again. Which change makes the list show it right away?
+
+code:
+  lang: csharp
+  text: |
+    await client.IndexAsync(product, i => i
+        .Index("products")
+        .Id(product.Id));
+    return RedirectToPage("List");
+
+options:
+  - { id: a, text: "Add `.Refresh(Refresh.WaitFor)`, so that the call returns after the next refresh" }
+  - { id: b, text: "Add `.WaitForActiveShards(\"all\")`, so that the list finds it on every copy" }
+  - { id: c, text: "Set `number_of_replicas` to 0, so that the list can't read an older copy" }
+  - { id: d, text: "Call `Indices.FlushAsync(\"products\")` next, so that the list reads it from the disk" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Elasticsearch searches see a new document only after the next refresh, by default within
+    about a second. `Refresh.WaitFor` makes a write wait for that refresh.
+  details: |
+    `IndexAsync` returns when the product is stored, not when it can be found. Until the
+    next refresh, a search works on the older state of the index. `GetAsync` with the id
+    returns the product at once, which makes this easy to miss.
+
+    With `Refresh.WaitFor` the save takes up to about a second longer, which is fine for a
+    person who saves a form. `Refresh.True` forces a refresh instead, and many small forced
+    refreshes slow down indexing and searching. For an import, use neither.
+
+    The tempting answers b and c are about replicas. The delay is there with a single copy
+    as well, because each copy makes new documents visible only when it refreshes. The
+    flush in d is about recovery after a crash: it does a Lucene commit and starts a new
+    translog. Searches still don't see the product until the next refresh.
+
+sources:
+  - kind: proof
+    title: "Elasticsearch: The refresh parameter"
+    url: https://www.elastic.co/docs/reference/elasticsearch/rest-apis/refresh-parameter
+    look_for: "wait_for waits for the changes to be made visible by a refresh before replying, without forcing an immediate refresh; true refreshes at once, with a cost for indexing and search."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Elasticsearch: Near real-time search"
+    url: https://www.elastic.co/docs/manage-data/data-store/near-real-time-search
+    look_for: "By default, indices that are searched are refreshed every second, so document changes aren't visible to search immediately."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/elasticsearch-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only a refresh makes the product visible and that a flush doesn't, as the check shows. The first audit failed for options that gave the answer away and a loose sentence on flush." }
+
+status: verified

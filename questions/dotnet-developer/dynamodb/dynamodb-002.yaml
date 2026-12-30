@@ -1,0 +1,70 @@
+id: dynamodb-002
+roadmap: dotnet-developer
+node: dynamodb
+concept: dynamodb-condition-checks-in-the-write
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Amazon DynamoDB }, { name: AWSSDK.DynamoDBv2, version: "4.1" }] }
+
+stem: |
+  The Shop (.NET 10, AWSSDK.DynamoDBv2 4.1) takes one piece from the stock with the code
+  below (a fragment), and accepts an order when the code returns true. Two customers
+  ordered the last kettle at the same moment. Both orders were accepted, and the item now
+  has the quantity -1. Which change lets only one of the two requests return true?
+
+code:
+  lang: csharp
+  text: |
+    var stock = await dynamoDb.GetItemAsync("Stock", key);
+    if (int.Parse(stock.Item["Quantity"].N) < 1) return false;
+
+    await dynamoDb.UpdateItemAsync(new UpdateItemRequest
+    {
+        TableName = "Stock",
+        Key = key,
+        UpdateExpression = "SET Quantity = Quantity - :one",
+        ExpressionAttributeValues = new() { [":one"] = new() { N = "1" } },
+    });
+    return true;
+
+options:
+  - { id: a, text: "Read the item with `ConsistentRead = true`, so that both see the latest quantity" }
+  - { id: b, text: "Give the update the condition `Quantity >= :one`, and return false if it fails" }
+  - { id: c, text: "Use `ADD Quantity :minusOne` in the update, which is atomic, unlike `SET`" }
+  - { id: d, text: "Save the new quantity with `PutItemAsync`, so that it's computed only once" }
+answer: b
+
+explanation:
+  takeaway: >-
+    What you read may be out of date when you write. A condition on the write is checked
+    against the current item, as part of the same operation.
+  details: |
+    Both requests read the quantity 1 before either of them wrote. Then both subtracted 1.
+    With `ConditionExpression = "Quantity >= :one"` DynamoDB checks and changes the item in
+    one step. The second request gets a `ConditionalCheckFailedException`, which the code
+    catches to return false. The read before it is no longer needed.
+
+    The tempting answer a doesn't help: a strongly consistent read returns the latest
+    quantity, but the other request can still change it a moment later. `SET` with a
+    calculation is as atomic as `ADD`. Neither of them loses an update, and neither knows
+    that the stock must not go below 0. With `PutItemAsync` both requests would save 0, and
+    both would return true.
+
+    If the order must be saved together with the stock, `TransactWriteItems` takes the same
+    condition.
+
+sources:
+  - kind: proof
+    title: "DynamoDB Developer Guide: Conditional writes"
+    url: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html#WorkingWithItems.ConditionalUpdate
+    look_for: "A conditional write succeeds only if the item meets the expected conditions, which are checked against its most recently updated version; it helps when multiple users modify the same item."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/dynamodb-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only the condition is checked in the same step as the write; ADD and SET are equally atomic and neither stops at 0." }
+
+status: verified
