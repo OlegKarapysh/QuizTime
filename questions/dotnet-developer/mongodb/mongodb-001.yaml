@@ -1,0 +1,68 @@
+id: mongodb-001
+roadmap: dotnet-developer
+node: mongodb
+concept: replace-writes-back-the-whole-document
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: MongoDB, version: "8.0" }, { name: MongoDB.Driver, version: "3.14" }] }
+
+stem: |
+  The Shop (.NET 10, MongoDB.Driver 3.14) keeps its orders in one MongoDB 8.0 server. The
+  code below (a fragment) marks an order as paid. Another request changes the delivery
+  address in the same way: it loads the order, sets `Address` and calls `ReplaceOneAsync`.
+  When both requests come at nearly the same time, both succeed, but sometimes the order
+  still has the old address afterwards. Why?
+
+code:
+  lang: csharp
+  text: |
+    var order = await orders.Find(o => o.Id == id).SingleAsync();
+    order.Status = "paid";
+    await orders.ReplaceOneAsync(o => o.Id == id, order);
+
+options:
+  - { id: a, text: "MongoDB accepts one write per document at a time and drops the other one silently" }
+  - { id: b, text: "The payment request wrote back the whole order, with the address it had loaded" }
+  - { id: c, text: "The driver writes only changed properties, and it missed the change of `Address`" }
+  - { id: d, text: "The payment request read from a copy of the data without the new address yet" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `ReplaceOneAsync` writes the whole document as your code has it, and so overwrites what
+    others changed since you loaded it. Update only the fields you mean to change.
+  details: |
+    Both requests loaded the order with the old address. One saved the new address. Then
+    the payment request replaced the document with its own copy, which had the status `paid`
+    and the old address. In the other order, the status would be lost.
+
+    Name the field instead, and there is nothing to load:
+    `orders.UpdateOneAsync(o => o.Id == id, Builders<Order>.Update.Set(o => o.Status, "paid"))`.
+    If the new values depend on the whole order, add a version field. Put the version you
+    loaded in the filter of the replace, save the order with the next one, and check
+    `MatchedCount`.
+
+    The tempting answer a is wrong: MongoDB carries out both writes, one after the other.
+    The driver doesn't track changes as EF Core does, so c describes something that it
+    doesn't do. And a single server has no other copy to read from.
+
+sources:
+  - kind: proof
+    title: "MongoDB C# Driver: Replace One Document"
+    url: https://www.mongodb.com/docs/drivers/csharp/current/crud/replace/#replace-documents
+    look_for: "ReplaceOne and ReplaceOneAsync remove all fields except _id from the first matching document and insert the fields and values you specify."
+    checked: 2026-12-30
+  - kind: proof
+    title: "MongoDB 8.0 manual: Atomicity and Transactions"
+    url: https://www.mongodb.com/docs/v8.0/core/write-operations-atomicity/
+    look_for: "Write operations are atomic on the level of a single document; to avoid conflicts between concurrent updates, put the expected current value in the filter."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/mongodb-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the replace sends the whole document with the old address and that MongoDB carries out both writes; the version field advice now says to save the next version." }
+
+status: verified

@@ -1,0 +1,74 @@
+id: mongodb-004
+roadmap: dotnet-developer
+node: mongodb
+concept: operation-without-session-skips-the-transaction
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: MongoDB, version: "8.0" }, { name: MongoDB.Driver, version: "3.14" }] }
+
+stem: |
+  The Shop (.NET 10, MongoDB.Driver 3.14, a MongoDB 8.0 replica set) places orders with the
+  code below (a fragment). When an order with the same id exists already, `InsertOneAsync`
+  throws and the `catch` block runs. But the stock has gone down all the same. Which change
+  makes sure that the stock goes down only when the order is saved?
+
+code:
+  lang: csharp
+  text: |
+    using var session = await client.StartSessionAsync();
+    session.StartTransaction();
+    try
+    {
+        await stock.UpdateOneAsync(
+            s => s.Id == order.ProductId,
+            Builders<Stock>.Update.Inc(s => s.Quantity, -order.Quantity));
+        await orders.InsertOneAsync(session, order);
+        await session.CommitTransactionAsync();
+    }
+    catch
+    {
+        await session.AbortTransactionAsync();
+        throw;
+    }
+
+options:
+  - { id: a, text: "Start the transaction with write concern `WMajority`, so that all servers undo it" }
+  - { id: b, text: "Run the two calls in `WithTransactionAsync`, so that the driver undoes a failure" }
+  - { id: c, text: "Pass `session` to `UpdateOneAsync` as well, so that it's part of the transaction" }
+  - { id: d, text: "Start the transaction with read concern `Snapshot`, so that the update can be undone" }
+answer: c
+
+explanation:
+  takeaway: >-
+    In MongoDB a transaction covers only the operations that get its session. A call without
+    the session takes effect at once, and an abort doesn't undo it.
+  details: |
+    `StartTransaction` belongs to the `session` object, not to the client or the collection.
+    `UpdateOneAsync` was called without it, so the driver sent it as an ordinary write, which
+    took effect at once. The abort can't undo a write that isn't part of the transaction.
+
+    Every method of `IMongoCollection` that can take part in a transaction has an overload
+    with the session as its first parameter. The compiler can't tell you that you forgot
+    it, so look for it in reviews. Reads need it too, otherwise they don't see what the
+    transaction has written so far.
+
+    The tempting answer b is good advice for another reason: `WithTransactionAsync` commits,
+    aborts and retries for you. But it hands the session to your callback, and each call in
+    there must still pass it on. Read and write concerns apply to the transaction, and this
+    update isn't in it.
+
+sources:
+  - kind: proof
+    title: "MongoDB 8.0 manual: Transactions and Sessions"
+    url: https://www.mongodb.com/docs/v8.0/core/transactions/#transactions-and-sessions
+    look_for: "Transactions are associated with a session, and when using the drivers, each operation in the transaction must be associated with the session."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/mongodb-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the update without the session isn't part of the transaction, and that WithTransactionAsync doesn't change that. The first audit failed because the stem didn't call the code a fragment." }
+
+status: verified

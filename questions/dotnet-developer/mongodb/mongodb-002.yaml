@@ -1,0 +1,66 @@
+id: mongodb-002
+roadmap: dotnet-developer
+node: mongodb
+concept: index-keys-equality-sort-range
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: MongoDB, version: "8.0" }, { name: MongoDB.Driver, version: "3.14" }] }
+
+stem: |
+  A page of the Shop (.NET 10, MongoDB.Driver 3.14, MongoDB 8.0) shows the newest large
+  orders of one customer with the query below (a fragment). The collection has 5 million
+  orders, and some customers have 50,000. The query needs an index with which MongoDB
+  doesn't have to sort the orders in memory and doesn't go through the orders of other
+  customers. Which one?
+
+code:
+  lang: csharp
+  text: |
+    var page = await orders
+        .Find(o => o.CustomerId == customerId && o.Total >= 100)
+        .SortByDescending(o => o.CreatedAt)
+        .Limit(20)
+        .ToListAsync();
+
+options:
+  - { id: a, text: "`{ CustomerId: 1, CreatedAt: -1, Total: 1 }`" }
+  - { id: b, text: "`{ CustomerId: 1, Total: 1, CreatedAt: -1 }`" }
+  - { id: c, text: "`{ CreatedAt: -1, CustomerId: 1, Total: 1 }`" }
+  - { id: d, text: "`{ Total: 1, CustomerId: 1, CreatedAt: -1 }`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Order the keys of a compound index by equality, sort, range: first the fields compared
+    with one value, then the sort field, then the fields with a range.
+  details: |
+    An index is one sorted list. With a, all entries of a customer are next to each other,
+    already ordered by date. MongoDB starts at the newest one, skips those with a small
+    total, and stops after 20 matches.
+
+    The tempting answer b reads only entries that match, because it puts both conditions
+    first. But the entries of a customer are then ordered by total, and by date only within
+    the same total. MongoDB has to collect all matches and sort them before it knows the
+    newest 20. With d the range comes first, which leads to the same sort.
+
+    With c the entries are in the right order for the sort, but the customers are mixed. For
+    a customer without recent orders MongoDB goes through many entries of others.
+
+    This is a guideline: if a range leaves very few documents, putting it before the
+    sort field can be faster.
+
+sources:
+  - kind: proof
+    title: "MongoDB 8.0 manual: The ESR (Equality, Sort, Range) Guideline"
+    url: https://www.mongodb.com/docs/v8.0/tutorial/equality-sort-range-guideline/#sort
+    look_for: "Equality fields come first; to avoid in-memory sorts, put sort fields before range fields; a very selective range may go before the sort fields."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/mongodb-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked out all four plans alone: only a needs no sort and stays with one customer. The guideline page states the order and its exception for a very selective range." }
+
+status: verified
