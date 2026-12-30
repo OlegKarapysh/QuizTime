@@ -74,6 +74,6 @@ verification:
   method: run
   check: checks/testcontainers-003/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
-  audit: { verdict: pass, date: 2026-12-30, notes: "Second audit, after the explanation said that Docker's proxy accepts early only by default. The reviewer read the check and the docs at tag 4.17.0: only the request to /health waits for the app." }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Third audit, after the check got a server without gaps and counted a reset while connecting. The reviewer read the check and the docs: only the request to /health waits for the app." }
 
 status: verified

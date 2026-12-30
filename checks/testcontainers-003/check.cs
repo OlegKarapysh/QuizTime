@@ -8,6 +8,7 @@
 // container must wait until the service listens.
 
 using System.Diagnostics;
+using System.Net.Sockets;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 
@@ -20,13 +21,15 @@ try
     await File.WriteAllTextAsync(Path.Combine(folder, "serve.sh"), """
         echo Starting
         sleep 3
-        while true; do
-          printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]' | nc -l -p 8080 > /dev/null
-        done
+        exec nc -lk -p 8080 -e sh /answer.sh
+        """);
+    await File.WriteAllTextAsync(Path.Combine(folder, "answer.sh"), """
+        while read -r line && [ ${#line} -gt 1 ]; do :; done
+        printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]'
         """);
     await File.WriteAllTextAsync(Path.Combine(folder, "Dockerfile"), """
         FROM redis:8.4-alpine
-        COPY serve.sh /serve.sh
+        COPY serve.sh answer.sh /
         ENTRYPOINT ["sh", "/serve.sh"]
         """);
     Docker("build", "-q", "-t", catalogImage, folder);
@@ -71,8 +74,10 @@ static async Task<string> OutcomeAsync(Func<Task<string>> run)
     {
         return "not started after 10 seconds";
     }
-    catch (HttpRequestException exception) when (exception.InnerException is IOException)
+    catch (HttpRequestException exception) when (exception.InnerException is IOException or SocketException { SocketErrorCode: SocketError.ConnectionReset })
     {
+        // Docker's proxy closes the connection after accepting it, which can also surface while the client still connects.
+        // A refused connection is something else, and must not count.
         return "connection closed";
     }
 }
