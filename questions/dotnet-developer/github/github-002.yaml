@@ -1,0 +1,69 @@
+id: github-002
+roadmap: dotnet-developer
+node: github
+concept: codeowners-last-match-wins
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: GitHub }] }
+
+stem: |
+  The Shop's repository on GitHub has the file `.github/CODEOWNERS` below on `main`. All
+  three teams are visible and have write access, and GitHub shows no errors in the file. A
+  pull request into `main` changes only `src/Billing/Invoice.cs`. GitHub asks
+  `@shop-org/dotnet-team` for a review, but not `@shop-org/billing-team`. Why?
+
+code:
+  lang: text
+  text: |
+    /src/Billing/   @shop-org/billing-team
+    /src/Orders/    @shop-org/orders-team
+    *.cs            @shop-org/dotnet-team
+
+options:
+  - { id: a, text: "A pattern for a file type, like `*.cs`, wins over a pattern for a folder" }
+  - { id: b, text: "`/src/Billing/` stands for the folder itself, but not for the files inside it" }
+  - { id: c, text: "GitHub looks for `/src/Billing/` inside `.github/`, next to the CODEOWNERS file" }
+  - { id: d, text: "`*.cs` is the last line that matches the file, so the lines before don't count" }
+answer: d
+
+explanation:
+  takeaway: >-
+    In CODEOWNERS, the last line that matches a file decides alone. Put general patterns
+    first and the special ones after them.
+  details: |
+    `src/Billing/Invoice.cs` matches two lines: `/src/Billing/` and `*.cs`. GitHub takes the
+    owners from the last of them, and doesn't add those of the first.
+
+    a is tempting, because it leads to the same result here. But the order decides, not the
+    kind of pattern: with `*.cs` in the first line, GitHub would ask the Billing team. b is
+    wrong, because `/src/Billing/` covers the files in the folder and in its subfolders. c is
+    wrong, because a path that starts with `/` begins at the root of the repository.
+
+    So move `*.cs` to the top. If GitHub should ask both teams, write both on one line:
+    `/src/Billing/ @shop-org/billing-team @shop-org/dotnet-team`. If `main` requires a review
+    from code owners, the approval of one of the two teams is then enough.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Example of a CODEOWNERS file"
+    url: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#example-of-a-codeowners-file
+    look_for: "Order is important: the last matching pattern takes the most precedence. A folder pattern such as /build/logs/ covers the folder at the root of the repository with its subdirectories."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: CODEOWNERS syntax"
+    url: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-syntax
+    look_for: "To give one pattern several code owners, put all of them on the same line; otherwise the pattern matches only the last mentioned owner."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: CODEOWNERS and branch protection"
+    url: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-and-branch-protection
+    look_for: "When reviews from code owners are required, an approval from any of the owners is sufficient."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed in GitHub's docs that the last matching pattern decides, and that a folder pattern covers its files and starts at the root of the repository." }
+
+status: verified

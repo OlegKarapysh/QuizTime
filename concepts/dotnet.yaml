@@ -1025,6 +1025,26 @@
   area: "Tools, DevOps & cloud"
   nodes: [docker]
 
+- id: squash-merge-forgets-the-branch-commits
+  idea: "A squash merge puts one new commit on the target branch, not linked to the branch's own commits, so the next pull request of that branch shows them again and tends to conflict"
+  area: "Tools, DevOps & cloud"
+  nodes: [github, git]
+
+- id: codeowners-last-match-wins
+  idea: "In CODEOWNERS the last pattern that matches a file decides alone, so a general pattern at the end takes over from the specific ones before it"
+  area: "Tools, DevOps & cloud"
+  nodes: [github]
+
+- id: skipped-required-check-stays-pending
+  idea: "A workflow skipped by a path filter leaves its required check pending and blocks the merge, while a job skipped by its if condition counts as successful"
+  area: "Tools, DevOps & cloud"
+  nodes: [github, github-actions]
+
+- id: pushed-secret-stays-in-the-history
+  idea: "A secret that was pushed must be revoked, because a commit that deletes it leaves it in the history, and clones and forks keep it even after a rewrite"
+  area: "Tools, DevOps & cloud"
+  nodes: [github]
+
 - id: nvarchar-parameter-scans-a-varchar-index
   idea: "A .NET string goes to SQL Server as nvarchar; compared with a varchar column it converts the column, which can turn an index seek into a scan"
   area: "Tools, DevOps & cloud"

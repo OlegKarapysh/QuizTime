@@ -1,0 +1,76 @@
+id: github-003
+roadmap: dotnet-developer
+node: github
+concept: skipped-required-check-stays-pending
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: GitHub }] }
+
+stem: |
+  On GitHub, the Shop's repository has a rule: a pull request into `main` can be merged only
+  when the check `build` has passed. The workflow below (a fragment) contains that job. Pull
+  requests that change code in `src` are merged without problems. But a pull request that
+  changes only `README.md` can't be merged. A day later, GitHub still shows "Waiting for
+  status to be reported" for `build`. Why?
+
+code:
+  lang: yaml
+  text: |
+    name: ci
+    on:
+      pull_request:
+        paths: ["src/**"]
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        # the steps build and test the solution
+
+options:
+  - { id: a, text: "The `paths` filter kept the workflow from starting, so `build` has no result" }
+  - { id: b, text: "The `paths` filter skipped only the job, and a skipped job counts as failed" }
+  - { id: c, text: "The rule must name the workflow `ci`, because `build` is only one of its jobs" }
+  - { id: d, text: "The rule needs a result from `main`, and the workflow never runs on that branch" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A workflow skipped by a path filter reports nothing, so its required check stays pending
+    and blocks the merge. Don't filter a workflow that has a required check.
+  details: |
+    No changed file matches `src/**`, so GitHub doesn't start the workflow. The rule still
+    waits for a result of `build`, and nothing sends one.
+
+    b is tempting, but it describes something else. If a job has an `if` and the condition is
+    false, the workflow runs, and GitHub reports the skipped job as successful. Such a pull
+    request can be merged. With c or d, the pull requests that change code couldn't be merged
+    either.
+
+    The simplest fix is to remove `paths`, so that `build` runs for every pull request. To
+    save time, let a first job find out which files changed, and give `build` an `if` that
+    reads the result. Then require the first job too: when it fails, `build` is skipped, and
+    that may not block the merge.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Handling skipped but required checks"
+    url: https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks
+    look_for: "Checks of a workflow skipped by path filtering stay pending and block merging; a job skipped by a conditional reports success; a job that depends on a failed job is skipped and may not block merging."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Example of a required check with a path filter"
+    url: https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#example
+    look_for: "A pull request without a file in the filtered folder doesn't trigger the workflow; if build is required, it is blocked with \"Waiting for status to be reported\"."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Using conditions to control job execution"
+    url: https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions
+    look_for: "A skipped job reports its status as Success and doesn't prevent a pull request from merging, even if it is a required check."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed in GitHub's docs that a workflow skipped by a path filter leaves its check pending, while a job skipped by a condition reports success." }
+
+status: verified
