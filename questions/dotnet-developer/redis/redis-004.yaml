@@ -1,0 +1,68 @@
+id: redis-004
+roadmap: dotnet-developer
+node: redis
+concept: redis-read-then-write-is-a-race
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Redis, version: "8.4" }, { name: StackExchange.Redis, version: "3.6" }] }
+
+stem: |
+  For a sale, the Shop API (.NET 10, StackExchange.Redis 3.6) keeps the stock of a product
+  as a number in Redis 8.4. The code is the body of the method that sells one item. The API
+  runs on three servers. In the first minute it sold 108 items, although the stock was 100.
+  Which change makes sure that no more than 100 are sold?
+
+code:
+  lang: csharp
+  text: |
+    var left = (int)await db.StringGetAsync("stock:sku-1");
+    if (left <= 0) return false;
+
+    await db.StringSetAsync("stock:sku-1", left - 1);
+    return true;
+
+options:
+  - { id: a, text: "Let each server run the method for one request at a time, with a `SemaphoreSlim`" }
+  - { id: b, text: "Read with `CommandFlags.DemandMaster`, so that the number comes from the primary" }
+  - { id: c, text: "Call `StringDecrementAsync` first, and return `false` if the result is negative" }
+  - { id: d, text: "Read the number again after the write, and return `false` if it isn't `left - 1`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Between a read and the write that depends on it, other clients can change the value.
+    Let Redis do both in one atomic command, such as `DECR`.
+  details: |
+    Two requests that both read 5 both write 4: two items are sold, and the stock drops by
+    one. `StringDecrementAsync` sends `DECR`, which reads, subtracts and writes as one step,
+    so every request gets a different result. The first 100 get 99 to 0 and sell; all later
+    ones get a negative number and refuse.
+
+    The number stays below 0 then. If that matters, add the item back, or check and
+    decrement in one Lua script.
+
+    The tempting answer a orders the requests of one server, but the three servers still
+    race with each other. Reading from the primary gives the newest number, which can be
+    outdated a moment later. A second read, as in d, may show another request's write, or
+    miss a conflict: two requests that both wrote 4 both find 4.
+
+sources:
+  - kind: proof
+    title: "Redis: Strings, Strings as counters"
+    url: https://redis.io/docs/latest/develop/data-types/strings/#strings-as-counters
+    look_for: "INCR and similar commands such as DECR are atomic: clients that call them on the same key at the same time never read the same old value and overwrite each other's change."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Redis commands: DECR"
+    url: https://redis.io/docs/latest/commands/decr/
+    look_for: "Decrements the number stored at key by one and returns the value after the decrement."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/redis-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked the answer out alone and read the check: only DECR sells exactly 100 in all rounds; the Redis pages state that INCR and DECR are atomic and return the new value." }
+
+status: verified

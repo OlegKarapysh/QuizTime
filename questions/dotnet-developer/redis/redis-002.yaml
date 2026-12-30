@@ -1,0 +1,62 @@
+id: redis-002
+roadmap: dotnet-developer
+node: redis
+concept: full-redis-refuses-writes-by-default
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Redis, version: "8.4" }, { name: StackExchange.Redis, version: "3.6" }] }
+
+stem: |
+  The Shop (.NET 10, StackExchange.Redis 3.6) uses a Redis 8.4 container only as a cache.
+  It's started with the command below, and every entry expires after 24 hours. On busy days
+  each write fails with `OOM command not allowed when used memory > 'maxmemory'`, while
+  reads still work. Which setting, added to the command, lets the Shop go on caching?
+
+code:
+  lang: shell
+  text: |
+    docker run -d -p 6379:6379 redis:8.4-alpine --maxmemory 256mb
+
+options:
+  - { id: a, text: "`--maxmemory-policy allkeys-lru`, so that Redis evicts keys to make room" }
+  - { id: b, text: "`--activedefrag yes`, so that Redis gives fragmented memory back while it runs" }
+  - { id: c, text: "`--lazyfree-lazy-expire yes`, so that Redis frees expired keys in the background" }
+  - { id: d, text: "`--save \"\"`, so that Redis no longer needs memory for snapshots of its data" }
+answer: a
+
+explanation:
+  takeaway: >-
+    By default Redis evicts nothing. When it reaches `maxmemory`, it refuses commands that
+    add data, until an eviction policy allows it to drop keys.
+  details: |
+    The default of `maxmemory-policy` is `noeviction`. That's right for data that must not
+    disappear, but a cache should lose old entries instead of refusing new ones.
+    `allkeys-lru` evicts the keys that were used least recently, and Redis recommends it when
+    some keys are read far more often than others. The `volatile-` policies evict only keys
+    with an expiry, which would work here as well.
+
+    The expiry of 24 hours doesn't help on a busy day, because the entries that fill the
+    memory aren't old enough yet. For the same reason the tempting answer c changes nothing:
+    it only decides how keys are freed that have already expired. The entries take up the
+    memory, not fragmentation or snapshots.
+
+sources:
+  - kind: proof
+    title: "Redis: Key eviction, Eviction policies"
+    url: https://redis.io/docs/latest/develop/reference/eviction/#eviction-policies
+    look_for: "With noeviction, Redis returns an error for commands that add data once maxmemory is reached, while reads still work; allkeys-lru evicts the least recently used keys."
+    checked: 2026-12-30
+  - kind: proof
+    title: "redis.conf of Redis 8.4: Maxmemory policy"
+    url: https://github.com/redis/redis/blob/8.4.0/redis.conf#L1153-L1180
+    look_for: "noeviction doesn't evict anything and returns an error on write operations; the default is maxmemory-policy noeviction."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/redis-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Second audit, after redis.conf 8.4 was added as proof that noeviction is the default. The reviewer read both pages and the check: only an eviction policy lets all writes succeed." }
+
+status: verified
