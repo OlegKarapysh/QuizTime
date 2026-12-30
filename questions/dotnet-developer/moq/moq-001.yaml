@@ -1,0 +1,84 @@
+id: moq-001
+roadmap: dotnet-developer
+node: moq
+concept: unmatched-call-gets-a-default
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Moq, version: "4.21" }] }
+
+stem: |
+  A unit test of the Shop (.NET 10, xUnit, Moq 4.21) is red with `Expected: 19.98` and
+  `Actual: 0`. The code shows the body of the test and the class that it tests.
+  Why is the total 0?
+
+code:
+  lang: csharp
+  text: |
+    var prices = new Mock<IPriceApi>();
+    prices.Setup(p => p.GetPriceAsync("sku-1", CancellationToken.None)).ReturnsAsync(9.99m);
+
+    var total = await new Checkout(prices.Object).TotalAsync("sku-1", 2, CancellationToken.None);
+
+    Assert.Equal(19.98m, total);
+
+    public class Checkout(IPriceApi prices)
+    {
+        public async Task<decimal> TotalAsync(string sku, int quantity, CancellationToken token)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            return quantity * await prices.GetPriceAsync(sku, timeout.Token);
+        }
+    }
+
+options:
+  - { id: a, text: "`IPriceApi` is an interface, so the mock runs its setups only with `CallBase = true`" }
+  - { id: b, text: "`ReturnsAsync` completes the task later, so `Checkout` reads the price too early" }
+  - { id: c, text: "`Checkout` passes another token than the setup names, so Moq returns a default value" }
+  - { id: d, text: "`GetPriceAsync` returns a value type, which a mock always leaves at its default" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A loose mock, the default, doesn't fail on a call that matches no setup. It returns a
+    default value: here a completed task with 0.
+  details: |
+    A setup applies only to calls with matching arguments. This one names
+    `CancellationToken.None`, but `Checkout` calls the API with the token of its own
+    `CancellationTokenSource`. The two tokens aren't equal, so the setup is skipped
+    without a word.
+
+    `It.IsAny<CancellationToken>()` in the setup fixes the test. A mock created with
+    `MockBehavior.Strict` would have named the problem: it throws at any call without a
+    matching setup.
+
+    The tempting answer b blames the asynchronous code, but `ReturnsAsync` returns a task
+    that already holds the price. The call never got that far. `CallBase` lets a mock run
+    a real implementation for calls that match no setup; a setup that matches works
+    without it. And a `decimal` result is fine as soon as the setup matches.
+
+sources:
+  - kind: proof
+    title: "Moq Quickstart: Customizing Mock Behavior"
+    url: https://github.com/devlooped/moq/wiki/Quickstart#user-content-customizing-mock-behavior
+    look_for: "The default Loose mock never throws and returns default values if no expectation is set for a member; a Strict mock raises an exception for anything without a corresponding expectation."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Moq Quickstart: Matching Arguments"
+    url: https://github.com/devlooped/moq/wiki/Quickstart#user-content-matching-arguments
+    look_for: "The first example, commented 'any value', uses It.IsAny<string>() to set up a method for every argument."
+    checked: 2026-12-30
+  - kind: further
+    title: "Moq 4.21 source: ConstantMatcher"
+    url: https://github.com/devlooped/moq/blob/v4.21.0/src/Moq/Matchers/ConstantMatcher.cs#L20-L25
+    look_for: "For a plain value in a setup, Matches compares it with the argument of the call through object.Equals."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/moq-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Third audit, after a source note claimed more than its page says. The reviewer read the check, the quickstart and ConstantMatcher in Moq 4.21: another token matches no setup, so the default 0 comes back." }
+
+status: verified

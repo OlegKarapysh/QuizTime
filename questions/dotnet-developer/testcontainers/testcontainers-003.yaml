@@ -1,0 +1,79 @@
+id: testcontainers-003
+roadmap: dotnet-developer
+node: testcontainers
+concept: started-container-is-not-ready
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Testcontainers for .NET, version: "4.17" }] }
+
+stem: |
+  An integration test of the Shop (.NET 10, Testcontainers for .NET 4.17) starts the
+  catalog service from an image without a `HEALTHCHECK`; the code is a fragment. The
+  service logs `Starting`, loads its products for a few seconds and only then listens on
+  port 8080, where `/health` answers with 200. The first request of the test fails, because
+  the connection is closed. Which wait strategy, passed to `WithWaitStrategy`, makes the
+  test reliable?
+
+code:
+  lang: csharp
+  text: |
+    await using var catalog = new ContainerBuilder(catalogImage)
+        .WithPortBinding(8080, true)
+        .Build();
+    await catalog.StartAsync();
+
+    using var http = new HttpClient();
+    var port = catalog.GetMappedPublicPort(8080);
+    var products = await http.GetStringAsync($"http://{catalog.Hostname}:{port}/products");
+
+options:
+  - { id: a, text: "`UntilExternalTcpPortIsAvailable`, which waits until the mapped port accepts connections" }
+  - { id: b, text: "`UntilHttpRequestIsSucceeded`, which waits until `/health` on port 8080 answers with 200" }
+  - { id: c, text: "`UntilMessageIsLogged`, which waits until `Starting` shows up in the log of the container" }
+  - { id: d, text: "`UntilContainerIsHealthy`, which waits until Docker reports the container as healthy" }
+answer: b
+
+explanation:
+  takeaway: >-
+    By default `StartAsync` waits only until the container runs. Wait for a sign that the
+    app itself is ready, such as a successful request.
+  details: |
+    A running container means that its process has started, not that the app listens. The
+    request to `/health` succeeds only when the app answers, so `StartAsync` returns
+    soon after that, whether the loading takes two seconds or twenty. A fixed delay is
+    either too short on a slow machine or wasted on a fast one.
+
+    The tempting answer a checks the port on the host. By default a proxy of Docker listens
+    there as soon as the container starts, and accepts connections before anything listens
+    inside. That's why the first request got a closed connection, not a refused one.
+    `UntilInternalTcpPortIsAvailable` checks inside the container and is better, but a port
+    that listens may still belong to an app that isn't ready.
+
+    `Starting` is logged too early, and without a `HEALTHCHECK` Docker never reports a
+    container as healthy.
+
+sources:
+  - kind: proof
+    title: "Testcontainers for .NET: Wait strategies"
+    url: https://dotnet.testcontainers.org/api/wait_strategies/#wait-strategies
+    look_for: "By default Testcontainers waits until the container is running, which isn't enough for most images."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Testcontainers for .NET: Wait until an HTTP(S) endpoint is available"
+    url: https://dotnet.testcontainers.org/api/wait_strategies/#wait-until-an-https-endpoint-is-available
+    look_for: "UntilHttpRequestIsSucceeded waits until an endpoint in the container returns the expected status code."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Testcontainers for .NET: Wait until an external TCP port is available"
+    url: https://dotnet.testcontainers.org/api/wait_strategies/#wait-until-an-external-tcp-port-is-available
+    look_for: "An available external port doesn't guarantee that the service in the container is ready; it only shows that the port mapping exists."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/testcontainers-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Third audit, after the check got a server without gaps and counted a reset while connecting. The reviewer read the check and the docs: only the request to /health waits for the app." }
+
+status: verified

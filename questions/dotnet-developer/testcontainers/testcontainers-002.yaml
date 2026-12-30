@@ -1,0 +1,76 @@
+id: testcontainers-002
+roadmap: dotnet-developer
+node: testcontainers
+concept: containers-use-alias-and-container-port
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Testcontainers for .NET, version: "4.17" }] }
+
+stem: |
+  An end-to-end test of the Shop (.NET 10, Testcontainers for .NET 4.17) runs the API and
+  Redis in containers on a developer's machine, where `cache.Hostname` is `127.0.0.1`. The
+  code is a fragment. The test itself reaches Redis through the mapped port. What must
+  `redisHost` and `redisPort` be, so that the API in its container reaches Redis too?
+
+code:
+  lang: csharp
+  text: |
+    await using var network = new NetworkBuilder().Build();
+    await using var cache = new ContainerBuilder("redis:8.4-alpine")
+        .WithNetwork(network)
+        .WithNetworkAliases("cache")
+        .WithPortBinding(6379, true)
+        .Build();
+    await cache.StartAsync();
+
+    await using var api = new ContainerBuilder(apiImage)
+        .WithNetwork(network)
+        .WithEnvironment("Redis__Host", redisHost)
+        .WithEnvironment("Redis__Port", redisPort)
+        .Build();
+    await api.StartAsync();
+
+options:
+  - { id: a, text: "The value of `cache.Hostname`, and the port from `cache.GetMappedPublicPort(6379)`" }
+  - { id: b, text: "The value of `cache.Hostname`, and the port 6379 that Redis has in its container" }
+  - { id: c, text: "The network alias `cache`, and the port 6379 that Redis has in its own container" }
+  - { id: d, text: "The network alias `cache`, and the port from `cache.GetMappedPublicPort(6379)`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Containers on one network talk to each other by alias and container port. The mapped
+    port exists only on the host, for the test process.
+  details: |
+    There are two ways to the same Redis. From the host, the test uses `cache.Hostname` and
+    the random port that Docker has mapped to 6379. Inside the network, the alias `cache`
+    leads straight to the Redis container, where Redis listens on 6379. Nobody listens on
+    the mapped port there.
+
+    `127.0.0.1` is no help to the API: inside its container that address is the container
+    itself.
+
+    The tempting answer a works for the test process, which is why it's easy to pass the
+    same values on, for example with `GetConnectionString()` of a module. If only containers
+    use Redis, it doesn't need `WithPortBinding` at all.
+
+sources:
+  - kind: proof
+    title: "Testcontainers for .NET: Best practices"
+    url: https://dotnet.testcontainers.org/api/best_practices/#best-practices
+    look_for: "For container-to-container communication, connect through a network alias and the service's container port."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Testcontainers for .NET: Networking, Custom network"
+    url: https://dotnet.testcontainers.org/api/create_docker_network/#custom-network
+    look_for: "Containers on a custom network don't need ports exposed through the host; the example connects to the other container by its network alias."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/testcontainers-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked the answer out alone and read the check: only alias and container port reach the cache from the API's container, and the docs say to connect that way." }
+
+status: verified

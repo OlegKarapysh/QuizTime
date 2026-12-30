@@ -1,0 +1,71 @@
+id: rabbitmq-004
+roadmap: dotnet-developer
+node: rabbitmq
+concept: durable-queue-loses-transient-messages
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: RabbitMQ, version: "4.2" }, { name: RabbitMQ.Client, version: "7.3" }] }
+
+stem: |
+  The Shop (.NET 10, RabbitMQ 4.2, RabbitMQ.Client 7.3) sends messages to Billing through a
+  classic queue. While Billing was down, 300 messages were waiting there, and the RabbitMQ
+  server was restarted for an update. Afterwards the queue still exists, but it's empty.
+  Which change keeps waiting messages when the server restarts?
+
+code:
+  lang: csharp
+  text: |
+    await channel.QueueDeclareAsync("billing", durable: true, exclusive: false, autoDelete: false);
+    await channel.BasicPublishAsync(exchange: "", routingKey: "billing", body: body);
+
+options:
+  - { id: a, text: "Publish each message with `new BasicProperties { Persistent = true }`" }
+  - { id: b, text: "Publish each message with `mandatory: true` as an additional argument" }
+  - { id: c, text: "Publish to an exchange that is declared with `durable: true` instead" }
+  - { id: d, text: "Publish on a channel that has publisher confirmations turned on" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `durable` keeps the queue through a restart, not the messages in it. Each message must
+    also be published as persistent.
+  details: |
+    Without properties, RabbitMQ.Client publishes a transient message. When the server
+    starts again, it restores the durable queue and discards the transient messages in it.
+    `Persistent = true` sets the delivery mode to 2, and the server writes the message to
+    disk.
+
+    The server can still fail between receiving a message and writing it. For a persistent
+    message in a durable queue, a publisher confirmation arrives only after the write, so
+    reliable publishing uses both. Quorum queues store every message on disk, whatever its
+    delivery mode.
+
+    That's why d is tempting. But for a transient message the confirmation only says that
+    the queue has accepted it. `mandatory` is about messages that reach no queue, and a
+    durable exchange keeps its own definition, not messages.
+
+sources:
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Queues, Durability"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/queues.md?plain=1#L260-L272
+    look_for: "Durable queues are recovered on node boot with the messages published as persistent; messages published as transient are discarded, even in durable queues."
+    checked: 2026-12-30
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: When Will Published Messages Be Confirmed by the Broker?"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/confirms.md?plain=1#L614-L620
+    look_for: "For persistent messages routed to durable queues, the confirm means that the message has been persisted to disk."
+    checked: 2026-12-30
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Quorum Queues, Dead Lettering"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/quorum-queues/index.md?plain=1#L297
+    look_for: "Messages published to a quorum queue are persisted on disk whatever their delivery mode, transient or persistent."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/rabbitmq-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer read the check and the 4.2 docs: a restart discards transient messages even in durable queues, and a confirm means a write to disk only for persistent ones." }
+
+status: verified

@@ -240,6 +240,41 @@
   area: ASP.NET Core / APIs
   nodes: [memory-cache, caching]
 
+- id: set-drops-the-expiry
+  idea: "A plain SET replaces the value and removes the expiry of the key, so the key stays until something deletes it"
+  area: ASP.NET Core / APIs
+  nodes: [redis]
+
+- id: full-redis-refuses-writes-by-default
+  idea: "Redis evicts nothing by default: at maxmemory it answers writes with an error until an eviction policy is set"
+  area: ASP.NET Core / APIs
+  nodes: [redis]
+
+- id: lock-release-checks-the-owner
+  idea: "A lock with an expiry can belong to somebody else by the time its first owner is done, so the release must compare a value that only the owner knows"
+  area: ASP.NET Core / APIs
+  nodes: [redis]
+
+- id: redis-read-then-write-is-a-race
+  idea: "Reading a value and writing the result back are two commands with room for other clients between them; one atomic command is not"
+  area: ASP.NET Core / APIs
+  nodes: [redis]
+
+- id: fixed-host-port-allows-one-container
+  idea: "A host port belongs to one container at a time, so tests bind a random port and ask for its number"
+  area: ASP.NET Core / APIs
+  nodes: [testcontainers]
+
+- id: containers-use-alias-and-container-port
+  idea: "Containers on one network reach each other by alias and container port; the mapped port exists only on the host"
+  area: ASP.NET Core / APIs
+  nodes: [testcontainers, docker]
+
+- id: started-container-is-not-ready
+  idea: "A container that runs is not yet an app that answers, so a test needs a wait strategy that checks the app itself"
+  area: ASP.NET Core / APIs
+  nodes: [testcontainers]
+
 - id: memory-cache-size-limit-is-opt-in
   idea: "MemoryCache doesn't measure anything: a size limit counts the sizes that the entries declare, and once it is set every entry must declare one"
   area: ASP.NET Core / APIs
@@ -393,6 +428,56 @@
   idea: "An effect that can't be undone must not start before the data is saved, or it stays when the save fails"
   area: Async, DI & architecture
   nodes: [ddd, messaging]
+
+- id: test-class-instance-per-test
+  idea: "xUnit creates a new instance of the test class for every test, so its constructor and fields run again each time; a class fixture is created once"
+  area: Async, DI & architecture
+  nodes: [xunit]
+
+- id: collection-fixture-needs-a-definition
+  idea: "A class fixture belongs to one test class; test classes share an instance only through a collection definition with a collection fixture"
+  area: Async, DI & architecture
+  nodes: [xunit]
+
+- id: test-classes-run-in-parallel
+  idea: "xUnit runs test classes in parallel by default, so classes that change the same data clash unless they share a collection or use data of their own"
+  area: Async, DI & architecture
+  nodes: [xunit, integration-testing]
+
+- id: unmatched-call-gets-a-default
+  idea: "A loose mock answers a call that matches no setup with a default value instead of failing, so a wrong argument in a setup looks like a wrong result"
+  area: Async, DI & architecture
+  nodes: [moq]
+
+- id: returns-value-is-read-at-setup
+  idea: "Returns(value) keeps the value from the moment of the setup; only a function is evaluated at each call"
+  area: Async, DI & architecture
+  nodes: [moq]
+
+- id: moq-needs-overridable-members
+  idea: "Moq can set up and verify only members that it can override, so extension methods such as LogError are out of its reach"
+  area: Async, DI & architecture
+  nodes: [moq]
+
+- id: unroutable-message-is-dropped
+  idea: "By default RabbitMQ drops a message that no binding matches, and confirms it all the same; a mandatory message comes back to the publisher"
+  area: Async, DI & architecture
+  nodes: [rabbitmq, messaging]
+
+- id: unlimited-prefetch-starves-other-consumers
+  idea: "Without a prefetch limit RabbitMQ pushes all waiting messages to the consumers it has, so one that joins later gets none of them"
+  area: Async, DI & architecture
+  nodes: [rabbitmq]
+
+- id: requeue-repeats-a-poison-message
+  idea: "A message that always fails and is always requeued comes back at once and for ever; rejected without requeue it goes to the dead-letter exchange"
+  area: Async, DI & architecture
+  nodes: [rabbitmq, messaging]
+
+- id: durable-queue-loses-transient-messages
+  idea: "A durable queue survives a restart of RabbitMQ, but only the messages published as persistent survive in it"
+  area: Async, DI & architecture
+  nodes: [rabbitmq]
 
 - id: inner-layer-owns-the-interface
   idea: "The layer that needs a service defines its interface and the outer layer implements it, so that the project references point inwards"
@@ -667,6 +752,21 @@
   idea: "An interpolated log message has no named properties and is formatted even when the level is off; pass values as message template arguments"
   area: Observability
   nodes: [logging]
+
+- id: sink-level-only-narrows
+  idea: "The minimum level of a Serilog logger decides which events exist; the level of a sink can only filter these further"
+  area: Observability
+  nodes: [serilog]
+
+- id: batched-logs-need-a-flush
+  idea: "A sink that sends in batches holds the last events in memory, so they are lost unless the logger is flushed before the program ends"
+  area: Observability
+  nodes: [serilog, logging]
+
+- id: destructuring-keeps-the-properties
+  idea: "Serilog stores an object of an unknown type as the string from ToString, unless the @ operator asks for its properties"
+  area: Observability
+  nodes: [serilog]
 
 - id: logging-scopes-async-local
   idea: "Logging scopes flow in an AsyncLocal with the async execution context, and each logger provider includes them only if it opts in"

@@ -1,0 +1,69 @@
+id: redis-003
+roadmap: dotnet-developer
+node: redis
+concept: lock-release-checks-the-owner
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Redis, version: "8.4" }, { name: StackExchange.Redis, version: "3.6" }] }
+
+stem: |
+  Three workers of the Shop (.NET 10, Redis 8.4, StackExchange.Redis 3.6) run the code
+  below, so that only one of them at a time creates invoices. It usually takes 10 seconds.
+  One night the log said: 02:00:00 A starts, 02:00:35 B starts, 02:00:45 A is done,
+  02:00:46 C starts, 02:00:55 B is done. Why could C start while B was still working?
+
+code:
+  lang: csharp
+  text: |
+    if (!await db.StringSetAsync("lock:invoices", "1", TimeSpan.FromSeconds(30), When.NotExists))
+        return;
+
+    try
+    {
+        await CreateInvoicesAsync();
+    }
+    finally
+    {
+        await db.KeyDeleteAsync("lock:invoices");
+    }
+
+options:
+  - { id: a, text: "B took over the 30 seconds that A had started, so B's lock had expired by then" }
+  - { id: b, text: "A deleted the lock when it was done, although the lock belonged to B by then" }
+  - { id: c, text: "`When.NotExists` checks and writes in two steps, and C got in between the two" }
+  - { id: d, text: "C wrote the same value as B, and Redis accepts a write that changes nothing" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A lock can expire while its owner still works, and then belong to somebody else. So
+    release it only if the key still holds your own value.
+  details: |
+    A needed 45 seconds, but its lock lasted 30. At 02:00:35 B found no key and took the
+    lock. Ten seconds later A deleted `lock:invoices` without looking whose it was, and C
+    could take it.
+
+    Give each lock a random value, and compare and delete in one step: `DELEX` with `IFEQ`
+    since Redis 8.4, or a Lua script. In StackExchange.Redis, `LockTakeAsync` and
+    `LockReleaseAsync` do this with a token. That stops A from removing B's lock. A and B
+    still overlapped, because 30 seconds were too short: extend the lock while the work
+    runs, or make the work safe to repeat.
+
+    The tempting answer c is wrong, because `SET` with `NX` is one atomic command. B's own
+    30 seconds started at 02:00:35.
+
+sources:
+  - kind: proof
+    title: "Redis: Distributed locks, Correct implementation with a single instance"
+    url: https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/#correct-implementation-with-a-single-instance
+    look_for: "Using just DEL isn't safe: a client blocked for longer than the lock's validity may remove a lock that another client has acquired since, so remove the key only if it holds the client's random value."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/redis-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked out the timeline alone and read the check: A deletes a lock that B holds by then; the Redis page describes this case and asks for a compare-and-delete release." }
+
+status: verified

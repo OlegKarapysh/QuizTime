@@ -1,0 +1,66 @@
+id: redis-001
+roadmap: dotnet-developer
+node: redis
+concept: set-drops-the-expiry
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Redis, version: "8.4" }, { name: StackExchange.Redis, version: "3.6" }] }
+
+stem: |
+  The Shop (.NET 10, Redis 8.4, StackExchange.Redis 3.6) keeps each cart in Redis for 30
+  minutes; the code is a fragment. The memory that Redis uses grows from day to day. Carts
+  that customers never changed disappear on time, but carts that were changed are still
+  there after a week. Why?
+
+code:
+  lang: csharp
+  text: |
+    // The customer opens a new cart.
+    await db.StringSetAsync($"cart:{id}", newCart, TimeSpan.FromMinutes(30));
+
+    // The customer changes the cart.
+    await db.StringSetAsync($"cart:{id}", changedCart);
+
+options:
+  - { id: a, text: "Every write starts the 30 minutes of a key again, so a changed cart rarely expires" }
+  - { id: b, text: "Redis removes an expired key only when a client reads it, and nobody reads the cart" }
+  - { id: c, text: "The expiry belongs to the first value, and Redis keeps the second one next to it" }
+  - { id: d, text: "The second write sets no expiry, and it removes the one that the key had before" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A plain `SET` replaces the value and discards the key's expiry. After that the key
+    stays until something deletes it.
+  details: |
+    `StringSetAsync` without an expiry sends a plain `SET`. Redis treats that as a new value
+    for the key, and the old time to live is gone: `TTL` returns -1.
+
+    Pass the expiry with every write if a change should start the 30 minutes again. To keep
+    the time that is left, use `keepTtl: true`, which sends `SET` with `KEEPTTL`. Commands
+    that change a value in place, such as `INCR` or `HSET`, leave the expiry alone.
+
+    The tempting answer a describes a sliding expiry, which Redis doesn't have by itself. Even
+    then a cart would be gone 30 minutes after its last change, not still there after a
+    week. Redis also removes expired keys that nobody reads, as the unchanged carts show.
+
+sources:
+  - kind: proof
+    title: "Redis commands: SET"
+    url: https://redis.io/docs/latest/commands/set/
+    look_for: "Any previous time to live of the key is discarded on a successful SET; the option KEEPTTL retains it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Redis commands: EXPIRE"
+    url: https://redis.io/docs/latest/commands/expire/
+    look_for: "Commands that overwrite the contents of the key, such as SET, clear the timeout; commands that alter the value, such as INCR or HSET, leave it untouched."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/redis-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked the answer out alone and read the check line by line; both Redis pages state that a plain SET discards the expiry and that INCR and HSET keep it." }
+
+status: verified

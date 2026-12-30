@@ -1,0 +1,77 @@
+id: xunit-001
+roadmap: dotnet-developer
+node: xunit
+concept: test-class-instance-per-test
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: xUnit.net v3, version: "4.0" }] }
+
+stem: |
+  An integration test class of the Shop (.NET 10, xUnit.net v3 4.0) has 40 tests that
+  only read data. Creating a `TestDatabase` takes 3 seconds, and the class runs for over
+  two minutes. The code shows the first two tests. Which change creates the database once
+  for the whole class?
+
+code:
+  lang: csharp
+  text: |
+    public class OrderQueryTests : IDisposable
+    {
+        private readonly TestDatabase _database = new();
+
+        [Fact]
+        public void Finds_an_order_by_its_id() =>
+            Assert.Equal(17, _database.FindOrder(17));
+
+        [Fact]
+        public void Counts_the_orders() =>
+            Assert.Equal(250, _database.CountOrders());
+
+        public void Dispose() => _database.Dispose();
+    }
+
+options:
+  - { id: a, text: "Implement `IAsyncLifetime` and create the database in its `InitializeAsync` method" }
+  - { id: b, text: "Implement `IClassFixture<TestDatabase>` and take the database in the constructor" }
+  - { id: c, text: "Keep the database in a `Lazy<TestDatabase>` field, so that the first test creates it" }
+  - { id: d, text: "Put `[Collection(\"Orders\")]` on the class, so that all its tests share one instance" }
+answer: b
+
+explanation:
+  takeaway: >-
+    xUnit creates a new instance of the test class for every test. What the tests should
+    share goes into a class fixture, which is created once for the class.
+  details: |
+    With 40 tests, the field initializer runs 40 times, and so does `Dispose`. That keeps
+    tests apart, but it's slow when the setup is expensive.
+
+    With `IClassFixture<TestDatabase>`, xUnit creates one `TestDatabase` before the first
+    test, passes it to the constructor of every instance and disposes of it after the last
+    test. The class then no longer disposes of the database itself. Tests that change data
+    would now see each other's changes; these only read.
+
+    The tempting answer a moves the work into another method, but `InitializeAsync` of a
+    test class also runs for every test. The same goes for a `Lazy` field: each instance
+    has its own. A collection decides which tests may run in parallel, not how many
+    instances of the class there are.
+
+sources:
+  - kind: proof
+    title: "xUnit.net: Sharing Context between Tests, Class Fixtures"
+    url: https://xunit.net/docs/shared-context#class-fixture
+    look_for: "A class fixture is created before any test of the class runs and cleaned up after all of them, while the test class itself is created anew for every test."
+    checked: 2026-12-30
+  - kind: proof
+    title: "xUnit.net: Sharing Context between Tests, Constructor and Dispose"
+    url: https://xunit.net/docs/shared-context#constructor
+    look_for: "xUnit.net creates a new instance of the test class for every test, so code in its constructor runs for every single test; IAsyncLifetime is the asynchronous form of the same setup and cleanup."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/xunit-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check: only the class fixture creates one database; the xUnit page states the new instance per test and the fixture's lifetime." }
+
+status: verified

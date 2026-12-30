@@ -1,0 +1,73 @@
+id: serilog-002
+roadmap: dotnet-developer
+node: serilog
+concept: batched-logs-need-a-flush
+area: Observability
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Serilog, version: "4.4" }] }
+
+stem: |
+  An import job of the Shop is a .NET 10 console program. It logs to a log server through a
+  Serilog 4.4 sink that sends its events in batches every 2 seconds. The code is a
+  fragment. The job succeeds, but its last events, such as `Import finished`, never reach
+  the server. Which change makes them arrive?
+
+code:
+  lang: csharp
+  text: |
+    Log.Logger = new LoggerConfiguration()
+        .WriteTo.Sink(new LogServerSink(), new BatchingOptions { BufferingTimeLimit = TimeSpan.FromSeconds(2) })
+        .CreateLogger();
+
+    foreach (var file in files)
+    {
+        await ImportAsync(file);
+        Log.Information("Imported {File}", file);
+    }
+
+    Log.Information("Import finished");
+
+options:
+  - { id: a, text: "End the program with `Environment.Exit(0)`, so that it shuts down in an orderly way" }
+  - { id: b, text: "Call `await Log.CloseAndFlushAsync()` in a `finally` block at the end of the program" }
+  - { id: c, text: "Log through `Log.ForContext<Program>()`, so that the logger ends with the program" }
+  - { id: d, text: "Keep the logger in a local variable instead of `Log.Logger`, so that it isn't static" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A batching sink keeps new events in memory until the next batch. If the process ends
+    first, they are lost, so close and flush the logger last.
+  details: |
+    The sink sends from a background task. When `Main` returns, the process ends at once and
+    doesn't wait for that task, so everything logged since the last batch is gone. A job
+    that crashes loses the events that would explain the crash, hence the `finally` block.
+
+    `Log.CloseAndFlushAsync()` sends what is left and disposes of the sinks. In an ASP.NET
+    Core app the same call goes after `app.Run()`.
+
+    The tempting answer d would work only if the variable were declared with `using` or
+    `await using`: disposing of a logger flushes it, going out of scope doesn't.
+    `Environment.Exit` ends the process without flushing, and a logger from `ForContext`
+    writes to the same sinks as before.
+
+sources:
+  - kind: proof
+    title: "Serilog wiki: Lifecycle of Loggers, In all apps"
+    url: https://github.com/serilog/serilog/wiki/Lifecycle-of-Loggers#user-content-in-all-apps
+    look_for: "Log.CloseAndFlush() is called when the application has run; loggers from ForContext need no closing of their own, the parent handles it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Serilog wiki: Lifecycle of Loggers, Without using Log"
+    url: https://github.com/serilog/serilog/wiki/Lifecycle-of-Loggers#user-content-without-using-log
+    look_for: "A logger that isn't the static Log is disposed of instead, and the disposal flushes any buffers."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/serilog-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check: only CloseAndFlushAsync delivers all four events; the wiki states that disposing the logger flushes, and that ForContext loggers have nothing to close." }
+
+status: verified

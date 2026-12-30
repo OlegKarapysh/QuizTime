@@ -1,0 +1,86 @@
+id: xunit-002
+roadmap: dotnet-developer
+node: xunit
+concept: collection-fixture-needs-a-definition
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: xUnit.net v3, version: "4.0" }] }
+
+stem: |
+  Three integration test classes of the Shop (.NET 10, xUnit.net v3 4.0) each created a
+  database, so a test run logged `Database created` three times. To share one database, a
+  developer put `[Collection("Shop")]` on all three. The code shows two of them, without
+  `ShopDatabase`. Now the classes run one after the other, but the log still has three
+  such lines. Why?
+
+code:
+  lang: csharp
+  text: |
+    [Collection("Shop")]
+    public class OrderTests(ShopDatabase database) : IClassFixture<ShopDatabase>
+    {
+        [Fact]
+        public void Saves_an_order() => Assert.True(database.Save("order"));
+
+        [Fact]
+        public void Saves_a_draft() => Assert.True(database.Save("draft"));
+    }
+
+    [Collection("Shop")]
+    public class RefundTests(ShopDatabase database) : IClassFixture<ShopDatabase>
+    {
+        [Fact]
+        public void Saves_a_refund() => Assert.True(database.Save("refund"));
+    }
+
+options:
+  - { id: a, text: "xUnit creates the fixture anew for each test, whatever collection the test class is in" }
+  - { id: b, text: "The classes start together, before the first of them has its database ready to share" }
+  - { id: c, text: "The first class disposes of the shared database, so the next one has to create it again" }
+  - { id: d, text: "Each class still asks for a fixture of its own, and the collection doesn't define one" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `IClassFixture` gives each test class its own instance, also inside a collection. To
+    share one, the collection needs a definition with `ICollectionFixture`.
+  details: |
+    `[Collection("Shop")]` alone only puts the classes into one group, whose tests don't
+    run in parallel. What the group shares is declared on a separate class: an empty
+    `ShopCollection` with `[CollectionDefinition("Shop")]` that implements
+    `ICollectionFixture<ShopDatabase>`. The test classes drop `IClassFixture` and keep the
+    constructor parameter. xUnit then creates one database before the first test of the
+    collection and disposes of it after the last.
+
+    An assembly fixture shares one instance too, between all classes of the assembly. It
+    doesn't change which of them run in parallel.
+
+    The tempting answer c describes the order of events, but not the cause: the first
+    class disposes of a database that was never shared. With answer a, the log would have
+    a line for each test, and `OrderTests` alone has two.
+
+sources:
+  - kind: proof
+    title: "xUnit.net: Sharing Context between Tests, Collection Fixtures"
+    url: https://xunit.net/docs/shared-context#collection-fixture
+    look_for: "To share one fixture object between test classes, add a class with [CollectionDefinition] that implements ICollectionFixture<>; it lives until all classes of the collection have finished."
+    checked: 2026-12-30
+  - kind: proof
+    title: "xUnit.net: Sharing Context between Tests, Class Fixtures"
+    url: https://xunit.net/docs/shared-context#class-fixture
+    look_for: "A class fixture shares a single object instance among all tests in one test class."
+    checked: 2026-12-30
+  - kind: proof
+    title: "xUnit.net: Running Tests in Parallel, Parallel mode: collections"
+    url: https://xunit.net/docs/running-tests-in-parallel#parallel-mode-collections
+    look_for: "Classes with the same [Collection] name aren't run against each other in parallel."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/xunit-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Second audit, after a misleading sentence about assembly fixtures was reworded. The reviewer ran the check: three databases, none shared, and one once the collection has a definition." }
+
+status: verified

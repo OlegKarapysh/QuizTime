@@ -1,0 +1,70 @@
+id: rabbitmq-002
+roadmap: dotnet-developer
+node: rabbitmq
+concept: unlimited-prefetch-starves-other-consumers
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: RabbitMQ, version: "4.2" }, { name: RabbitMQ.Client, version: "7.3" }] }
+
+stem: |
+  A worker of the Shop (.NET 10, RabbitMQ 4.2, RabbitMQ.Client 7.3) creates an invoice for
+  each message of a classic queue, which takes 2 seconds. When 500 messages are waiting,
+  somebody starts a second worker with the same code to help. No new messages arrive. The
+  first worker goes on alone, and the second one doesn't get a single message. Why?
+
+code:
+  lang: csharp
+  text: |
+    var consumer = new AsyncEventingBasicConsumer(channel);
+    consumer.ReceivedAsync += async (_, delivery) =>
+    {
+        await CreateInvoiceAsync(delivery.Body);
+        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
+    };
+    await channel.BasicConsumeAsync("invoices", autoAck: false, consumer);
+
+options:
+  - { id: a, text: "A classic queue serves one consumer at a time, and the second one is on standby" }
+  - { id: b, text: "The broker sends the next message only after the first worker's acknowledgement" }
+  - { id: c, text: "The first connection to consume from a queue owns it until that connection closes" }
+  - { id: d, text: "The broker has already sent all 500 messages to the first worker, without a limit" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Without a prefetch limit, RabbitMQ pushes all waiting messages to the consumers it has.
+    Set one with `BasicQosAsync` before you consume.
+  details: |
+    The 500 messages sit in the memory of the first worker, unacknowledged. The queue has
+    none left for the second one. If the first worker dies, all of them go back to the
+    queue.
+
+    `await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 10, global: false)` lets the
+    broker send at most 10 unacknowledged messages to a consumer. The rest wait in the
+    queue, where a new worker finds them. For slow work a small number is best, and 1 spreads
+    it most evenly.
+
+    The tempting answer b describes a prefetch count of 1. With that, the second worker
+    would get a message at once, because one consumer's open message doesn't hold up another.
+    Several consumers on one queue are the normal case: they get new messages in turn.
+
+sources:
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Consumer Acknowledgements and Publisher Confirms, Channel Prefetch Setting (QoS)"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/confirms.md?plain=1#L421-L441
+    look_for: "The prefetch count is the maximum number of unacknowledged deliveries; 0 means no limit, allowing any number of unacknowledged messages."
+    checked: 2026-12-30
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Consumer Prefetch"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/consumer-prefetch.md?plain=1#L21-L64
+    look_for: "In RabbitMQ, a prefetch count with global set to false applies separately to each new consumer on the channel."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/rabbitmq-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer read the check line by line: the queue is empty after two invoices, so all messages are with the first worker; the 4.2 docs state that a prefetch count of 0 means no limit." }
+
+status: verified
