@@ -1,0 +1,68 @@
+id: testcontainers-001
+roadmap: dotnet-developer
+node: testcontainers
+concept: fixed-host-port-allows-one-container
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Testcontainers for .NET, version: "4.17" }] }
+
+stem: |
+  The integration tests of the Shop (.NET 10, Testcontainers for .NET 4.17) start Redis with
+  the code below. The CI server often runs two builds at the same time on one machine, and
+  then one of them fails with `port is already allocated`. Which change lets both builds
+  run side by side?
+
+code:
+  lang: csharp
+  text: |
+    var cache = new ContainerBuilder("redis:8.4-alpine")
+        .WithPortBinding(6379, 6379)
+        .Build();
+    await cache.StartAsync();
+
+    var redis = await ConnectionMultiplexer.ConnectAsync("localhost:6379");
+
+options:
+  - { id: a, text: "Bind with `WithPortBinding(6379, true)`, and connect to `GetMappedPublicPort(6379)`" }
+  - { id: b, text: "Bind with `WithPortBinding(16379, 6379)`, and connect to port 16379 of `localhost`" }
+  - { id: c, text: "Use `WithExposedPort(6379)` instead, and still connect to port 6379 of `localhost`" }
+  - { id: d, text: "Add `WithName(\"shop-cache\")`, and connect to `shop-cache` instead of `localhost`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A port of the host belongs to one container at a time. Let Docker choose a free one,
+    and ask Testcontainers for its number.
+  details: |
+    `WithPortBinding(6379, 6379)` asks for port 6379 of the machine, and the second build
+    asks for the same one. With `true` as the second argument, each container gets a random
+    free port, which the test reads after the start with `GetMappedPublicPort(6379)`. For
+    the host, use `cache.Hostname`, because Docker may run on another machine.
+
+    The modules, such as `Testcontainers.Redis`, do both for you: `GetConnectionString()`
+    contains the host and the mapped port.
+
+    The tempting answer b only moves the conflict: both builds now want 16379. An exposed
+    port isn't published on the host at all, so nothing listens there. A fixed name would
+    clash like a fixed port, and the name doesn't resolve on the host.
+
+sources:
+  - kind: proof
+    title: "Testcontainers for .NET: Best practices"
+    url: https://dotnet.testcontainers.org/api/best_practices/#best-practices
+    look_for: "Avoid static port bindings and static names, which may clash; bind a random host port with WithPortBinding(port, true) and read it with GetMappedPublicPort."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Testcontainers for .NET: Networking, Exposing container ports to the host"
+    url: https://dotnet.testcontainers.org/api/create_docker_network/#exposing-container-ports-to-the-host
+    look_for: "To connect from the test process, bind the container port with WithPortBinding(port, true) and get the actual port at runtime with GetMappedPublicPort."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/testcontainers-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer read the check: only the random port starts two containers and reaches both; the Testcontainers docs advise against static ports and names." }
+
+status: verified
