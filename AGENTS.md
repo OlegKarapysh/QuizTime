@@ -95,7 +95,9 @@ Never force-push `main`, rewrite published history, or skip hooks with `--no-ver
 - Checks run with `dotnet run checks/<id>/check.cs`. They take `#:sdk` and `#:package Name@1.2.3` directives at the top. The first run restores packages and is slow.
 - Database checks use PostgreSQL 16 in Docker, never a local server: `tools/run-checks` starts `postgres:16.15` itself, locally and in CI. `QUIZTIME_PG` overrides it, but run-checks refuses a server that isn't 16, and local installs are often newer.
 - Checks on container images (`docker-*`) call `docker` themselves, so they need it even when `QUIZTIME_PG` is set. They build with BuildKit, give each image a name of its own and remove it at the end.
-- The `redis-*`, `rabbitmq-*` and `testcontainers-*` checks start their containers with the Testcontainers library, on random ports, and it removes them. They need Docker too. Name the image version that the question is about, such as `redis:8.4-alpine`.
+- The `redis-*`, `rabbitmq-*`, `sql-server-*`, `mongodb-*`, `elasticsearch-*`, `dynamodb-*` and `testcontainers-*` checks start their containers with the Testcontainers library, on random ports, and it removes them. They need Docker too. Name the image version that the question is about, such as `redis:8.4-alpine`.
+- MongoDB 8 refuses to start on some newer Linux kernels, in Docker Desktop and on the CI runner. The `mongodb-*` checks set `GLIBC_TUNABLES=glibc.pthread.rseq=1` for the container, which gets around that; the comment in each check says why. Copy it into new MongoDB checks.
+- SQL Server has an image for amd64 only. On an Arm Mac the `sql-server-*` checks run emulated, so they're slower there than in CI.
 - The bank's YAML is read with YAML 1.2 core rules: `yes` and `no` stay strings, but an unquoted `10.0` becomes a number and fails the schema. Quote versions: `dotnet: "10.0"`.
 - Merging a question to `main` as `verified` puts it in the coworker-facing app right away. Quarantining it takes it out with the next push to `main`.
 - `tools/QuizBank/App/AppData.cs` and `app/src/bank.ts` describe the same JSON. Change them together; `app/src/bank.test.ts` fails when they differ.
