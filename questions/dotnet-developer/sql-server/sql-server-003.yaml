@@ -67,6 +67,6 @@ verification:
   method: run
   check: checks/sql-server-003/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
-  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that with XACT_ABORT off the failed INSERT alone is undone and the COMMIT still runs, and that the page's own example shows the same with a foreign key." }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that a foreign key violation undoes only its own statement while XACT_ABORT is off, which is the default, so the procedure goes on to its COMMIT." }
 
 status: verified

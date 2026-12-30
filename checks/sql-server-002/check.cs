@@ -8,13 +8,13 @@
 // option matches if the reader gets the committed price at once. As a control, a reader that asks for SNAPSHOT must get
 // it with option b's setting.
 
+using DotNet.Testcontainers.Containers;
 using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
 
 const string marked = "d";
 
-await using var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-24.04").Build();
-await container.StartAsync();
+await using var container = await StartAsync();
 
 var question = await ReadDuringImportAsync("Question");
 var snapshot = await ReadDuringImportAsync("Snapshot", setting: "ALLOW_SNAPSHOT_ISOLATION ON", level: "SNAPSHOT");
@@ -38,6 +38,27 @@ if (matching is not [marked])
 
 Console.WriteLine($"PASS sql-server-002: {observed}; only option {marked} matches");
 return 0;
+
+// SQL Server has no Arm image. Emulated on a busy Arm Mac, it sometimes crashes or stops answering while it starts, so
+// this starts another one, up to three in all. Nothing that the question is about is repeated.
+static async Task<MsSqlContainer> StartAsync()
+{
+    for (var attempt = 1; ; attempt++)
+    {
+        var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-24.04").Build();
+        try
+        {
+            await container.StartAsync();
+            await using var connection = new SqlConnection($"{container.GetConnectionString()};Pooling=false");
+            await connection.OpenAsync();
+            return container;
+        }
+        catch (Exception exception) when (attempt < 3 && (exception is ContainerNotRunningException or SqlException))
+        {
+            await container.DisposeAsync();
+        }
+    }
+}
 
 async Task<string> ReadDuringImportAsync(string database, string? setting = null, string hint = "", string level = "READ COMMITTED")
 {

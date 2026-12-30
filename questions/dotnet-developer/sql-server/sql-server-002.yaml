@@ -55,6 +55,6 @@ verification:
   method: run
   check: checks/sql-server-002/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
-  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer worked the answer out alone and checked every option against the isolation level page: only READ_COMMITTED_SNAPSHOT changes what READ COMMITTED itself does." }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that ALLOW_SNAPSHOT_ISOLATION, the strongest wrong option, helps only transactions that ask for SNAPSHOT, and that READ_COMMITTED_SNAPSHOT is off by default on SQL Server." }
 
 status: verified

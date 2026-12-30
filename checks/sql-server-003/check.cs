@@ -8,6 +8,7 @@
 // still has a transaction. As a control, the same call with XACT_ABORT ON must leave nothing.
 
 using System.Data;
+using DotNet.Testcontainers.Containers;
 using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
 
@@ -25,8 +26,7 @@ const string procedure = """
     END
     """;
 
-await using var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-24.04").Build();
-await container.StartAsync();
+await using var container = await StartAsync();
 await using var other = await OpenAsync();
 await ExecuteAsync(other, """
     CREATE TABLE Products (Id int PRIMARY KEY);
@@ -57,6 +57,27 @@ if (matching is not [marked])
 
 Console.WriteLine($"PASS sql-server-003: {observed}; only option {marked} matches");
 return 0;
+
+// SQL Server has no Arm image. Emulated on a busy Arm Mac, it sometimes crashes or stops answering while it starts, so
+// this starts another one, up to three in all. Nothing that the question is about is repeated.
+static async Task<MsSqlContainer> StartAsync()
+{
+    for (var attempt = 1; ; attempt++)
+    {
+        var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-24.04").Build();
+        try
+        {
+            await container.StartAsync();
+            await using var connection = new SqlConnection($"{container.GetConnectionString()};Pooling=false");
+            await connection.OpenAsync();
+            return container;
+        }
+        catch (Exception exception) when (attempt < 3 && (exception is ContainerNotRunningException or SqlException))
+        {
+            await container.DisposeAsync();
+        }
+    }
+}
 
 async Task<Outcome> CallAsync(int orderId, string? settings = null)
 {

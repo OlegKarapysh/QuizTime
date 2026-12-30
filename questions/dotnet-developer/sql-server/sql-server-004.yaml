@@ -69,6 +69,6 @@ verification:
   method: run
   check: checks/sql-server-004/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
-  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the plan is compiled for the first call's value and reused, and that parameter-sensitive plans cover only equality predicates, so they don't help here." }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the report ran with the plan compiled for the last hour, and that parameter sensitive plans cover only equality predicates, so SQL Server 2025 doesn't avoid this." }
 
 status: verified
