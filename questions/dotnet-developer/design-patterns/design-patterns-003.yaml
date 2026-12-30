@@ -1,0 +1,73 @@
+id: design-patterns-003
+roadmap: dotnet-developer
+node: design-patterns
+concept: last-registration-wins
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) has one class for each way to pay, all behind
+  `IPayment`, as in this fragment. The request says which one the customer chose, `card`
+  or `invoice`. But every order is paid by invoice. Which change makes the endpoint use
+  the chosen class?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddScoped<IPayment, CardPayment>();
+    builder.Services.AddScoped<IPayment, InvoicePayment>();
+
+    var app = builder.Build();
+
+    app.MapPost("/orders/{id:int}/pay", (int id, string method, IPayment payment) =>
+        payment.Pay(id));
+
+options:
+  - { id: a, text: "Register each one with a key, and resolve `IPayment` with `method` as the key" }
+  - { id: b, text: "Use `TryAddScoped` for both, so that the second one doesn't replace the first" }
+  - { id: c, text: "Register both as transient, so that DI creates the matching one on each call" }
+  - { id: d, text: "Name the parameter `cardPayment` or `invoicePayment`, and DI picks by its name" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A single `IPayment` parameter always gets the last registration. To choose at run
+    time, register the strategies with keys and resolve by key.
+  details: |
+    The container knows only the service type, not what the endpoint means. It keeps
+    both registrations, but a single `IPayment` is always the last one,
+    `InvoicePayment`.
+
+    With keys the choice is part of the registration, for example
+    `builder.Services.AddKeyedScoped<IPayment, CardPayment>("card")`.
+
+    The endpoint then takes an `IServiceProvider` and calls
+    `services.GetKeyedService<IPayment>(method)`, which returns null for an unknown
+    method, so it can answer 400.
+
+    The tempting answer b is right that the second registration wins over the first.
+    But `TryAddScoped` skips the second one, and then every order is paid by card.
+
+    Taking `IEnumerable<IPayment>` and choosing by a property of each class works too.
+
+sources:
+  - kind: proof
+    title: "Dependency injection in .NET: Keyed services"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/overview#keyed-services
+    look_for: "Several implementations of a service can be registered with different keys, and the key is used for the lookup."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Service registration: registration methods"
+    url: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/service-registration#registration-methods
+    look_for: "A second registration of a service type overrides the first when a single one is resolved and adds to it for IEnumerable; TryAdd registers only if there's no implementation yet."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/design-patterns-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Keys pick the implementation at run time; both sources state it, b c d ruled out by the check." }
+
+status: verified

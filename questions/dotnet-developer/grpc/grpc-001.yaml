@@ -1,0 +1,59 @@
+id: grpc-001
+roadmap: dotnet-developer
+node: grpc
+concept: grpc-has-no-default-deadline
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (.NET 10) asks another service for the stock over gRPC. Sometimes that
+  service accepts a call and then hangs. The API's requests then hang too, and the log
+  shows neither an error nor a timeout. Which change lets the call fail after two seconds?
+
+code:
+  lang: csharp
+  text: |
+    var reply = await client.GetStockAsync(new StockRequest { ProductId = id });
+
+options:
+  - { id: a, text: "Set `MaxAttempts` to 2 in a retry policy in the channel's service config" }
+  - { id: b, text: "Set `ConnectTimeout` of the channel's `SocketsHttpHandler` to two seconds" }
+  - { id: c, text: "Set `KeepAlivePingTimeout` of the channel's handler to only two seconds" }
+  - { id: d, text: "Pass `deadline: DateTime.UtcNow.AddSeconds(2)` as an argument of the call" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A gRPC call has no time limit unless you give it one. Pass a deadline with every call,
+    or a hanging service makes its callers hang too.
+  details: |
+    With the deadline, the client ends the call after two seconds and throws an
+    `RpcException` with the status `DeadlineExceeded`. The deadline also travels to the
+    service, which can stop its own work through `context.CancellationToken`.
+
+    The tempting answer b limits only the time to open a connection. Here the connection
+    works, and the service has even accepted the call.
+
+    c finds a broken connection. But the server still answers the pings while one of its
+    methods hangs. a repeats calls that failed, and this one never fails.
+
+    A deadline is a point in time in UTC. If the service calls others itself, it should
+    pass on the rest of the time; `EnableCallContextPropagation` in the gRPC client
+    factory does that.
+
+sources:
+  - kind: proof
+    title: "Reliable gRPC services with deadlines and cancellation: Deadlines"
+    url: https://learn.microsoft.com/en-us/aspnet/core/grpc/deadlines-cancellation?view=aspnetcore-10.0#deadlines
+    look_for: "A deadline limits how long a call can take; by default calls have none and aren't limited in time. When it's exceeded, the client gets the status DeadlineExceeded."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/grpc-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Calls have no default deadline; source states it, a b c never end a call that hangs." }
+
+status: verified

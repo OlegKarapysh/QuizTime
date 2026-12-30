@@ -1,0 +1,64 @@
+id: distributed-cache-003
+roadmap: dotnet-developer
+node: distributed-cache
+concept: hybrid-cache-stampede-per-instance
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) runs on 4 servers that share one Redis as the second
+  level of `HybridCache`. The query behind this endpoint takes 5 seconds. Right after the
+  entry expired everywhere, each server gets 100 requests for it in the same second. How
+  often does the query run?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/bestsellers", async (HybridCache cache, ReportStore store) =>
+        await cache.GetOrCreateAsync(
+            "bestsellers",
+            async token => await store.QueryBestsellersAsync(token)));
+
+options:
+  - { id: a, text: "4 times, because requests share one call per server, but the servers don't" }
+  - { id: b, text: "Once, because the other servers wait for the first one to fill the cache" }
+  - { id: c, text: "Once, because the first server locks the key in Redis until it has the list" }
+  - { id: d, text: "400 times, because `HybridCache` helps only once there's a stored value" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `HybridCache` lets concurrent callers of a key share one factory call, but only within
+    one server. Other servers run the factory themselves.
+  details: |
+    On each server the first request starts the query, and the other 99 wait for its
+    result. This is the stampede protection of `HybridCache`. Its state is in the memory
+    of the server, so four servers start four queries. A server that starts later, when
+    Redis has the list, doesn't run the query.
+
+    The tempting answers c and b expect Redis to coordinate the servers. `HybridCache`
+    only reads and writes entries there and takes no lock.
+
+    Four queries instead of 400 is usually good enough. If the query may really run only
+    once, take a lock that all servers share, or let one background job refresh the entry
+    before it expires.
+
+    `IMemoryCache.GetOrCreateAsync` has no such protection at all, and there the answer
+    would be 400.
+
+sources:
+  - kind: proof
+    title: "HybridCache library in ASP.NET Core: Get and store cache entries"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/hybrid?view=aspnetcore-10.0#get-and-store-cache-entries
+    look_for: "For concurrent callers of a key only the first one runs the factory and the others wait for its result. That coordination doesn't extend to other HybridCache instances, such as those on other servers."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/distributed-cache-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Stampede protection works in one HybridCache instance only; source denies any coordination that b and c would need." }
+
+status: verified

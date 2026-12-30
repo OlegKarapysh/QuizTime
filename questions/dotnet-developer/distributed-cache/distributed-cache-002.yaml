@@ -1,0 +1,66 @@
+id: distributed-cache-002
+roadmap: dotnet-developer
+node: distributed-cache
+concept: hybrid-cache-removal-stays-local
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Servers A and B run this part of the Shop's API (ASP.NET Core 10). Both use the same
+  Redis as the second level of `HybridCache`. After a `PUT` that server A handled, A
+  returns the new price at once, but B returns the old one for several minutes. Why?
+
+code:
+  lang: csharp
+  text: |
+    app.MapGet("/prices/{id:int}", async (int id, HybridCache cache, PriceStore store) =>
+        await cache.GetOrCreateAsync($"price:{id}", async _ => await store.GetAsync(id)));
+
+    app.MapPut("/prices/{id:int}", async (int id, decimal price, HybridCache cache, PriceStore store) =>
+    {
+        await store.SaveAsync(id, price);
+        await cache.RemoveAsync($"price:{id}");
+    });
+
+options:
+  - { id: a, text: "Each server has its own entry in Redis, and `RemoveAsync` deletes only A's one" }
+  - { id: b, text: "`RemoveAsync` clears only the memory of A, and B finds the old price in Redis" }
+  - { id: c, text: "`RemoveAsync` only marks the entry in Redis as old, and B ignores that mark" }
+  - { id: d, text: "The old price is still in B's own memory, which a removal on A doesn't reach" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `HybridCache.RemoveAsync` removes a key from this server's memory and from the shared
+    cache. Other servers keep their in-memory copy until it expires.
+  details: |
+    `HybridCache` has two levels: the memory of each server and the shared Redis.
+    `RemoveAsync` on A clears A's memory and the entry in Redis. Nothing tells B, so B
+    answers from its own memory and doesn't even ask Redis. `RemoveByTagAsync` has the
+    same limit.
+
+    The tempting answer b has the levels the wrong way round. If Redis still had the old
+    price, a restart of B wouldn't help, but it does.
+
+    When stale data for a few minutes is too long, give the local copy a short life of its
+    own and let Redis keep the entry longer:
+
+    `new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(5),
+    LocalCacheExpiration = TimeSpan.FromSeconds(10) }`
+
+sources:
+  - kind: proof
+    title: "HybridCache library in ASP.NET Core: Cache storage"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/hybrid?view=aspnetcore-10.0#cache-storage
+    look_for: "Invalidating a key or tag affects the current server and the secondary out-of-process storage; the in-memory cache in other servers isn't affected."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/distributed-cache-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "RemoveAsync clears the local memory and Redis, not the memory of other servers; source states it, the check tells d from a b c." }
+
+status: verified

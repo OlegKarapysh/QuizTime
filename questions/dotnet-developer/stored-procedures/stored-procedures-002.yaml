@@ -1,0 +1,81 @@
+id: stored-procedures-002
+roadmap: dotnet-developer
+node: stored-procedures
+concept: only-procedures-control-transactions
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  This function should delete millions of old orders of the Shop in small transactions. On
+  PostgreSQL 16 it fails at the `COMMIT` with "invalid transaction termination". Which
+  change makes it commit after each batch?
+
+code:
+  lang: sql
+  text: |
+    CREATE FUNCTION delete_old_orders(before timestamptz) RETURNS void
+    LANGUAGE plpgsql AS $$
+    BEGIN
+        LOOP
+            DELETE FROM orders WHERE id IN (
+                SELECT id FROM orders WHERE created_at < before LIMIT 10000);
+            EXIT WHEN NOT FOUND;
+            COMMIT;
+        END LOOP;
+    END $$;
+
+    SELECT delete_old_orders('2026-01-01');
+
+options:
+  - { id: a, text: "Put each batch in a `BEGIN ... EXCEPTION ... END` block of its own instead" }
+  - { id: b, text: "Use `SAVEPOINT` in place of `COMMIT`, so that each batch is stored at once" }
+  - { id: c, text: "Create it as a procedure, and run it with `CALL` outside a transaction" }
+  - { id: d, text: "Add `START TRANSACTION` before each `DELETE`, so that `COMMIT` can end it" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A function runs inside the statement that calls it, so it can't end the
+    transaction. A procedure can, if its `CALL` isn't inside a transaction block.
+  details: |
+    `SELECT delete_old_orders(...)` is one statement, and a statement runs in one
+    transaction from its start to its end. The function is a part of it. `CALL` is
+    different: outside a transaction block, PostgreSQL lets the procedure commit and
+    go on in a new transaction.
+
+    So use `CREATE PROCEDURE` with the same body, without `RETURNS void`, and run
+    `CALL delete_old_orders('2026-01-01')`.
+
+    The tempting answer a runs without an error, which looks like success. But such a
+    block is only a subtransaction: it can be undone alone, and nothing is stored
+    before the outer transaction commits. All locks stay until then too.
+
+    d and b aren't allowed in PL/pgSQL. After a `COMMIT` in a procedure, the next
+    transaction starts by itself.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: User-Defined Procedures"
+    url: https://www.postgresql.org/docs/16/xproc.html
+    look_for: "A procedure can commit during its execution, as long as its CALL isn't part of an explicit transaction block; a function can't."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Transaction Management in PL/pgSQL"
+    url: https://www.postgresql.org/docs/16/plpgsql-transactions.html
+    look_for: "Procedures invoked by CALL can use COMMIT and ROLLBACK, and a new transaction starts automatically, without a START TRANSACTION command."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Structure of PL/pgSQL"
+    url: https://www.postgresql.org/docs/16/plpgsql-structure.html
+    look_for: "A block with an EXCEPTION clause effectively forms a subtransaction that can be rolled back without affecting the outer transaction."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/stored-procedures-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only a procedure called outside a transaction block can commit; all sources state it, the check counts three transactions." }
+
+status: verified

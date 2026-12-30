@@ -1,0 +1,73 @@
+id: razor-pages-003
+roadmap: dotnet-developer
+node: razor-pages
+concept: razor-pages-posts-need-antiforgery-token
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  On the Shop's cart page (Razor Pages, ASP.NET Core 10), JavaScript calls the handler
+  in this fragment with `fetch("/Cart?handler=Remove&id=7", { method: "POST" })`. The
+  page has no form. The answer is 400, and the handler never runs. Which change makes
+  the call work and keeps the page safe?
+
+code:
+  lang: csharp
+  text: |
+    public class CartModel(CartStore carts) : PageModel
+    {
+        public async Task<IActionResult> OnPostRemoveAsync(int id)
+        {
+            await carts.RemoveAsync(id);
+            return new OkResult();
+        }
+    }
+
+options:
+  - { id: a, text: "Add a CORS policy that lets the page's own origin send `POST` requests to it" }
+  - { id: b, text: "Set `credentials: \"include\"`, so that `fetch` sends the user's cookies too" }
+  - { id: c, text: "Put `[IgnoreAntiforgeryToken]` on the model, because users are signed in" }
+  - { id: d, text: "Send the page's antiforgery token in the `RequestVerificationToken` header" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Razor Pages checks an antiforgery token on every `POST`. Forms send it by themselves;
+    your own JavaScript has to add it to the request.
+  details: |
+    A form with `method="post"` in a Razor Page gets a hidden field with the token.
+    This page has no form, and `fetch` sends only what you give it. So the check
+    fails, and the answer is 400.
+
+    Put `@Html.AntiForgeryToken()` in the page, read the value of the hidden field
+    `__RequestVerificationToken` in JavaScript, and send it: `headers: {
+    "RequestVerificationToken": token }`.
+
+    The tempting answer c also makes the call work. But signed-in users are the ones
+    who need the check. Without it, only the cookie's `SameSite` setting still stops
+    another site from sending this `POST` in their name.
+
+    a and b change nothing: the call goes to the page's own origin, so CORS isn't
+    involved, and `fetch` sends the cookies already.
+
+sources:
+  - kind: proof
+    title: "Prevent Cross-Site Request Forgery (XSRF/CSRF) attacks in ASP.NET Core: Antiforgery in ASP.NET Core"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0#antiforgery-in-aspnet-core
+    look_for: "Razor Pages are protected automatically and validate the token with a built-in filter; forms get the token as a hidden field."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Prevent Cross-Site Request Forgery (XSRF/CSRF) attacks in ASP.NET Core: JavaScript"
+    url: https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0#javascript
+    look_for: "JavaScript reads the token from the page and sends it in the RequestVerificationToken header."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/razor-pages-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Tokens are checked on POST and can come in the header; both sources state it." }
+
+status: verified

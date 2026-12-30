@@ -1,0 +1,79 @@
+id: unit-testing-001
+roadmap: dotnet-developer
+node: unit-testing
+concept: test-time-comes-from-timeprovider
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  This unit test of the Shop (.NET 10, xUnit) is red in every run before 16:00 UTC and
+  green in later ones. Which change makes every run check that an evening order leaves
+  on the next day?
+
+code:
+  lang: csharp
+  text: |
+    class Shipping
+    {
+        // Orders from 16:00 UTC on leave the warehouse on the next day.
+        public DateOnly GetShipDate()
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            return DateTime.UtcNow.Hour < 16 ? today : today.AddDays(1);
+        }
+    }
+
+    class ShippingTests
+    {
+        [Fact]
+        public void Ships_on_the_next_day_after_16()
+        {
+            var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+            Assert.Equal(tomorrow, new Shipping().GetShipDate());
+        }
+    }
+
+options:
+  - { id: a, text: "Pass a `TimeProvider` to `Shipping`, and use a fake one set to 17:00 in the test" }
+  - { id: b, text: "Use `DateTime.Now` in both places, so that the test follows the server's clock" }
+  - { id: c, text: "Skip the test while `UtcNow.Hour` is below 16, so that it runs only when it fits" }
+  - { id: d, text: "Compute the expected date in the test with the same condition on `UtcNow.Hour`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Code that reads `DateTime.UtcNow` itself gives a test no simple way to choose the
+    time. Let it take a `TimeProvider`, and give it a `FakeTimeProvider` in tests.
+  details: |
+    `DateTime.UtcNow` is a hidden input that the test doesn't control. A
+    `TimeProvider` makes it a normal one: `GetShipDate` reads `time.GetUtcNow()`, and
+    the app registers `TimeProvider.System`. The test passes `new FakeTimeProvider(new
+    DateTimeOffset(2026, 12, 1, 17, 0, 0, TimeSpan.Zero))` and expects 2 December.
+
+    A second test at 15:59 covers the other side of the rule.
+
+    The tempting answer d makes the test green all day. But in the morning it checks
+    only the morning case, and it repeats the condition, so it can repeat the same
+    mistake too. With c nobody checks the rule in a morning run.
+
+sources:
+  - kind: proof
+    title: "Unit testing best practices: Handle stub static references with seams"
+    url: https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-best-practices#handle-stub-static-references-with-seams
+    look_for: "A test must control the system under test; a static reference such as DateTime.Now gives results that depend on when the test runs, so put it behind a seam that the test can replace."
+    checked: 2026-12-29
+  - kind: proof
+    title: "TimeProvider overview: FakeTimeProvider implementation"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/datetime/timeprovider-overview#faketimeprovider-implementation
+    look_for: "FakeTimeProvider lets a test set and advance the time that code gets from its TimeProvider."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/unit-testing-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only a fake clock checks the evening rule in every run; both sources state it, the check tries all 24 hours." }
+
+status: verified

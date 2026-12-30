@@ -1,0 +1,65 @@
+id: messaging-003
+roadmap: dotnet-developer
+node: messaging
+concept: dual-write-needs-outbox
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's order service (EF Core 10) saves an order and then tells other services
+  about it, as in this fragment. Now and then an order never gets an invoice, because
+  the service was stopped between the two calls. Which change makes sure that every
+  stored order is announced, and no other?
+
+code:
+  lang: csharp
+  text: |
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+
+    await broker.PublishAsync(new OrderPlaced(order.Key));
+
+options:
+  - { id: a, text: "Publish the message first, and save the order only when the broker has it" }
+  - { id: b, text: "Do both calls in one database transaction, and commit it after the second" }
+  - { id: c, text: "Save the message as a row together with the order, and let a worker publish it" }
+  - { id: d, text: "Repeat `PublishAsync` in a loop until the broker has accepted the message" }
+answer: c
+
+explanation:
+  takeaway: >-
+    The database transaction doesn't cover the message broker. Save the message in the
+    same transaction as the data, and publish it from there: that's an outbox.
+  details: |
+    Two systems are changed, and the service can stop between them at any time. With
+    an outbox only one write has to succeed: before `SaveChangesAsync`, add an
+    `OutboxMessage` with the order's key to the same context, so both rows are stored
+    together or not at all.
+
+    A worker reads the unsent rows, publishes them and marks them as sent. After a
+    crash it simply goes on. It may publish a message twice, so the consumers have to
+    cope with repeats.
+
+    d is the tempting one: it helps when the broker is down for a moment, but the loop
+    is gone when the service stops.
+
+    With a and b the message can be out although the order was never stored, because
+    the service stopped before the save or before the commit. The broker doesn't take
+    part in the database transaction.
+
+sources:
+  - kind: proof
+    title: "Subscribing to events: Designing atomicity and resiliency when publishing to the event bus"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/multi-container-microservice-net-applications/subscribe-events#designing-atomicity-and-resiliency-when-publishing-to-the-event-bus
+    look_for: "If the service crashes after the database update and before publishing, the system is inconsistent; with the outbox pattern the event is stored in a table in the same transaction, and a worker publishes it and tries again after a failure."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/messaging-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only the outbox is consistent at every stop; source states it." }
+
+status: verified

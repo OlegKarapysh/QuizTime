@@ -1,0 +1,75 @@
+id: task-scheduling-003
+roadmap: dotnet-developer
+node: task-scheduling
+concept: in-process-schedule-runs-on-every-instance
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's API runs as three instances, and in each a timer starts the reminder job at
+  about 08:00. The instances share this table in PostgreSQL 16. Some start the job a few
+  seconds later than others. What must an instance do so that only one of them sends the
+  mails on each day?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE job_runs (
+        job text NOT NULL,
+        day date NOT NULL,
+        PRIMARY KEY (job, day)
+    );
+
+options:
+  - { id: a, text: "Look for the row of today, and if there is none, send the mails and insert it" }
+  - { id: b, text: "Take `pg_try_advisory_lock(7)`, and if that returns true, send and release it" }
+  - { id: c, text: "Insert the row of today with `ON CONFLICT DO NOTHING`, and send if that adds it" }
+  - { id: d, text: "Select the row of today with `FOR UPDATE`, and send when the lock is granted" }
+answer: c
+
+explanation:
+  takeaway: >-
+    To run a job once across instances, let them claim it with one atomic write to a
+    unique key. The one that adds the row does the work.
+  details: |
+    The primary key allows one row for each job and day. The inserts of three
+    instances compete, and PostgreSQL lets exactly one of them add the row. The others
+    insert 0 rows, even hours later, because the row stays: `INSERT INTO job_runs
+    (job, day) VALUES ('reminders', current_date) ON CONFLICT DO NOTHING`.
+
+    The tempting answer b works only while the first instance is busy. One that starts
+    after the lock was released gets the lock too and sends everything again. a has a
+    gap between looking and inserting, and d can't lock a row that doesn't exist yet,
+    so nobody waits.
+
+    The claim comes before the work, so if the instance crashes while it's sending,
+    nobody takes over. Store when it was claimed and when it finished. Another
+    instance may take over only if the job is still unfinished after a time in which
+    it's surely done.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: INSERT, ON CONFLICT Clause"
+    url: https://www.postgresql.org/docs/16/sql-insert.html#SQL-ON-CONFLICT
+    look_for: "ON CONFLICT DO NOTHING doesn't insert the row and raises no error if a unique constraint would be violated."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Index Uniqueness Checks"
+    url: https://www.postgresql.org/docs/16/index-unique-checks.html
+    look_for: "If another transaction that isn't committed yet has inserted a conflicting row, the insert waits to see whether it commits."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Advisory Locks"
+    url: https://www.postgresql.org/docs/16/explicit-locking.html#ADVISORY-LOCKS
+    look_for: "A session-level advisory lock is held until it's released or the session ends."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/task-scheduling-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The primary key lets one instance insert the row, also for late starters; all three sources state it." }
+
+status: verified

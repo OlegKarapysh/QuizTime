@@ -1,0 +1,64 @@
+id: stored-procedures-001
+roadmap: dotnet-developer
+node: stored-procedures
+concept: only-procedures-control-transactions
+area: EF Core & PostgreSQL
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  `archive_orders` is a procedure in PostgreSQL 16 that moves old orders in batches and
+  runs `COMMIT` after each batch. Called from `psql`, it works. In the Shop's nightly
+  job (EF Core 10, Npgsql) this fragment fails with `2D000: invalid transaction
+  termination`. Why?
+
+code:
+  lang: csharp
+  text: |
+    await using var transaction = await db.Database.BeginTransactionAsync();
+
+    await db.Database.ExecuteSqlAsync($"CALL archive_orders({before})");
+    db.JobRuns.Add(new JobRun { Name = "archive" });
+    await db.SaveChangesAsync();
+
+    await transaction.CommitAsync();
+
+options:
+  - { id: a, text: "`ExecuteSqlAsync` runs each statement in a transaction, unlike `psql` does" }
+  - { id: b, text: "A procedure can commit only if its `CALL` isn't inside an open transaction" }
+  - { id: c, text: "A procedure that has a `COMMIT` has to be created with `SECURITY DEFINER`" }
+  - { id: d, text: "EF Core sends `before` as a parameter, and such a `CALL` may never commit" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A procedure may use `COMMIT` only when the `CALL` runs on its own. Inside a
+    transaction that the caller opened, it fails.
+  details: |
+    `BeginTransactionAsync` opens a transaction, and only its owner, the C# code, may
+    end it. If the procedure could commit, the later rollback of the caller would no
+    longer undo everything. So PostgreSQL refuses the `COMMIT` in the procedure.
+
+    Here the job wants one transaction for all, and the procedure wants one for each
+    batch. Decide for one of them. To keep the batches, call the procedure without
+    `BeginTransactionAsync`, and store the job run after it.
+
+    The tempting answer a would mean that this version fails too. But
+    `ExecuteSqlAsync` starts no transaction of its own. The parameter doesn't matter
+    either.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: CALL"
+    url: https://www.postgresql.org/docs/16/sql-call.html
+    look_for: "If CALL is executed in a transaction block, the procedure can't execute transaction control statements; they are allowed only if CALL runs in its own transaction."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/stored-procedures-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "COMMIT needs a CALL outside a transaction block; source states it, controls rule out a c d." }
+
+status: verified

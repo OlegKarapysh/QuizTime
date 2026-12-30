@@ -1,0 +1,76 @@
+id: razor-pages-001
+roadmap: dotnet-developer
+node: razor-pages
+concept: bind-property-skips-get
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The order list of the Shop is a Razor Page (ASP.NET Core 10) with this page model (a
+  fragment). A link opens `/Orders?status=paid`, but the page shows the orders of every
+  status, because `Status` is null in `OnGet`. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class OrdersModel(OrderStore store) : PageModel
+    {
+        [BindProperty]
+        public string? Status { get; set; }
+
+        public List<Order> Orders { get; private set; } = [];
+
+        public void OnGet() => Orders = store.Find(Status);
+    }
+
+options:
+  - { id: a, text: "`[BindProperty]` sets a property only on requests other than `GET` by default" }
+  - { id: b, text: "`[BindProperty]` takes values from form fields, and never from a query string" }
+  - { id: c, text: "`OnGet` has no parameters, and only a parameter makes the page read the query" }
+  - { id: d, text: "The name in the query string is `status`, but the property is called `Status`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `[BindProperty]` leaves a property alone on `GET` requests, unless you set
+    `SupportsGet = true`.
+  details: |
+    The page has the value in its query string, but for a `GET` nothing copies it to
+    `Status`. For security reasons, a page has to opt in to binding data of `GET`
+    requests. Write `[BindProperty(SupportsGet = true)]`, and check the value, because
+    users can put anything into a URL.
+
+    The tempting answer b would explain it too, but it's wrong: on a `POST`, the same
+    property does get its value from a query string if the form has no such field.
+    Upper and lower case don't matter either.
+
+    A parameter, `OnGet(string? status)`, is another fix. But it isn't needed for
+    reading the query, and the value is then missing in the page itself unless you
+    copy it to a property.
+
+sources:
+  - kind: proof
+    title: "Model binding in ASP.NET Core: Model binding for HTTP GET requests"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/models/model-binding?view=aspnetcore-10.0#model-binding-for-http-get-requests
+    look_for: "By default properties aren't bound for GET requests; set SupportsGet to true on [BindProperty] to bind them from GET requests."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Model binding in ASP.NET Core: Sources"
+    url: https://learn.microsoft.com/en-us/aspnet/core/mvc/models/model-binding?view=aspnetcore-10.0#sources
+    look_for: "By default model binding reads form fields, the request body, route data and query string parameters, in that order."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Introduction to Razor Pages in ASP.NET Core: Write a basic form"
+    url: https://learn.microsoft.com/en-us/aspnet/core/razor-pages/?view=aspnetcore-10.0#write-a-basic-form
+    look_for: "For security reasons, you must opt in to binding GET request data to page model properties; set SupportsGet to true to do so."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/razor-pages-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "GET requests don't bind [BindProperty] by default; all three sources state it, check re-run." }
+
+status: verified

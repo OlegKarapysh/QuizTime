@@ -1,0 +1,67 @@
+id: database-design-001
+roadmap: dotnet-developer
+node: database-design
+concept: float-cannot-hold-decimal-money
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  A customer of the Shop pays an order of 1.00 in ten parts of 0.10. The Shop uses this
+  query on PostgreSQL 16 to find out whether an order is fully paid. What does it return?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE payments (
+        order_id int NOT NULL,
+        amount double precision NOT NULL
+    );
+    INSERT INTO payments SELECT 7, 0.10 FROM generate_series(1, 10);
+
+    SELECT sum(amount) = 1.00 AS is_paid
+    FROM payments
+    WHERE order_id = 7;
+
+options:
+  - { id: a, text: "True, because `double precision` is exact for at least 15 decimal digits" }
+  - { id: b, text: "False, because 0.10 has no exact binary form, and the small errors add up" }
+  - { id: c, text: "True, because PostgreSQL rounds the sum to the two decimal places of `1.00`" }
+  - { id: d, text: "An error, because it can't compare `double precision` with a decimal value" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Store money as `numeric`. `double precision` keeps binary approximations, so sums of
+    decimal amounts can be slightly wrong and comparing them with `=` fails.
+  details: |
+    0.10 is a repeating fraction in binary, so the column holds a value close to it. After
+    ten additions the sum is 0.9999999999999999, which isn't equal to 1.00, and the order
+    stays unpaid.
+
+    The tempting answer a has a true core: a `double precision` keeps about 15 correct
+    digits. But that means a tiny error, not none, and `=` doesn't forgive even the
+    smallest one.
+
+    With `amount numeric(10,2)` the same query returns true, because `numeric` stores and
+    adds decimal digits exactly. In C#, `decimal` is the matching type, and Npgsql maps it
+    to `numeric` by default.
+
+    Rounding in the query, `round(sum(amount)::numeric, 2) = 1.00`, hides the problem in
+    one place only.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Floating-Point Types"
+    url: https://www.postgresql.org/docs/16/datatype-numeric.html#DATATYPE-FLOAT
+    look_for: "real and double precision are inexact and store some values as approximations; use numeric for exact amounts such as money; comparing floating-point values for equality might not work as expected."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/database-design-001/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "The sum of the doubles isn't 1.00 and the comparison is false; source states it, a c d ruled out." }
+
+status: verified

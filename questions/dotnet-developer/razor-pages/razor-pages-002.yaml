@@ -1,0 +1,91 @@
+id: razor-pages-002
+roadmap: dotnet-developer
+node: razor-pages
+concept: page-result-does-not-run-onget
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's page for a new product (Razor Pages, ASP.NET Core 10) has a list of
+  categories to choose from. This fragment is its page model. When a user sends the form
+  without a name, the page comes back with the error message, but the list of categories
+  is empty. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class CreateModel(Catalog catalog) : PageModel
+    {
+        [BindProperty, Required]
+        public string? Name { get; set; }
+
+        public List<string> Categories { get; private set; } = [];
+
+        public void OnGet() => Categories = catalog.GetCategories();
+
+        public IActionResult OnPost()
+        {
+            if (!ModelState.IsValid) return Page();
+
+            catalog.Add(Name!);
+            return RedirectToPage("/Products");
+        }
+    }
+
+options:
+  - { id: a, text: "An invalid `ModelState` resets the other properties to their default values" }
+  - { id: b, text: "`Page()` redirects the browser to the page, and the model's data gets lost" }
+  - { id: c, text: "The form doesn't send `Categories` back, because it has no `[BindProperty]`" }
+  - { id: d, text: "`Page()` only renders the page, and in this request `OnGet` has never run" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Every request gets a new page model. `return Page()` in a `POST` handler renders the
+    page without `OnGet`, so load whatever the page needs again.
+  details: |
+    The categories were loaded by the `GET` that showed the form. The `POST` is
+    another request with a new `CreateModel`, whose `Categories` starts empty.
+    `Page()` renders the page with this model. It doesn't call `OnGet`.
+
+    The tempting answer c suggests a fix that does nothing: with `[BindProperty]` the
+    property is still empty, because the form doesn't contain the whole list. It
+    shouldn't, either, since a user could change it.
+
+    Load the list in both handlers: before `return Page();`, set `Categories =
+    catalog.GetCategories();` again.
+
+    After a success the redirect is right: the browser then sends a `GET`, and `OnGet`
+    runs.
+
+sources:
+  - kind: proof
+    title: "PageModel.Page Method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.razorpages.pagemodel.page?view=aspnetcore-10.0
+    look_for: "Creates a PageResult that renders the page."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Update related data in Razor Pages: Update the Course Create page model"
+    url: https://learn.microsoft.com/en-us/aspnet/core/data/ef-rp/update-related-data?view=aspnetcore-10.0#update-the-course-create-page-model
+    look_for: "When the course isn't saved, OnPostAsync fills the departments dropdown again (the comment says \"Repopulate departments dropdown\") before it returns Page()."
+    checked: 2026-12-29
+  - kind: proof
+    title: "dotnet/aspnetcore: PageActionInvoker.cs in .NET 10, one page model and one handler for each request"
+    url: https://github.com/dotnet/aspnetcore/blob/v10.0.0/src/Mvc/Mvc.RazorPages/src/Infrastructure/PageActionInvoker.cs#L303-L319
+    look_for: "For each request the invoker creates an instance of the page model and then selects one handler to run."
+    checked: 2026-12-29
+  - kind: proof
+    title: "dotnet/aspnetcore: PageActionInvoker.cs in .NET 10, how a PageResult is run"
+    url: https://github.com/dotnet/aspnetcore/blob/v10.0.0/src/Mvc/Mvc.RazorPages/src/Infrastructure/PageActionInvoker.cs#L104-L131
+    look_for: "For a PageResult the invoker creates the page and runs the result; it calls no handler."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/razor-pages-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Each request gets a new page model and runs one handler, Page() runs none; pinned source shows it, the check rules out a b c." }
+
+status: verified

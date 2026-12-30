@@ -1,0 +1,79 @@
+id: messaging-001
+roadmap: dotnet-developer
+node: messaging
+concept: at-least-once-needs-idempotent-consumer
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop's stock service (EF Core 10, PostgreSQL 16) runs as several instances and
+  handles order messages as in this fragment. The broker delivers each message at least
+  once: again, if it gets no acknowledgement. Sometimes the stock is reduced twice for
+  one order. Which change prevents that and loses no message?
+
+code:
+  lang: csharp
+  text: |
+    static async Task HandleAsync(OrderPlaced message, StockContext db, Broker broker)
+    {
+        var product = await db.Products.SingleAsync(p => p.Id == message.ProductId);
+        product.Stock -= message.Quantity;
+        await db.SaveChangesAsync();
+
+        await broker.AcknowledgeAsync(message);
+    }
+
+options:
+  - { id: a, text: "Insert `message.Id` into a table where it's unique, in the same `SaveChangesAsync`" }
+  - { id: b, text: "Keep the ids of handled messages in `IMemoryCache`, and skip a message it knows" }
+  - { id: c, text: "Acknowledge the message before the change, so that the broker won't send it again" }
+  - { id: d, text: "Wrap the change in a transaction, and commit it right before the acknowledgement" }
+answer: a
+
+explanation:
+  takeaway: >-
+    With at-least-once delivery, a consumer has to expect repeats. Store the id of each
+    handled message together with the change it caused, and skip an id that's already
+    there.
+  details: |
+    If the service stops after `SaveChangesAsync` and before the acknowledgement, the
+    broker sends the message again, although the work is done. No order of the two
+    steps avoids both a repeat and a lost message. So a repeat must be harmless.
+
+    Add a row with `message.Id` to the context before `SaveChangesAsync`, which stores
+    it together with the new stock in one transaction. For a repeat, the insert
+    violates the unique key, nothing is changed, and a `DbUpdateException` is thrown.
+    Catch it if the cause is this violation, and acknowledge the message.
+
+    The tempting answer c turns the problem around: if the service stops after the
+    acknowledgement, the message is gone and the stock is never reduced.
+
+    The cache of b is empty after a restart and unknown to other instances. d changes
+    nothing, because one `SaveChangesAsync` is a transaction already.
+
+sources:
+  - kind: proof
+    title: "Subscribing to events: Deduplicating messages when using RabbitMQ"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/multi-container-microservice-net-applications/subscribe-events#deduplicating-messages-when-using-rabbitmq
+    look_for: "After network failures messages can be duplicated, and the receiver must be ready to handle them, best in an idempotent way."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Subscribing to events: Idempotency in update message events"
+    url: https://learn.microsoft.com/en-us/dotnet/architecture/microservices/multi-container-microservice-net-applications/subscribe-events#idempotency-in-update-message-events
+    look_for: "Give each event an identity, so that you can enforce that it's processed only once per receiver."
+    checked: 2026-12-29
+  - kind: proof
+    title: "Using Transactions: Default transaction behavior"
+    url: https://learn.microsoft.com/en-us/ef/core/saving/transactions#default-transaction-behavior
+    look_for: "All changes in a single call to SaveChanges are applied in one transaction, so either all or none of them are stored."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/messaging-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Id row and stock change in one transaction; all three sources state it." }
+
+status: verified

@@ -1,0 +1,74 @@
+id: integration-testing-001
+roadmap: dotnet-developer
+node: integration-testing
+concept: in-memory-provider-ignores-constraints
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  In the Shop (EF Core 10) two customers can't have the same e-mail address: the model
+  has `HasIndex(c => c.Email).IsUnique()`, and in production PostgreSQL 16 refuses the
+  second one. This test of the rule (a fragment) fails, because no exception is thrown.
+  Which change lets the test check the rule?
+
+code:
+  lang: csharp
+  text: |
+    var options = new DbContextOptionsBuilder<ShopContext>()
+        .UseInMemoryDatabase("customers")
+        .Options;
+    await using var db = new ShopContext(options);
+    db.Customers.Add(new Customer { Email = "ann@shop.test" });
+    await db.SaveChangesAsync();
+
+    db.Customers.Add(new Customer { Email = "ann@shop.test" });
+
+    await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+options:
+  - { id: a, text: "Call `EnsureCreatedAsync` first, so that the in-memory database has the index" }
+  - { id: b, text: "Run it on PostgreSQL 16 in a container, with tables created from the model" }
+  - { id: c, text: "Add the second customer with a new context, so that both rows are compared" }
+  - { id: d, text: "Add a migration for the index, and call `MigrateAsync` before the first save" }
+answer: b
+
+explanation:
+  takeaway: >-
+    The EF Core in-memory provider isn't a relational database. Test rules that the
+    database enforces, such as a unique index, on the database you use in production.
+  details: |
+    The in-memory provider keeps entities in collections and saves both customers
+    here, whatever the model says about indexes. So this test can't show whether the
+    rule works. You notice it because the test fails. The other way round is worse: a
+    test that expects a successful save is green, although PostgreSQL would refuse it.
+
+    The tempting answer a sounds like missing setup, but the second customer is still
+    saved, and so it is with c. d throws, because migrations need a relational
+    database.
+
+    The EF Core docs discourage this provider for tests. It also has no transactions
+    and no raw SQL. Testcontainers can start PostgreSQL for a test run, and
+    `EnsureCreatedAsync` creates the tables there. SQLite in memory does check unique
+    indexes, but it differs from PostgreSQL in other things.
+
+sources:
+  - kind: proof
+    title: "Choosing a testing strategy: In-memory as a database fake"
+    url: https://learn.microsoft.com/en-us/ef/core/testing/choosing-a-testing-strategy#in-memory-as-a-database-fake
+    look_for: "Using the in-memory provider as a database fake is highly discouraged: it isn't a relational database, so queries fail or behave differently than in production; transactions and raw SQL aren't supported."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: Unique Indexes"
+    url: https://www.postgresql.org/docs/16/indexes-unique.html
+    look_for: "When an index is declared unique, multiple table rows with equal indexed values are not allowed."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/integration-testing-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Only the relational database checks the unique index; sources support it, check proves it." }
+
+status: verified

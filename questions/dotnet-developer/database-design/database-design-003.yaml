@@ -1,0 +1,69 @@
+id: database-design-003
+roadmap: dotnet-developer
+node: database-design
+concept: sequence-numbers-have-gaps
+area: EF Core & PostgreSQL
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", postgres: "16" }
+
+stem: |
+  At night, when no transaction is open, the Shop's accountant finds invoices 1041, 1042
+  and 1044 in this table on PostgreSQL 16, but no 1043. Nobody has deleted a row or
+  changed a number. What can explain it?
+
+code:
+  lang: sql
+  text: |
+    CREATE TABLE invoices (
+        number int GENERATED ALWAYS AS IDENTITY (START WITH 1041) PRIMARY KEY,
+        order_id int NOT NULL UNIQUE
+    );
+
+options:
+  - { id: a, text: "Two inserts ran at the same time, and the sequence left out the number between them" }
+  - { id: b, text: "A report called `currval` for the sequence, and every call takes the next number" }
+  - { id: c, text: "An update of invoice 1042 used up 1043, since it wrote a new version of the row" }
+  - { id: d, text: "An insert got 1043 and then failed, and a number that was given out isn't reused" }
+answer: d
+
+explanation:
+  takeaway: >-
+    An identity column takes its numbers from a sequence, and a rollback doesn't give them
+    back. The numbers are unique, but they can have gaps.
+  details: |
+    The insert takes a number before PostgreSQL knows whether the row can be stored.
+    When the insert violates `UNIQUE (order_id)`, or its transaction is rolled back
+    for another reason, the number is gone. PostgreSQL does this on purpose: otherwise
+    every insert would have to wait until all earlier ones have finished.
+
+    The tempting answer a is close, because inserts at the same time do get different
+    numbers. But the sequence leaves none out: one insert gets 1043 and the other
+    1044. While the first one is still running, others don't see 1043, but its commit
+    closes that gap.
+
+    An update writes a new row version, but it doesn't ask for a new number.
+
+    If the law demands invoice numbers without gaps, use a counter row that you update
+    in the same transaction as the insert. Inserts then wait for each other, which is
+    the price.
+
+sources:
+  - kind: proof
+    title: "PostgreSQL 16: Sequence Manipulation Functions"
+    url: https://www.postgresql.org/docs/16/functions-sequence.html
+    look_for: "A value obtained by nextval isn't reclaimed when the transaction later aborts, so there can be gaps; currval only returns the last value of this session."
+    checked: 2026-12-29
+  - kind: proof
+    title: "PostgreSQL 16: CREATE SEQUENCE"
+    url: https://www.postgresql.org/docs/16/sql-createsequence.html
+    look_for: "nextval calls are never rolled back, so sequences can't be used for gapless numbers; a locked counter table can, at a higher cost."
+    checked: 2026-12-29
+
+verification:
+  method: sql
+  check: checks/database-design-003/check.sql
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Nextval isn't rolled back; both sources state it, a b c ruled out by the check." }
+
+status: verified

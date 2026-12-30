@@ -1,0 +1,76 @@
+id: dotnet-002
+roadmap: dotnet-developer
+node: dotnet
+concept: large-objects-wait-for-gen2
+area: C# language features
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  An endpoint of the Shop's API (.NET 10) copies uploaded photos with this fragment.
+  Under load, the garbage collector runs generation 2 collections all the time, and a
+  profiler shows that the buffers cause them. Which change stops that without a smaller
+  buffer?
+
+code:
+  lang: csharp
+  text: |
+    var buffer = new byte[200_000];
+    int read;
+    while ((read = await photo.ReadAsync(buffer)) > 0)
+    {
+        await storage.WriteAsync(buffer.AsMemory(0, read));
+    }
+
+options:
+  - { id: a, text: "Rent the buffer from `ArrayPool<byte>.Shared` and return it after the loop" }
+  - { id: b, text: "Create the buffer with `GC.AllocateUninitializedArray<byte>` instead of `new`" }
+  - { id: c, text: "Call `GC.Collect(0)` after the loop, so that the buffer is freed right away" }
+  - { id: d, text: "Set `buffer` to `null` after the loop, so that generation 0 can collect it" }
+answer: a
+
+explanation:
+  takeaway: >-
+    An object of 85,000 bytes or more goes to the large object heap, which only a
+    generation 2 collection cleans. Reuse such buffers instead of allocating one per
+    request.
+  details: |
+    Every request allocates 200,000 bytes on the large object heap. When its budget is
+    used up, the garbage collector has to run a generation 2 collection, the most
+    expensive kind, because it looks at all generations. A pool hands the same arrays out
+    again, so almost nothing is allocated.
+
+    The tempting answer d treats the buffer as a short-lived object. It is one, but
+    because of its size it never is in generation 0, so no quick collection can free it.
+    Setting the variable to `null` changes nothing.
+
+    b only skips clearing the array and still allocates it on the same heap.
+
+    A buffer below the limit, such as the 81,920 bytes that `Stream.CopyToAsync` uses,
+    avoids the large object heap too.
+
+sources:
+  - kind: proof
+    title: "The large object heap on Windows systems: How an object ends up on the LOH"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/large-object-heap#how-an-object-ends-up-on-the-loh
+    look_for: "Objects of 85,000 bytes or more go to the large object heap, which is collected only during a generation 2 collection."
+    checked: 2026-12-29
+  - kind: proof
+    title: "ASP.NET Core memory management: Large object heap"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/memory?view=aspnetcore-10.0#large-object-heap
+    look_for: "Temporary large objects are problematic because they cause generation 2 collections; minimize the use of large objects."
+    checked: 2026-12-29
+  - kind: proof
+    title: "The large object heap on Windows systems: LOH performance implications"
+    url: https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/large-object-heap#loh-performance-implications
+    look_for: "The large object heap is collected together with generation 2, so exceeding its threshold triggers a generation 2 collection; allocate a pool of large objects and reuse them instead of allocating temporary ones."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/dotnet-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Large arrays are collected only in generation 2, pooling avoids them; all sources state it, also under concurrency." }
+
+status: verified

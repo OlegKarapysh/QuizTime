@@ -1,0 +1,72 @@
+id: distributed-cache-001
+roadmap: dotnet-developer
+node: distributed-cache
+concept: distributed-memory-cache-is-per-process
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  The Shop's API (ASP.NET Core 10) keeps carts in `IDistributedCache`, as in this
+  fragment. On a developer's machine everything works. In production it runs on three
+  servers behind a load balancer, and a cart that was saved a second ago is often
+  missing. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.Services.AddDistributedMemoryCache();
+
+    var app = builder.Build();
+
+    app.MapPut("/carts/{id:int}", (int id, Cart cart, IDistributedCache cache) =>
+        cache.SetStringAsync($"cart:{id}", JsonSerializer.Serialize(cart)));
+
+    app.MapGet("/carts/{id:int}", async (int id, IDistributedCache cache) =>
+        await cache.GetStringAsync($"cart:{id}") is { } cart
+            ? Results.Text(cart, "application/json")
+            : Results.NotFound());
+
+options:
+  - { id: a, text: "`SetStringAsync` only queues the write, so a quick read may come before it" }
+  - { id: b, text: "The entries have no expiration time, so the cache may drop them at any moment" }
+  - { id: c, text: "Each server keeps its carts in its own memory, and the others can't see them" }
+  - { id: d, text: "The servers encrypt the entries with different keys and can't read the others'" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `AddDistributedMemoryCache` isn't distributed: it stores entries in the memory of one
+    process. Servers share a cache only with an implementation outside them, such as
+    Redis.
+  details: |
+    The load balancer sends the `PUT` to one server and the next `GET` often to
+    another one, whose memory has no such cart. A developer runs only one instance, so
+    the problem can't show up there. A restart also empties this cache.
+
+    The name is misleading, and the interface doesn't help: `IDistributedCache` only
+    says how code uses the cache, not where the entries are. The in-memory
+    implementation is meant for development, tests and apps on a single server.
+
+    The tempting answer b mixes up two things. An entry without an expiration time
+    stays until it's removed or the size limit is reached, and the server that saved
+    the cart still finds it.
+
+    Keep the endpoints and register a shared store, for example with
+    `AddStackExchangeRedisCache`.
+
+sources:
+  - kind: proof
+    title: "Distributed caching in ASP.NET Core: Distributed Memory Cache"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/distributed?view=aspnetcore-10.0#distributed-memory-cache
+    look_for: "The Distributed Memory Cache isn't an actual distributed cache: the app instance stores the items in the memory of the server it runs on. It fits development, tests and a single production server."
+    checked: 2026-12-29
+
+verification:
+  method: run
+  check: checks/distributed-cache-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-29 }
+  audit: { verdict: pass, date: 2026-12-29, notes: "Entries stay on the server of the app instance; source states it, a b d ruled out by the check." }
+
+status: verified
