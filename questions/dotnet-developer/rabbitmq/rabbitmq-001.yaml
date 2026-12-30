@@ -1,0 +1,66 @@
+id: rabbitmq-001
+roadmap: dotnet-developer
+node: rabbitmq
+concept: unroutable-message-is-dropped
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: RabbitMQ, version: "4.2" }, { name: RabbitMQ.Client, version: "7.3" }] }
+
+stem: |
+  The Shop (.NET 10, RabbitMQ 4.2, RabbitMQ.Client 7.3) publishes each new order with the
+  fragment below. Publisher confirmations and their tracking are enabled on the channel.
+  The log says `Published order 17`, and nothing throws. But the queue `billing`, which is
+  bound to the exchange `orders`, stays empty, although no consumer reads from it. Why?
+
+code:
+  lang: csharp
+  text: |
+    await channel.ExchangeDeclareAsync("orders", ExchangeType.Direct, durable: true);
+    await channel.BasicPublishAsync("orders", "order.created", body);
+    logger.LogInformation("Published order {OrderId}", order.Id);
+
+options:
+  - { id: a, text: "The exchange keeps the message until a consumer of the queue `billing` connects" }
+  - { id: b, text: "The confirmation comes from the client library, before the broker has the message" }
+  - { id: c, text: "The queue is bound with another routing key, and the broker dropped the message" }
+  - { id: d, text: "The message isn't persistent, and a durable exchange passes on only persistent ones" }
+answer: c
+
+explanation:
+  takeaway: >-
+    RabbitMQ drops a message that matches no binding, unless an alternate exchange takes
+    it, and confirms it all the same. Publish with `mandatory: true` to find out.
+  details: |
+    A direct exchange passes a message only to queues whose binding has exactly the same
+    routing key. If the queue is bound with `order-created`, the message has nowhere to go.
+    An exchange stores nothing, so the broker discards the message. The confirmation then
+    means "handled", not "stored in a queue".
+
+    With `mandatory: true` the broker sends the message back, and a channel with tracking
+    enabled throws a `PublishReturnException`. An alternate exchange is another safety net:
+    it receives everything that the exchange can't route.
+
+    The tempting answer b would be a reason to distrust confirmations in general. They do
+    come from the broker, which has seen the message and found no queue for it. A message
+    that isn't persistent is routed like any other.
+
+sources:
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Publishers, Unroutable Message Handling"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/publishers/index.md?plain=1#L193-L210
+    look_for: "A message that can't be routed to any queue is discarded when mandatory is false, the default; with mandatory set to true it's returned to the publisher."
+    checked: 2026-12-30
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Consumer Acknowledgements and Publisher Confirms, When Will Published Messages Be Confirmed by the Broker?"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/confirms.md?plain=1#L605-L612
+    look_for: "For an unroutable message, the broker issues a confirm once the exchange has verified that it won't route to any queue."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/rabbitmq-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "Second audit, after the takeaway got the exception for alternate exchanges. The reviewer read the check and the 4.2 docs: an unroutable message is discarded and confirmed all the same." }
+
+status: verified

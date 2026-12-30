@@ -1,0 +1,76 @@
+id: rabbitmq-003
+roadmap: dotnet-developer
+node: rabbitmq
+concept: requeue-repeats-a-poison-message
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: RabbitMQ, version: "4.2" }, { name: RabbitMQ.Client, version: "7.3" }] }
+
+stem: |
+  A worker of the Shop (.NET 10, RabbitMQ 4.2, RabbitMQ.Client 7.3) handles messages from a
+  classic queue; the code is a fragment. One day a message with broken JSON arrives. The
+  worker now logs `Message failed` hundreds of times a second. Which change stops that and
+  keeps the broken message, so that somebody can look at it later?
+
+code:
+  lang: csharp
+  text: |
+    consumer.ReceivedAsync += async (_, delivery) =>
+    {
+        try
+        {
+            await HandleAsync(JsonSerializer.Deserialize<OrderPaid>(delivery.Body.Span)!);
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Message failed");
+            await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true);
+        }
+    };
+
+options:
+  - { id: a, text: "Set a prefetch count of 1, so that the worker gets the broken message only once" }
+  - { id: b, text: "Pass `requeue: false`, and give the queue a dead-letter exchange with its own queue" }
+  - { id: c, text: "Call `BasicRejectAsync` with `requeue: true`, which puts the message at the end" }
+  - { id: d, text: "Call `BasicAckAsync` in the `catch` block too, so that the broker files it as done" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A requeued message comes back at once. If it can never succeed, reject it without
+    requeue, and let a dead-letter exchange move it to another queue.
+  details: |
+    `requeue: true` puts the message back to its old place in the queue, if possible, so the
+    worker gets it again immediately, fails again, and so on. Broken JSON doesn't get better
+    by trying.
+
+    With `requeue: false` the broker publishes the message to the queue's dead-letter
+    exchange. A queue bound to that exchange keeps it. Without a dead-letter exchange the
+    message would be gone. Requeueing makes sense for errors that pass, but better with a
+    delay and a limit.
+
+    The tempting answer d does stop the loop, but an acknowledged message is deleted, so
+    nobody can look at it. A prefetch count limits how many messages are open at a time,
+    not how often one comes back. `BasicRejectAsync` requeues in the same way as a nack.
+
+sources:
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: Negative Acknowledgement and Requeuing of Deliveries"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/confirms.md?plain=1#L365-L378
+    look_for: "A requeued message goes to its original position if possible and may be redelivered immediately, which can create a requeue/redelivery loop."
+    checked: 2026-12-30
+  - kind: proof
+    title: "RabbitMQ 4.2 docs: What is a Dead Letter Exchange"
+    url: https://github.com/rabbitmq/rabbitmq-website/blob/8b0191704173dc1b242a3b999bb5dd0b3cfcf754/versioned_docs/version-4.2/dlx.md?plain=1#L24-L33
+    look_for: "A message rejected with requeue set to false is republished to the dead-letter exchange."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/rabbitmq-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer read the check and the 4.2 docs: requeue true loops, and requeue false with a dead-letter exchange keeps the message, which is gone without one." }
+
+status: verified
