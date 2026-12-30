@@ -109,6 +109,18 @@ public sealed class AppDataTests : IDisposable
         AssertJson("""{ "lang": "csharp", "text": "Console.WriteLine(\"<b>\");\n" }""", question["code"]!);
     }
 
+    [Fact]
+    public void Tools_are_written_with_the_versions_they_have()
+    {
+        SetStatus("verified");
+        _repo.Replace(TestRepo.QuestionPath, "targets: { dotnet: \"10.0\" }",
+            "targets: { tools: [{ name: Git, version: \"2.52\" }, { name: Amazon S3 }] }");
+
+        var question = Build()["nodes"]![1]!["questions"]![0]!;
+
+        AssertJson("""{ "tools": [{ "name": "Git", "version": "2.52" }, { "name": "Amazon S3" }] }""", question["targets"]!);
+    }
+
     private JsonNode Build()
     {
         var report = _repo.Validate();

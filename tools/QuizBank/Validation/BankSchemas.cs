@@ -37,6 +37,7 @@ public sealed partial class BankSchemas
     private static readonly Dictionary<(string Pointer, string Keyword), string> Explained = new()
     {
         [("/sources", "contains")] = "Needs at least one source with kind: proof.",
+        [("/targets", "anyOf")] = "Needs dotnet, or the tool the question is about under tools.",
     };
 
     static BankSchemas()

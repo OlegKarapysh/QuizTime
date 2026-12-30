@@ -52,9 +52,10 @@ export function outcomesText(outcomes: Outcome[]): string {
 
 /** Area, difficulty and versions, the stem and the code: what a question shows before its options. */
 export function questionText(question: Question): HTMLElement[] {
-  const versions = TARGET_NAMES.flatMap(([key, name]) =>
-    question.targets[key] ? [`${name} ${question.targets[key]}`] : [],
-  );
+  const versions = [
+    ...TARGET_NAMES.map(([key, name]) => ({ name, version: question.targets[key] })).filter(({ version }) => version),
+    ...(question.targets.tools ?? []),
+  ].map(({ name, version }) => (version ? `${name} ${version}` : name));
   const level = question.level.charAt(0).toUpperCase() + question.level.slice(1);
   return [
     h('p', { class: 'labels' }, ...[question.area, level, ...versions].map((label) => h('span', {}, label))),
