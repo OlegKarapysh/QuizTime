@@ -4,9 +4,9 @@
 
 // Check for mongodb-003 (marked answer: d). Needs Docker.
 // Saves a session that is a week old in MongoDB 8.0, creates the question's index and waits until the TTL task has run
-// three times. It runs every second here instead of every 60. The session must still be there. The other options are
-// tested with a DateTime in the same place: a session saved before the index, one that is read all the time, and one
-// that no query touches must all be deleted.
+// three times. It runs every second here instead of every 60, and it's off until the check has read a session once. The
+// question's session must still be there. The other options are tested with a DateTime in the same place: a session saved
+// before the index, one that is read all the time, and one that no query touches must all be deleted.
 
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
@@ -17,7 +17,7 @@ const string marked = "d";
 
 // On Linux kernels 6.19 to 7.0.13, MongoDB 8.0 starts only when glibc's rseq is on; then it uses per-thread caches.
 await using var container = new MongoDbBuilder("mongo:8.0.40").WithEnvironment("GLIBC_TUNABLES", "glibc.pthread.rseq=1")
-    .WithCommand("--setParameter", "ttlMonitorSleepSecs=1").Build();
+    .WithCommand("--setParameter", "ttlMonitorSleepSecs=1", "--setParameter", "ttlMonitorEnabled=false").Build();
 await container.StartAsync();
 using var client = new MongoClient(container.GetConnectionString());
 var shop = client.GetDatabase("shop");
@@ -33,9 +33,10 @@ await CreateIndexAsync(asDate);
 var read = shop.GetCollection<SessionWithDate>("read");
 await CreateIndexAsync(read);
 await read.InsertOneAsync(new SessionWithDate { Id = "s1", CreatedAt = weekAgo });
-var reads = 0;
+var reads = await read.Find(s => s.Id == "s1").AnyAsync() ? 1 : 0;
 
 var until = await TtlPassesAsync() + 3;
+await client.GetDatabase("admin").RunCommandAsync<BsonDocument>(new BsonDocument { { "setParameter", 1 }, { "ttlMonitorEnabled", true } });
 while (await TtlPassesAsync() < until)
 {
     if (await read.Find(s => s.Id == "s1").AnyAsync()) reads++;

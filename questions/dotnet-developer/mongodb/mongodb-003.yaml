@@ -73,6 +73,6 @@ verification:
   method: run
   check: checks/mongodb-003/check.cs
   blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
-  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed with a run of its own that driver 3.14 saves a DateTimeOffset as a document; the array that the blind solver remembers was the default of driver 2." }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that driver 3.14 saves a DateTimeOffset as a document, which never expires; the array that the blind solver remembers was the default of driver 2." }
 
 status: verified
