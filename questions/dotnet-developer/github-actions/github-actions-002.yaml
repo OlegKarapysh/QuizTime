@@ -1,0 +1,86 @@
+id: github-actions-002
+roadmap: dotnet-developer
+node: github-actions
+concept: cache-entry-never-changes
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: GitHub Actions }, { name: actions/cache, version: "6" }] }
+
+stem: |
+  The GitHub Actions workflow of Shop runs on `main` several times a day and caches the
+  NuGet packages with the steps below (a fragment). Each project has a committed
+  `packages.lock.json`. After months of package updates, `dotnet restore` downloads most
+  packages again in every run. The log says `Cache hit occurred on the primary key
+  nuget-Linux, not saving cache.` Which change makes the cache follow the package updates?
+
+code:
+  lang: yaml
+  text: |
+    - uses: actions/cache@v6
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}
+    - run: dotnet restore --locked-mode
+
+options:
+  - { id: a, text: "Add `restore-keys: nuget-` to the step, so that it picks and updates the newest entry" }
+  - { id: b, text: "Add `-${{ hashFiles('**/packages.lock.json') }}` to the key, for an entry per change" }
+  - { id: c, text: "Add an `actions/cache/save@v6` step with the same key at the end, to replace the entry" }
+  - { id: d, text: "Move the cache step behind `dotnet restore`, so that it saves the downloaded packages" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A saved cache entry can't be changed. Put a hash of the lock files into the key, so
+    that changed packages lead to a new entry.
+  details: |
+    When the action finds an entry with exactly this key, it restores it and saves
+    nothing at the end of the job. So the entry still holds the packages of the first run,
+    and each run downloads everything that came later.
+
+    With b, a changed lock file gives a new key. The first run with that key finds no
+    entry, downloads the packages and saves them; the next runs find them. Add
+    `restore-keys` with the start of the key as well, and the first run begins with the
+    newest older entry instead of nothing.
+
+    c is the tempting one, but a second save can't replace an entry that exists: the old
+    one stays. With a, the key still matches, so `restore-keys` aren't used. With d, the
+    action still finds its entry and skips the save.
+
+    `actions/setup-dotnet` does the same with `cache: true` and the lock files' paths in
+    `cache-dependency-path`.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Dependency caching reference, cache action usage"
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-action-usage
+    look_for: "An exact match of the key is a cache hit; the contents of an existing cache can't be changed, so you create a new cache with a new key."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Dependency caching reference, Using contexts to create cache keys"
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#using-contexts-to-create-cache-keys
+    look_for: "With a hash of the lock file in the key, the key changes and a new cache is created when the dependencies change."
+    checked: 2026-12-30
+  - kind: proof
+    title: "actions/cache v6.1.0: Tips and workarounds, Update a cache"
+    url: https://github.com/actions/cache/blob/v6.1.0/tips-and-workarounds.md?plain=1#L9-L11
+    look_for: "A cache is immutable and can't be updated; to save after a hit, use another key together with restore-keys."
+    checked: 2026-12-30
+  - kind: further
+    title: "actions/cache v6.1.0: saveImpl.ts, no save after an exact match"
+    url: https://github.com/actions/cache/blob/v6.1.0/src/saveImpl.ts#L46-L55
+    look_for: "If the restored key is the same as the primary key, the action logs the message from the question and returns without saving."
+    checked: 2026-12-30
+  - kind: further
+    title: "actions/setup-dotnet v6.1.0: Caching NuGet Packages"
+    url: https://github.com/actions/setup-dotnet/blob/v6.1.0/README.md?plain=1#L182-L185
+    look_for: "With cache: true, the action uses the hash of packages.lock.json as a part of the cache key; cache-dependency-path names lock files outside the repository root."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed in GitHub's docs and the source of actions/cache v6.1.0 that an entry can't be changed and that an exact hit skips the save; the setup-dotnet sentence now names cache-dependency-path." }
+
+status: verified

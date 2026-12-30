@@ -290,6 +290,26 @@
   area: ASP.NET Core / APIs
   nodes: [testcontainers]
 
+- id: fork-pull-request-gets-no-secrets
+  idea: "A pull_request run from a fork gets no secrets except a read-only GITHUB_TOKEN, so an expression that reads a secret gives an empty string"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
+- id: cache-entry-never-changes
+  idea: "A saved cache entry can't be changed, so its key needs a hash of the lock files for new dependencies to get a new entry"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
+- id: expression-in-a-script-becomes-code
+  idea: "An expression in a run step is replaced before the shell starts, so untrusted text in it can run commands; an environment variable keeps it data"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
+- id: jobs-do-not-share-files
+  idea: "Each job on a GitHub-hosted runner starts on a new machine, so files must be handed to another job as an artifact"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
 - id: memory-cache-size-limit-is-opt-in
   idea: "MemoryCache doesn't measure anything: a size limit counts the sizes that the entries declare, and once it is set every entry must declare one"
   area: ASP.NET Core / APIs
