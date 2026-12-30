@@ -21,7 +21,8 @@ All of these were settled with Oleh; treat them as requirements, not suggestions
 | --- | --- |
 | Daily size | 7 questions: 5 new + 2 review. Spare review slots become new questions. |
 | New-question mix | 3 aimed at Oleh's weak spots, 2 filling roadmap gaps (intermediate and advanced only). If one side has nothing, the other takes the slot. |
-| Target versions | .NET 10 (C# 14, ASP.NET Core 10, EF Core 10, Npgsql 10) and PostgreSQL 16. |
+| Target versions | .NET 10 (C# 14, ASP.NET Core 10, EF Core 10, Npgsql 10) and PostgreSQL 16. A question about another library, product or service names it with its version; one that doesn't depend on .NET names no .NET version. (Tools added on 2026-12-30; before that, every question had a .NET version.) |
+| Proof for other tools | A tool's own official docs, when they match the version the question names and its check reproduces the behavior. See "Sources". (Added on 2026-12-30.) |
 | Where questions are written | Claude Code in the roadmap repo, weekly batches. |
 | Where Oleh answers | The existing claude.ai quiz page, same URL. |
 | Question types | Single-choice; at most one multi-select per daily quiz. No typed predictions. |
@@ -86,7 +87,7 @@ concept: middleware-order-wraps-later   # must exist in concepts/dotnet.yaml
 area: ASP.NET Core / APIs          # one of the seven daily-quiz areas
 level: advanced                    # beginner | intermediate | advanced
 type: single-choice                # single-choice | multi-choice | ordering
-targets: { dotnet: "10.0" }        # add efcore / npgsql / postgres when relevant
+targets: { dotnet: "10.0" }        # add efcore / npgsql / postgres / tools when relevant
 stem: |
   ...
 code:                              # optional
@@ -129,6 +130,7 @@ The concept registry holds one entry per idea:
 Rules:
 
 - A concept is one idea that can be tested from at least three different angles. Aim for 10–20 concepts per area. Every question tests exactly one concept.
+- `targets` names what the answer depends on: `dotnet`, or at least one entry under `tools`, or both. A tool has a name and a version, such as `tools: [{ name: xUnit, version: "3.2.2" }]`. Only a service that has no versions, such as Amazon S3, goes without one.
 - Status flow: `draft` → `verified` (all gates passed, set by the batch skill, merged through a PR) → `reviewed` (Oleh rated quality 4–5). Any status → `quarantined` (a failed re-check or a 1–2 rating for a wrong or doubly defensible answer) → fixed back to `verified`, or `retired`.
 - The daily quiz page uses single-choice and multi-choice only. Ordering questions are for the roadmap app.
 - Old difficulty labels map as: mid-level → intermediate; upper mid-level and senior → advanced.
@@ -155,6 +157,7 @@ Every question has at least one proof source that directly states what the answe
 
 - **Proof sources:** Microsoft Learn pages pinned to the .NET 10 and ASP.NET Core 10 views, the .NET API reference, the C# language reference and specification, EF Core and Npgsql docs, PostgreSQL 16 docs, OWASP cheat sheets and RFCs.
 - **Source as proof:** when none of the docs above states a behavior, `dotnet/runtime` or `dotnet/aspnetcore` source counts as proof if it is pinned to a .NET 10 release branch or tag, linked to the exact lines that implement the behavior, and the question's run check reproduces it. IdentityModel (`AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet`), which validates tokens for ASP.NET Core, counts under the same conditions, pinned to the version tag that the check's JwtBearer package depends on.
+- **Docs of other tools:** for a library, product or service that the docs above don't cover, its own official documentation counts as proof when it matches the version in `targets.tools` and the question's check reproduces the behavior on that version. That is the project's docs site, or the README, wiki or docs folder of its own repository. Link the page for that version, or the file at its version tag, when there is one. The docs alone are enough only where nothing can be run, such as a cloud service without an emulator.
 - **Further reading:** .NET team blog posts, and `dotnet/runtime` or `dotnet/aspnetcore` source and issues for extra context.
 - **Books** appear only as further reading, at book-and-chapter level, after the chapter is confirmed in the publisher's table of contents. They are never proof, because the text can't be opened to confirm the claim.
 - **Every link** goes to the exact section, with a one-line note on what to look for there and the date it was checked. The writer must open the page and confirm it states the claim; a search snippet doesn't count. Videos are never proof.

@@ -15,6 +15,32 @@ public sealed class QuestionSchemaTests : IDisposable
     }
 
     [Fact]
+    public void Tool_can_stand_in_for_the_dotnet_version()
+    {
+        _repo.Replace(TestRepo.QuestionPath, """{ dotnet: "10.0" }""", """{ tools: [{ name: Git, version: "2.52" }, { name: Amazon S3 }] }""");
+
+        Assert.Empty(_repo.Validate().Errors);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ postgres: "16" }""")]
+    public void Targets_need_a_dotnet_version_or_a_tool(string targets)
+    {
+        _repo.Replace(TestRepo.QuestionPath, """{ dotnet: "10.0" }""", targets);
+
+        _repo.AssertError(TestRepo.QuestionPath, $"targets: {targets}", "/targets: Needs dotnet, or the tool the question is about under tools.");
+    }
+
+    [Fact]
+    public void Tool_needs_a_name()
+    {
+        _repo.Replace(TestRepo.QuestionPath, """{ dotnet: "10.0" }""", """{ tools: [{ version: "2.52" }] }""");
+
+        _repo.AssertError(TestRepo.QuestionPath, "targets: {", "/targets/tools/0: Required properties [\"name\"] are not present");
+    }
+
+    [Fact]
     public void Unknown_property_is_reported()
     {
         _repo.Replace(TestRepo.QuestionPath, "stem:", "hint: obvious\nstem:");

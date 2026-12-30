@@ -16,7 +16,7 @@ public sealed record AppQuestion(
     string Area,
     Level Level,
     QuestionType Type,
-    IReadOnlyDictionary<string, string> Targets,
+    Targets Targets,
     string Stem,
     QuestionCode? Code,
     IReadOnlyList<QuestionOption> Options,

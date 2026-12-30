@@ -10,7 +10,7 @@ public sealed record Question(
     string Area,
     Level Level,
     QuestionType Type,
-    IReadOnlyDictionary<string, string> Targets,
+    Targets Targets,
     string Stem,
     QuestionCode? Code,
     IReadOnlyList<QuestionOption> Options,
@@ -26,6 +26,17 @@ public enum Level { Beginner, Intermediate, Advanced }
 public enum QuestionType { SingleChoice, MultiChoice, Ordering }
 
 public enum QuestionStatus { Draft, Verified, Reviewed, Quarantined, Retired }
+
+/// <summary>The versions the marked answer holds for: .NET, the tools the question is about, or both.</summary>
+public sealed record Targets(
+    string? Dotnet,
+    string? Efcore,
+    string? Npgsql,
+    string? Postgres,
+    IReadOnlyList<ToolTarget>? Tools);
+
+/// <summary>A library, product or service. A service without versions, such as Amazon S3, has only a name.</summary>
+public sealed record ToolTarget(string Name, string? Version);
 
 public sealed record QuestionCode(string Lang, string Text);
 

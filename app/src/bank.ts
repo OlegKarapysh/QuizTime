@@ -23,7 +23,7 @@ export interface Question {
   area: string;
   level: 'beginner' | 'intermediate' | 'advanced';
   type: 'single-choice' | 'multi-choice' | 'ordering';
-  targets: Record<string, string>;
+  targets: Targets;
   stem: string;
   code?: { lang: string; text: string };
   options: Option[];
@@ -31,6 +31,16 @@ export interface Question {
   answer: string[];
   explanation: { takeaway: string; details: string };
   sources: Source[];
+}
+
+/** The versions the marked answer holds for. */
+export interface Targets {
+  dotnet?: string;
+  efcore?: string;
+  npgsql?: string;
+  postgres?: string;
+  /** Libraries, products and services. One without versions, such as Amazon S3, has only a name. */
+  tools?: { name: string; version?: string }[];
 }
 
 export interface Option {

@@ -61,6 +61,21 @@ it('colours the code of every real question without changing a character', () =>
   }
 });
 
+it('labels a question with the versions and tools it is about', () => {
+  const labels = (targets: Question['targets']) => {
+    const box = document.createElement('div');
+    box.append(...questionText({ ...single, targets }));
+    return [...box.querySelectorAll('.labels span')].slice(2).map((label) => label.textContent);
+  };
+
+  expect(labels({ postgres: '16', dotnet: '10.0', tools: [{ name: 'xUnit', version: '3.2' }] })).toEqual([
+    '.NET 10.0',
+    'PostgreSQL 16',
+    'xUnit 3.2',
+  ]);
+  expect(labels({ tools: [{ name: 'Amazon S3' }] })).toEqual(['Amazon S3']);
+});
+
 it('puts the sources that state the answer first', () => {
   const [proof] = multi.sources;
   if (!proof) throw new Error('The fixture has a source.');

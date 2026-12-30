@@ -105,4 +105,28 @@ public sealed class SolverInputTests
 
         Assert.Contains("\nArea: C# language features. Level: intermediate. Targets: .NET 10.0, EF Core 10.0, Npgsql 10.0, PostgreSQL 16.\n", text);
     }
+
+    [Fact]
+    public void Tools_are_named_after_the_versions_and_one_without_a_version_by_name_only()
+    {
+        using var repo = new TestRepo();
+        repo.Replace(TestRepo.QuestionPath, "targets: { dotnet: \"10.0\" }",
+            "targets: { dotnet: \"10.0\", tools: [{ name: xUnit, version: \"3.2\" }, { name: Amazon S3 }] }");
+
+        var text = SolverInput.Render(repo.Questions().Single().Value);
+
+        Assert.Contains(" Targets: .NET 10.0, xUnit 3.2, Amazon S3.\n", text);
+    }
+
+    [Fact]
+    public void Question_without_a_dotnet_version_names_its_tool()
+    {
+        using var repo = new TestRepo();
+        repo.Replace(TestRepo.QuestionPath, "targets: { dotnet: \"10.0\" }",
+            "targets: { tools: [{ name: Git, version: \"2.52\" }] }");
+
+        var text = SolverInput.Render(repo.Questions().Single().Value);
+
+        Assert.Contains(" Targets: Git 2.52.\n", text);
+    }
 }

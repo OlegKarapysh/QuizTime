@@ -10,16 +10,6 @@ namespace QuizBank.Solving;
 /// </summary>
 public static class SolverInput
 {
-    private static readonly Dictionary<string, string> TargetNames = new()
-    {
-        ["dotnet"] = ".NET",
-        ["efcore"] = "EF Core",
-        ["npgsql"] = "Npgsql",
-        ["postgres"] = "PostgreSQL",
-    };
-
-    private static readonly string[] TargetOrder = ["dotnet", "efcore", "npgsql", "postgres"];
-
     public static string Render(Question question)
     {
         var text = new StringBuilder();
@@ -42,10 +32,19 @@ public static class SolverInput
         return text.ToString();
     }
 
-    private static string Targets(IReadOnlyDictionary<string, string> targets) =>
-        string.Join(", ", targets
-            .OrderBy(t => Array.IndexOf(TargetOrder, t.Key) is var i and >= 0 ? i : int.MaxValue)
-            .Select(t => $"{TargetNames.GetValueOrDefault(t.Key, t.Key)} {t.Value}"));
+    private static string Targets(Targets targets)
+    {
+        IEnumerable<(string Name, string? Version)> stack =
+        [
+            (".NET", targets.Dotnet), ("EF Core", targets.Efcore), ("Npgsql", targets.Npgsql), ("PostgreSQL", targets.Postgres),
+        ];
+        var tools = targets.Tools ?? [];
+        return string.Join(", ",
+        [
+            .. stack.Where(t => t.Version is not null).Select(t => $"{t.Name} {t.Version}"),
+            .. tools.Select(t => t.Version is null ? t.Name : $"{t.Name} {t.Version}"),
+        ]);
+    }
 
     private static string Lower(Level level) => level.ToString().ToLowerInvariant();
 }
