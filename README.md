@@ -46,8 +46,8 @@ when that file exists. Errors print as
 
 A check reproduces the question's snippet and passes only when the marked answer holds.
 `tools/run-checks` runs them all, or the ids you pass. Database checks need Docker: it
-starts a PostgreSQL 16 container for the run and gives each check its own database. A few
-checks also build and run container images of their own.
+starts a PostgreSQL 16 container for the run and gives each check its own database. Other
+checks start containers of their own, such as Redis or RabbitMQ.
 
 ```bash
 tools/run-checks
