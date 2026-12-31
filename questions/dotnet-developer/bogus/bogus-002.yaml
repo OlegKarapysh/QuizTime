@@ -1,0 +1,77 @@
+id: bogus-002
+roadmap: dotnet-developer
+node: bogus
+concept: strict-mode-finds-a-missing-rule
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Bogus, version: "35.6" }] }
+
+stem: |
+  All tests of the Shop (.NET 10) get their orders from the Bogus 35.6 faker below (a
+  fragment). The project doesn't change any default of Bogus. A developer added the
+  property `Discount` to `Order`, but forgot the rule for it. So the discount was 0 in
+  every test, all tests passed, and a bug with discounts reached production. Which change
+  makes the tests fail when a property of `Order` has no rule?
+
+code:
+  lang: csharp
+  text: |
+    var orders = new Faker<Order>()
+        .RuleFor(o => o.Id, f => f.Random.Guid())
+        .RuleFor(o => o.Total, f => f.Finance.Amount());
+
+options:
+  - { id: a, text: "Add `StrictMode(true)` to the faker, before the two rules" }
+  - { id: b, text: "Call `AssertConfigurationIsValid()` on the faker in a test" }
+  - { id: c, text: "Add the keyword `required` to all properties of `Order`" }
+  - { id: d, text: "Replace the two rules with one `Rules((f, o) => ...)` call" }
+answer: a
+
+explanation:
+  takeaway: >-
+    By default, Bogus skips a property without a rule and reports nothing. With
+    `StrictMode(true)`, it throws an exception that names the missing rules.
+  details: |
+    Strict mode is off by default. When it's on, the faker checks its rules when it
+    generates the first order, and throws a `ValidationException` if one is missing. If a
+    property should keep its default value, say so with `Ignore(o => o.Discount)`.
+    `Faker.DefaultStrictMode = true` turns strict mode on for every faker that doesn't set
+    it itself.
+
+    b is the tempting one, because the name of the method promises this check. But it looks
+    for missing rules only in strict mode, and passes without it.
+
+    c: `required` makes the compiler check code such as `new Order { ... }`. Bogus creates
+    the orders through reflection, where nobody checks it. d: Bogus can't see which
+    properties the code in `Rules` sets, so it can't report a missing one.
+
+sources:
+  - kind: proof
+    title: "Bogus README: The Great C# Example"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/README.md#user-content-the-great-c-example
+    look_for: "The comments at StrictMode(true) say that it ensures that all properties have rules, that it is false by default, and that Faker.DefaultStrictMode sets it globally."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Bogus README: Bulk Rules"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/README.md#user-content-bulk-rules
+    look_for: "With Rules(...), StrictMode can't be true, because Bogus can't check each property for a rule."
+    checked: 2026-12-30
+  - kind: further
+    title: "Bogus 35.6.5 source: AssertConfigurationIsValid"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/Source/Bogus/Faker%5BT%5D.cs#L670-L697
+    look_for: "The comment says that the method throws a ValidationException for missing rules when StrictMode is enabled."
+    checked: 2026-12-30
+  - kind: further
+    title: "Bogus 35.6.5 source: the search for missing rules"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/Source/Bogus/Faker%5BT%5D.cs#L725-L741
+    look_for: "AssertConfigurationIsValid uses this method, which skips a rule set when strict mode is off for it."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/bogus-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer reran the check, confirmed that AssertConfigurationIsValid passes without strict mode, and found every sentence true; the source line that shows it was added after the first audit." }
+
+status: verified

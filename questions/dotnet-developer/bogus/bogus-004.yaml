@@ -1,0 +1,69 @@
+id: bogus-004
+roadmap: dotnet-developer
+node: bogus
+concept: seeded-dates-still-follow-the-clock
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Bogus, version: "35.6" }] }
+
+stem: |
+  A test of the Shop (.NET 10, Bogus 35.6) builds a report from the orders below (a
+  fragment) and compares it with a saved file. The test fails in every run, even on the
+  computer where the file was made. The customers are the same as in the file, but the
+  values of `PlacedAt` are different each time. Why?
+
+code:
+  lang: csharp
+  text: |
+    var orders = new Faker<Order>()
+        .UseSeed(1234)
+        .RuleFor(o => o.Customer, f => f.Name.FullName())
+        .RuleFor(o => o.PlacedAt, f => f.Date.Past())
+        .Generate(3);
+
+options:
+  - { id: a, text: "`Past()` takes its random numbers from a global source that `UseSeed` doesn't set" }
+  - { id: b, text: "`Past()` goes back from the current time, and the seed only decides how far" }
+  - { id: c, text: "`UseSeed` fixes the values of the first rule, and later rules are random again" }
+  - { id: d, text: "`Past()` converts each date to the time zone of the computer that runs the test" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A seed fixes only the random part of a date. `Past()`, `Recent()`, `Soon()` and
+    `Future()` count from the current time, unless you set a reference date.
+  details: |
+    The seed picks the same part of a year in each run, for example about 116 days for the
+    first order. But `Past()` subtracts it from the current time, so all dates move on with
+    the clock.
+
+    Give the faker a fixed date to count from:
+    `UseDateTimeReference(new DateTime(2026, 1, 1))`. Or pass one to the method:
+    `f.Date.Past(1, new DateTime(2026, 1, 1))`. `f.Date.Between(start, end)` with two fixed
+    dates needs no reference date.
+
+    a is the tempting one. But `f.Date` uses the seed of the faker, as `f.Name` does. If the
+    clock stood still, the dates would be the same in every run. c is wrong, because the
+    seed fixes the random numbers for all rules. d is wrong, because `Past()` doesn't
+    convert the date, and on one computer that wouldn't change anything from run to run.
+
+sources:
+  - kind: proof
+    title: "Bogus README: Deterministic Dates and Times"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/README.md#user-content-deterministic-dates-and-times
+    look_for: "Repeatable dates and times need two things: a seed, and a time reference for the faker, set with UseDateTimeReference."
+    checked: 2026-12-30
+  - kind: further
+    title: "Bogus 35.6.5 source: Date.Past"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/Source/Bogus/DataSets/Date.cs#L15-L65
+    look_for: "The clock of Bogus is DateTime.Now by default. Past() takes refDate or this clock as the latest date and subtracts a random part of the time span."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/bogus-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer reran the check and confirmed that the seed fixes the part of the year and the clock moves the dates; earlier audits corrected how far the dates go back and removed a weak source." }
+
+status: verified

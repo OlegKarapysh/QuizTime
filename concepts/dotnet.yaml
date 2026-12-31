@@ -649,6 +649,26 @@
   area: Async, DI & architecture
   nodes: [moq]
 
+- id: rule-with-a-value-gives-all-the-same
+  idea: "A Bogus rule with a value gives that one value to every object, because the value is computed before RuleFor runs; a rule with a function runs for each object"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
+- id: strict-mode-finds-a-missing-rule
+  idea: "Bogus leaves a property without a rule at its default value and reports nothing, unless strict mode is on"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
+- id: seed-makes-fake-data-repeatable
+  idea: "Bogus generates other data in every run unless a seed is set, so without one a failure can't be repeated with the same data"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
+- id: seeded-dates-still-follow-the-clock
+  idea: "A seed fixes only the random part of a Bogus date; Past, Recent, Soon and Future count from the current time unless they get a reference date"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
 - id: unroutable-message-is-dropped
   idea: "By default RabbitMQ drops a message that no binding matches, and confirms it all the same; a mandatory message comes back to the publisher"
   area: Async, DI & architecture

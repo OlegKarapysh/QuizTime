@@ -1,0 +1,76 @@
+id: bogus-003
+roadmap: dotnet-developer
+node: bogus
+concept: seed-makes-fake-data-repeatable
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Bogus, version: "35.6" }] }
+
+stem: |
+  A test of the Shop (.NET 10, Bogus 35.6) gets its orders from the code below (a
+  fragment). They are different in every run, and about once a week the test fails,
+  because only some orders trigger a bug. This happens on the build server, which runs all
+  tests of the project in one process. Many of the others use such fakers, too. A
+  developer then runs only the failed test, and it passes. The team wants this test to use
+  the same orders in every run, on the server and alone. Which change does that?
+
+code:
+  lang: csharp
+  text: |
+    var faker = new Faker<Order>()
+        .RuleFor(o => o.Customer, f => f.Name.FullName())
+        .RuleFor(o => o.Quantity, f => f.Random.Number(1, 100));
+    var orders = faker.Generate(5);
+
+options:
+  - { id: a, text: "Run the tests of the project one after another, so that Bogus is called in order" }
+  - { id: b, text: "Create the faker with `new Faker<Order>(\"en\")`, so that both computers use English" }
+  - { id: c, text: "Set `Randomizer.Seed = new Random(1234)` once, before the first test of a run starts" }
+  - { id: d, text: "Call `UseSeed(1234)` on the faker of this test, before the faker creates the orders" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Bogus makes other data in every run unless you set a seed. `UseSeed(1234)` gives a faker
+    random numbers of its own, which are the same in each run.
+  details: |
+    Without a seed, the random numbers start at another point in each run, and the orders
+    that made the test fail are lost. With `UseSeed`, this faker creates the same five
+    orders in each run, and the other tests have no influence on them.
+
+    c is the tempting one. But all fakers without a seed of their own share this one source
+    of random numbers. On the server, other tests take numbers from it too, so this test
+    gets other orders than when it runs alone.
+
+    a: a fixed order isn't enough, because the source still starts at another point in each
+    run. b: `en` is the default, and it chooses the names to pick from, not the random
+    numbers.
+
+    With a fixed seed, the test sees only these five orders. To try others, choose a new
+    seed in each run and write it to the test output.
+
+sources:
+  - kind: proof
+    title: "Bogus README: Determinism"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/README.md#user-content-determinism
+    look_for: "To generate the same data over several runs, set a global seed with Randomizer.Seed or a local one with UseSeed(int); the local one ignores the global source and is good for unit tests."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Random constructors: Random()"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.random.-ctor?view=net-10.0#system-random-ctor
+    look_for: "The remarks say to call it for a random sequence of numbers, and to pass a seed value for a fixed sequence."
+    checked: 2026-12-30
+  - kind: further
+    title: "Bogus 35.6.5 source: Randomizer.Seed"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/Source/Bogus/Randomizer.cs#L17-L33
+    look_for: "The global Seed is new Random() by default; the comment says to set it with a seed to get reproducible results."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/bogus-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only the local seed gives the same orders alone and after other tests; after the second audit, option c became a global seed with a fixed number, which other tests share." }
+
+status: verified
