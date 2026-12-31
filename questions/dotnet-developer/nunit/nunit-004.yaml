@@ -1,0 +1,80 @@
+id: nunit-004
+roadmap: dotnet-developer
+node: nunit
+concept: test-case-source-runs-before-setup
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { tools: [{ name: NUnit, version: "5.1" }] }
+
+stem: |
+  This NUnit 5.1 class (a fragment) should check the price of every product in a file. The
+  run is green, and `Catalog_has_products` passes. But the results contain no case of
+  `Has_a_price`, although the file has 200 products. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class ProductTests
+    {
+        private static List<Product> s_products = [];
+
+        [OneTimeSetUp]
+        public void LoadProducts() =>
+            s_products = Catalog.Load("products.json");
+
+        private static IEnumerable<Product> Products() => s_products;
+
+        [TestCaseSource(nameof(Products))]
+        public void Has_a_price(Product product) =>
+            Assert.That(product.Price, Is.GreaterThan(0));
+
+        [Test]
+        public void Catalog_has_products() =>
+            Assert.That(s_products, Is.Not.Empty);
+    }
+
+options:
+  - { id: a, text: "NUnit runs `[OneTimeSetUp]` only for `[Test]` methods, not for tests with a source" }
+  - { id: b, text: "NUnit skips a source method that isn't `public`, so the test gets no products" }
+  - { id: c, text: "NUnit calls the source when it discovers the tests, before `LoadProducts` runs" }
+  - { id: d, text: "NUnit calls the source on another object of the class than `LoadProducts`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    NUnit collects all test cases when it loads the tests, before any setup method runs. A
+    source can't use data that a `[OneTimeSetUp]` method prepares.
+  details: |
+    When NUnit calls `Products`, the list is still empty, so `Has_a_price` gets no cases.
+    `LoadProducts` fills the list later. `Catalog_has_products` sees the products, but the
+    list of tests is already fixed. No test fails, so the mistake is easy to miss.
+
+    Let the source load the data: `Products() => Catalog.Load("products.json")`. If the
+    tests need the same data, keep it in a static `Lazy<List<Product>>` field: then the
+    source creates the list, and the tests use the same one.
+
+    a is wrong: `[OneTimeSetUp]` runs once before the first test of the class, also if all
+    its tests have a source. It just runs too late for the source. b is wrong, because a
+    source has to be static, but not public. And d can't be the cause, because all objects
+    of the class share a static field.
+
+sources:
+  - kind: proof
+    title: "NUnit Docs: TestCaseSource, Object Construction"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/attributes/testcasesource.html#object-construction
+    look_for: "The source runs when the tests are loaded, before any OneTimeSetUp, SetUpFixture or SetUp method, so state created in setup methods is not available to it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "NUnit Docs: The test tree is fixed before execution starts"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/load-time-and-execution-time.html#the-test-tree-is-fixed-before-execution-starts
+    look_for: "Every test case exists before the first OneTimeSetUp runs; a source that reads state created there sees null or default values, or throws."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/nunit-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check and saw no result for the test with the source in a green run; both NUnit pages state that sources run before any setup method." }
+
+status: verified

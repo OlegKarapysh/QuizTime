@@ -614,6 +614,26 @@
   area: Async, DI & architecture
   nodes: [xunit, integration-testing]
 
+- id: nunit-fixture-instance-is-shared
+  idea: "NUnit creates one instance of a test class for all its tests by default, so a field keeps what earlier tests left in it"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
+- id: throws-expects-the-exact-type
+  idea: "Assert.Throws and Throws.TypeOf accept only exactly the named exception type; Assert.Catch and Throws.InstanceOf accept derived types too"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
+- id: parallel-tests-need-their-own-instance
+  idea: "Tests of one NUnit class that run in parallel share its fields, unless the class asks for an instance per test case"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
+- id: test-case-source-runs-before-setup
+  idea: "NUnit reads a test case source when it discovers the tests, before any setup method runs, so data prepared in a setup is missing there"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
 - id: unmatched-call-gets-a-default
   idea: "A loose mock answers a call that matches no setup with a default value instead of failing, so a wrong argument in a setup looks like a wrong result"
   area: Async, DI & architecture
