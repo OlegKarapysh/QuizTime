@@ -1,0 +1,80 @@
+id: fluentassertions-004
+roadmap: dotnet-developer
+node: fluentassertions
+concept: expectation-decides-the-compared-members
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: FluentAssertions, version: "8.12" }] }
+
+stem: |
+  The test below (a fragment, .NET 10, FluentAssertions 8.12) checks what the Shop's API
+  returns about a customer. Last month, someone renamed `Email` in `CustomerResponse` by
+  mistake, and the test failed, as it should. Today, someone added `PasswordHash` to
+  `CustomerResponse`, so the API sends the hash to the browser. The test still passes. Why?
+
+code:
+  lang: csharp
+  text: |
+    var customer = new Customer(7, "ann@example.com", "x1y2z3");
+    var expected = new { Id = 7, Email = "ann@example.com" };
+
+    var response = CustomerResponse.From(customer);
+
+    response.Should().BeEquivalentTo(expected);
+
+    public sealed record CustomerResponse(int Id, string Email, string PasswordHash)
+    {
+        public static CustomerResponse From(Customer customer) =>
+            new(customer.Id, customer.Email, customer.PasswordHash);
+    }
+
+options:
+  - { id: a, text: "`BeEquivalentTo` compares only the members that both of the objects have" }
+  - { id: b, text: "`BeEquivalentTo` reports extra members only if `expected` has a named type" }
+  - { id: c, text: "`BeEquivalentTo` compares only the members that the object `expected` has" }
+  - { id: d, text: "`BeEquivalentTo` reports extra members only as a warning in the output" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `BeEquivalentTo` takes the members to compare from the expected object. It says nothing
+    about members that only the tested object has.
+  details: |
+    `expected` has an `Id` and an `Email`. `BeEquivalentTo` looks for these two in the
+    response and compares their values. It doesn't look at what else the response has. That
+    is handy when a test is about a few members, but here it hides a leak.
+
+    a is tempting, but a member of `expected` that the response doesn't have fails the test.
+    That's why the test noticed the renamed `Email`. b and d are wrong, because
+    `BeEquivalentTo` doesn't report extra members at all: not with a named type that has the
+    same two members, and not as a warning.
+
+    To notice extra members too, add the opposite assertion:
+    `expected.Should().BeEquivalentTo(response)`. Now `expected` must have every member of
+    the response, and the test fails because of `PasswordHash`.
+
+sources:
+  - kind: proof
+    title: "FluentAssertions 8.12.1 docs, Upgrading to version 6.0: Collections"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/docs/_pages/upgradingtov6.md#user-content-collections
+    look_for: "Since 5.0, the expectation drives the comparison; with an interface as the expectation, only the members of that interface are compared."
+    checked: 2026-12-30
+  - kind: proof
+    title: "FluentAssertions 8.12.1 docs, Object graphs: Matching members"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/docs/_pages/objectgraphs.md#user-content-matching-members
+    look_for: "In orderDto.Should().BeEquivalentTo(order), all public members of the expected Order must be on the OrderDto; if one is missing, an exception is thrown."
+    checked: 2026-12-30
+  - kind: further
+    title: "FluentAssertions 8.12.1 source: StructuralEqualityEquivalencyStep"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/Src/FluentAssertions/Equivalency/Steps/StructuralEqualityEquivalencyStep.cs#L41-L53
+    look_for: "The step gets the members from the expectation and compares each of them with the matching member of the subject."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/fluentassertions-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer reran the check and confirmed in the 8.12.1 source that the members come from the expectation; the renamed Email rules out option a, and the opposite assertion fails on PasswordHash." }
+
+status: verified

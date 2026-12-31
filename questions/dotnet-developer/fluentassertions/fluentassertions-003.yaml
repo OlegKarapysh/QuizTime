@@ -1,0 +1,88 @@
+id: fluentassertions-003
+roadmap: dotnet-developer
+node: fluentassertions
+concept: equivalence-trusts-an-overridden-equals
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: FluentAssertions, version: "8.12" }] }
+
+stem: |
+  A test (.NET 10, FluentAssertions 8.12) saves an `OrderSummary`, loads it again and
+  compares the two objects as shown below (a fragment). A mapping mistake loses the email:
+  `saved.Customer.Email` is `ann@example.com`, but `loaded.Customer.Email` is an empty
+  string. The test still passes. Why?
+
+code:
+  lang: csharp
+  text: |
+    loaded.Should().BeEquivalentTo(saved);
+
+    public abstract class Entity(int id)
+    {
+        public int Id { get; } = id;
+
+        public override bool Equals(object? obj) =>
+            obj is Entity other && other.GetType() == GetType() && other.Id == Id;
+
+        public override int GetHashCode() => Id;
+    }
+
+    public sealed class Customer(int id, string email) : Entity(id)
+    {
+        public string Email { get; } = email;
+    }
+
+    public sealed class OrderSummary(int number, Customer customer)
+    {
+        public int Number { get; } = number;
+        public Customer Customer { get; } = customer;
+    }
+
+options:
+  - { id: a, text: "`BeEquivalentTo` goes only one level deep, and `Email` is on the second one" }
+  - { id: b, text: "`Customer` inherits an `Equals`, and `BeEquivalentTo` uses it to compare" }
+  - { id: c, text: "`BeEquivalentTo` skips a member if it's empty in one of the two objects" }
+  - { id: d, text: "`Email` has no setter, and `BeEquivalentTo` skips properties without one" }
+answer: b
+
+explanation:
+  takeaway: >-
+    When an entity class (not a record) overrides `Equals` or inherits an override,
+    `BeEquivalentTo` calls it instead of comparing the members. `ComparingByMembers<T>()`
+    changes that.
+  details: |
+    `OrderSummary` has no `Equals` of its own, so `BeEquivalentTo` compares its members. For
+    `Customer`, it finds the `Equals` from `Entity`, treats the customer as a single value
+    and calls that method. Both customers have the same type and the same id, so they are
+    equal, whatever the email is.
+
+    With `options => options.ComparingByMembers<Customer>()`, the test fails on
+    `Customer.Email`. `ComparingByMembers<Entity>()` does the same for every entity.
+
+    Records, tuples and anonymous types are different: they have an `Equals` too, but by
+    default FluentAssertions compares them by their members.
+
+    a is tempting, but by default the comparison goes up to 10 levels deep. c and d are wrong
+    too: an empty string isn't equal to an email address, and a property without a setter
+    is compared like any other.
+
+sources:
+  - kind: proof
+    title: "FluentAssertions 8.12.1 docs, Object graphs: Value Types"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/docs/_pages/objectgraphs.md#user-content-value-types
+    look_for: "Every type that overrides Object.Equals is treated as having value semantics; records, tuples and anonymous types are compared by their members, and ComparingByMembers<T> overrides the default."
+    checked: 2026-12-30
+  - kind: proof
+    title: "FluentAssertions 8.12.1 docs, Object graphs: Recursion"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/docs/_pages/objectgraphs.md#user-content-recursion
+    look_for: "The comparison is recursive by default, up to 10 levels deep."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/fluentassertions-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer reran the check: another id fails, ComparingByMembers fails on Customer.Email, and the second level, empty values and properties without a setter are compared; the docs state the rule and its exceptions." }
+
+status: verified

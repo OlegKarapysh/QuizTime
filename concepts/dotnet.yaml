@@ -839,6 +839,26 @@
   area: Async, DI & architecture
   nodes: [unit-testing, async-await]
 
+- id: assertion-scope-reports-on-dispose
+  idea: "Inside an AssertionScope a failed assertion doesn't throw; the scope throws all failures together when it's disposed, so without using the test passes"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
+- id: unawaited-throw-assertion-checks-nothing
+  idea: "ThrowAsync reports its failure through the task it returns, so a test that doesn't await it passes whatever the code does"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
+- id: equivalence-trusts-an-overridden-equals
+  idea: "BeEquivalentTo compares an entity class that overrides Equals with that Equals, so entities equal by id pass although other members differ"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
+- id: expectation-decides-the-compared-members
+  idea: "BeEquivalentTo compares the members of the expectation, so members that only the subject has aren't checked"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
 # Security
 
 - id: sign-out-must-reach-the-provider
