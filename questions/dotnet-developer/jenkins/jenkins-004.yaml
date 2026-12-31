@@ -1,0 +1,89 @@
+id: jenkins-004
+roadmap: dotnet-developer
+node: jenkins
+concept: unstable-build-runs-the-next-stage
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Jenkins, version: "2.580" }] }
+
+stem: |
+  This pipeline on Jenkins LTS 2.580 tests the Shop and then deploys it. `run-tests.sh`
+  writes the results to XML files, and its exit code is 1 when a test failed. The team
+  added `|| true` on purpose, so that the `junit` step (with its default settings) can
+  record the results in this case too. Last night two tests failed. The build page shows
+  both failures, but the new version was deployed. Why didn't `junit` prevent that?
+
+code:
+  lang: text
+  text: |
+    pipeline {
+        agent any
+        stages {
+            stage('Test') {
+                steps {
+                    sh './run-tests.sh || true'
+                    junit 'results/*.xml'
+                }
+            }
+            stage('Deploy') {
+                steps { sh './deploy.sh' }
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "`junit` only shows the results as a report, and the build itself stays successful" }
+  - { id: b, text: "`junit` makes the build unstable, and an unstable build still runs its next stages" }
+  - { id: c, text: "`junit` makes the build fail, but a failed build still runs the stages that are left" }
+  - { id: d, text: "`junit` reads the results after the last stage, when the deployment is already done" }
+answer: b
+
+explanation:
+  takeaway: >-
+    When a test failed, `junit` makes the build UNSTABLE, not FAILURE. By default, the next
+    stages of an unstable build still run, also a deployment.
+  details: |
+    A step that fails, such as `sh` with an exit code other than 0, makes the pipeline skip
+    the stages that are left. `junit` doesn't fail when it finds failed tests. It sets the
+    result of the build to UNSTABLE, and the pipeline goes on.
+
+    a is tempting, because `|| true` hides the exit code. But the build wasn't successful:
+    it was already UNSTABLE when `Deploy` started. That rules out c and d too: the result
+    wasn't FAILURE, and `junit` had already read the files.
+
+    Add `options { skipStagesAfterUnstable() }` to the pipeline, and failed tests stop the
+    deployment. Or give `Deploy` a `when` condition that checks
+    `currentBuild.currentResult`. Or remove `|| true` and move `junit` to
+    `post { always { ... } }` of the stage `Test`. Then the script stops the pipeline, and
+    Jenkins still records the results.
+
+sources:
+  - kind: proof
+    title: "Using a Jenkinsfile: Handling failure"
+    url: https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#handling-failure
+    look_for: "With \"|| true\", the following stages have to check currentBuild.result to know if a test failed; junit in a post section with always records the results of a failed step too."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Using a Jenkinsfile: Test"
+    url: https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#test
+    look_for: "If tests fail, the pipeline is marked unstable; \"|| true\" gives the junit step the chance to process the reports."
+    checked: 2026-12-30
+  - kind: proof
+    title: "JUnit Plugin: junit"
+    url: https://www.jenkins.io/doc/pipeline/steps/junit/#junit-archive-junit-formatted-test-results
+    look_for: "Unless skipMarkingBuildUnstable is set, the plugin marks the build as unstable when it finds at least one failed test."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Pipeline Syntax: options"
+    url: https://www.jenkins.io/doc/book/pipeline/syntax/#available-options
+    look_for: "skipStagesAfterUnstable skips stages once the build status has gone to UNSTABLE."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/jenkins-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the build is UNSTABLE with both failed tests recorded while Deploy runs, and that all three fixes in the explanation stop the deployment." }
+
+status: verified

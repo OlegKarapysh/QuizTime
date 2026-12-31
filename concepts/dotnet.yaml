@@ -1165,6 +1165,26 @@
   area: "Tools, DevOps & cloud"
   nodes: [elasticsearch]
 
+- id: double-quotes-put-the-secret-in-the-command
+  idea: "In a double-quoted string, Groovy writes a secret into the shell script itself, where its special characters act as code; with single quotes, the shell reads it from the environment"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
+- id: input-inside-an-agent-holds-an-executor
+  idea: "A Jenkins pipeline that waits for input inside an agent keeps its executor all the time; outside of every agent, it waits without one"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
+- id: unstable-build-runs-the-next-stage
+  idea: "Failed tests that the junit step records make a Jenkins build UNSTABLE, not FAILURE, and the next stages of an unstable build still run by default"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
+- id: when-is-checked-after-the-agent
+  idea: "Jenkins checks the when condition of a stage after it has entered the stage's agent, so a skipped stage waits for the agent too, unless beforeAgent is true"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
 - id: dynamodb-limit-counts-before-the-filter
   idea: "DynamoDB applies Limit and the read capacity to the items it reads, and the filter only afterwards, so a page can hold fewer matches than exist"
   area: "Tools, DevOps & cloud"

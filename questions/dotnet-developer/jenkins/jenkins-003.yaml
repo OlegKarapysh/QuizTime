@@ -1,0 +1,99 @@
+id: jenkins-003
+roadmap: dotnet-developer
+node: jenkins
+concept: input-inside-an-agent-holds-an-executor
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Jenkins, version: "2.580" }] }
+
+stem: |
+  A Jenkins LTS 2.580 server has two executors in total. The Shop's pipeline below asks for
+  an approval before it deploys. `build.sh` uploads the package to a registry, and
+  `deploy.sh` downloads it from there. When two builds of the Shop wait for their
+  approvals, the builds of all other projects stay in the queue. Which change lets the
+  other projects build during this time?
+
+code:
+  lang: text
+  text: |
+    pipeline {
+        agent any
+        stages {
+            stage('Build') {
+                steps { sh './build.sh' }
+            }
+            stage('Approve') {
+                steps { input 'Deploy to production?' }
+            }
+            stage('Deploy') {
+                steps { sh './deploy.sh' }
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "Write `agent none` at the top, and `agent any` in the stages `Build` and `Deploy`" }
+  - { id: b, text: "Write `agent none` at the top, and `agent any` in each stage, also in `Approve`" }
+  - { id: c, text: "Keep `agent any` at the top, and write `agent none` in the stage `Approve`" }
+  - { id: d, text: "Keep `agent any` at the top, and ask with an `input` directive in the stage `Deploy`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A pipeline keeps its executor as long as it is inside an agent, also while it waits
+    for `input`. Ask for the approval outside of every agent.
+  details: |
+    `agent any` at the top takes an executor and a workspace for the whole pipeline, and a
+    waiting `input` step doesn't give them back. With a, `Build` takes an executor and
+    frees it at its end. `Approve` has no agent, so the build waits without an executor.
+    Then `Deploy` takes one again. It may get another agent, without the files of
+    `Build`. That's fine here, because `deploy.sh` downloads the package.
+
+    c is tempting, but `agent none` in a stage doesn't free the executor that the pipeline
+    took at the top. d fails for the same reason. The directive asks before the stage
+    enters an agent of its own, but here the whole pipeline is already inside one. With b,
+    `Approve` takes an executor too and keeps it while it waits.
+
+    A `timeout` around `input` doesn't free the executor during the wait, but it ends
+    builds that nobody approves.
+
+sources:
+  - kind: proof
+    title: "Using a Jenkinsfile: Creating a Jenkinsfile"
+    url: https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#creating-a-jenkinsfile
+    look_for: "The agent directive tells Jenkins to allocate an executor and a workspace for the pipeline."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Pipeline Syntax: agent, example 2 (stage-level agent)"
+    url: https://www.jenkins.io/doc/book/pipeline/syntax/#agent-example
+    look_for: "agent none at the top of the pipeline makes sure that no executor is assigned unnecessarily; each stage then has its own agent section."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Pipeline Syntax: input"
+    url: https://www.jenkins.io/doc/book/pipeline/syntax/#input
+    look_for: "The input directive of a stage pauses before the stage enters its own agent block."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Pipeline tutorial: Pausing: Flyweight vs. Heavyweight Executors"
+    url: https://github.com/jenkinsci/pipeline-plugin/blob/93ae9896d0bcb1ccc577dbbd64203320df05a6d1/TUTORIAL.md#user-content-pausing-flyweight-vs-heavyweight-executors
+    look_for: "While a build is paused by input inside a node block, it holds the agent's executor, and a second build waits in the queue for it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Pipeline: Basic Steps: timeout"
+    url: https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/#timeout-enforce-time-limit
+    look_for: "The code in the block gets a time limit; when it is reached, the build is aborted."
+    checked: 2026-12-30
+  - kind: further
+    title: "Jenkins blog: What's new in Declarative Pipeline: input"
+    url: https://www.jenkins.io/blog/2018/04/09/whats-in-declarative/#input
+    look_for: "With agent none at the top and an agent in each stage, the input directive waits without using an executor."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/jenkins-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only a frees the executors while the builds wait, that a stage-level agent none can't release the pipeline's executor, and that all six sources state their claims." }
+
+status: verified
