@@ -1,0 +1,76 @@
+id: ci-cd-004
+roadmap: dotnet-developer
+node: ci-cd
+concept: moving-image-tag-loses-the-old-release
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: CNCF Distribution (registry), version: "3.1" }] }
+
+stem: |
+  For each release of the Shop, a new build agent runs the commands below and pushes the
+  image to the team's registry (CNCF Distribution 3.1). Then the server pulls `latest` and
+  starts it. Release 42 has a serious bug. The team wants to run release 41 again at once,
+  without a new build, but `latest` now gives them release 42. Which change to the
+  commands makes it easy to go back from the next release on?
+
+code:
+  lang: shell
+  text: |
+    docker build -t registry.shop.example/shop-api:latest .
+    docker push registry.shop.example/shop-api:latest
+
+options:
+  - { id: a, text: "Use the tag `stable`, because Docker moves only `latest` to the newest image" }
+  - { id: b, text: "Add `--no-cache` to the build, because reused layers overwrite the old release" }
+  - { id: c, text: "Add a label with the build number, because servers can pull an image by its label" }
+  - { id: d, text: "Add a tag with the build number, because the next release uses a different one" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A tag such as `latest` points to the image last pushed under it. Give every build a tag
+    of its own, so that you can start old releases again.
+  details: |
+    The push of release 42 moved the tag `latest` to the new image. The image of release
+    41 may still be in the registry, but without a tag. You would need its digest, and a
+    cleanup of the registry can delete images without a tag.
+
+    Push each image under a second tag too, such as `shop-api:42`, and let the server
+    start that one. To go back, start `shop-api:41`: it's the image that ran before, as
+    long as nobody pushes another one under the same tag.
+
+    a is tempting, because `latest` sounds special. But it's only the default name when
+    you give no tag, and `stable` moves with every push in the same way. b is wrong,
+    because a build doesn't change the images in the registry. A label is only a note in
+    the image: `docker pull` finds an image by tag or digest.
+
+sources:
+  - kind: proof
+    title: "Docker docs: Share your image on Docker Hub, Push latest too"
+    url: https://docs.docker.com/learn/content/share-your-image-on-docker-hub/#step-6-push-latest-too
+    look_for: "Push each release under its own version tag and move latest to the newest one; latest is only a default name and is whatever you last pushed under it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Container Registry: Unique tags"
+    url: https://learn.microsoft.com/en-us/azure/container-registry/container-registry-image-tag-version#unique-tags
+    look_for: "Use unique tags for deployments, for example the build ID, so that every pushed image has a tag of its own that isn't reused."
+    checked: 2026-12-30
+  - kind: proof
+    title: "docker image pull: Pull an image by digest"
+    url: https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier
+    look_for: "Images are pulled by name and tag, or by a digest, which stands for exactly one version of the image."
+    checked: 2026-12-30
+  - kind: proof
+    title: "CNCF Distribution: Run garbage collection"
+    url: https://distribution.github.io/distribution/about/garbage-collection/#run-garbage-collection
+    look_for: "The --delete-untagged option deletes manifests that no tag refers to."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/ci-cd-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check and confirmed that every tag moves with a push, that release 41 stays reachable only under its own tag or digest, and that all four sources state their claims." }
+
+status: verified

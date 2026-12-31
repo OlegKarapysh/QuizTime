@@ -1,0 +1,80 @@
+id: ci-cd-001
+roadmap: dotnet-developer
+node: ci-cd
+concept: rebuild-can-change-the-artifact
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0" }
+
+stem: |
+  Each release of the Shop (.NET 10) goes through two stages: first the test environment
+  and, two days later, production. Each stage starts on a new, empty agent with the same
+  SDK, checks out the same commit, runs `dotnet publish -c Release` and deploys the output.
+  The project has the packages below (a fragment), both from the company's own feed. In
+  the test environment, an order of 100 euros got its discount. In production, the same
+  order doesn't get it. Settings and data are the same. Why?
+
+code:
+  lang: xml
+  text: |
+    <ItemGroup>
+      <PackageReference Include="Shop.Pricing" Version="2.*" />
+      <PackageReference Include="Shop.Contracts" Version="1.4.0" />
+    </ItemGroup>
+
+options:
+  - { id: a, text: "The second build restored a newer version of `Shop.Pricing` than the first one" }
+  - { id: b, text: "The second build optimized the same code in another way than the first one" }
+  - { id: c, text: "The second build took an old `Shop.Pricing` from the package cache of its agent" }
+  - { id: d, text: "The second build restored the lowest 2.x version, but the first one the highest" }
+answer: a
+
+explanation:
+  takeaway: >-
+    The same commit can build into another app later, because a restore also depends on
+    what's in the feed. Build once, and deploy the files that you tested.
+  details: |
+    `2.*` means the highest 2.x version that the feed has at the time of the restore. A
+    newer `Shop.Pricing` must have arrived between the two builds, so production got code
+    that was never tested.
+
+    c is tempting, because caches often cause such surprises. But the agent is new, so its
+    cache is empty. d mixes up two rules: for a version such as `2.0.0`, NuGet takes the
+    lowest one that fits, and for `2.*` the highest one, both times. b is wrong, because
+    the C# compiler gives the same output for the same input by default.
+
+    Let the first stage publish the app and keep the output as an artifact. The second
+    stage deploys that artifact and builds nothing. A lock file with
+    `dotnet restore --locked-mode` keeps the packages the same too, but a new build can
+    still differ in other ways, for example through an update of the SDK.
+
+sources:
+  - kind: proof
+    title: "NuGet dependency resolution: Floating versions"
+    url: https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution#floating-versions
+    look_for: "With a floating version, NuGet resolves the highest version that matches the pattern; 4.* means the latest 4.x version."
+    checked: 2026-12-30
+  - kind: proof
+    title: "PackageReference in project files: Locking dependencies"
+    url: https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#locking-dependencies
+    look_for: "NuGet can't always produce the same packages from an unchanged project file, for example with floating versions or when a newer matching version is published."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines CI/CD baseline architecture: Dataflow"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/architectures/devops-pipelines-baseline-architecture?view=azure-devops#dataflow
+    look_for: "The CI pipeline publishes the build artifacts once; the CD pipeline downloads them, deploys them to staging, tests them and then releases to production."
+    checked: 2026-12-30
+  - kind: proof
+    title: "C# compiler options: Deterministic"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/code-generation#deterministic
+    look_for: "Deterministic compilation is on by default: identical inputs, including referenced assemblies and compiler version, give byte-for-byte identical output."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/ci-cd-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check and confirmed that 2.* takes the highest version in the feed at each restore, that the empty agents rule out a cache, and that all four sources state their claims." }
+
+status: verified

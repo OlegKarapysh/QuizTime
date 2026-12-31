@@ -1,0 +1,90 @@
+id: ci-cd-002
+roadmap: dotnet-developer
+node: ci-cd
+concept: schema-change-must-fit-both-app-versions
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", npgsql: "10.0", postgres: "16" }
+
+stem: |
+  The Shop (EF Core 10, PostgreSQL 16) runs on four servers. A release first applies the
+  new migrations, and then replaces the app on one server after the other, while requests
+  keep coming in. The next release renames the property `Customer.Phone` to `PhoneNumber`,
+  with the migration below. In a rehearsal, the servers that still ran the old version
+  failed with `column c.Phone does not exist`. Which change lets old and new servers work
+  during the whole release?
+
+code:
+  lang: csharp
+  text: |
+    public partial class RenamePhone : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.RenameColumn(
+                name: "Phone", table: "Customers", newName: "PhoneNumber");
+        }
+    }
+
+options:
+  - { id: a, text: "Apply the migration after the last server has the new version, not before the first" }
+  - { id: b, text: "Run the rename in a transaction that locks the table, so that old servers wait for it" }
+  - { id: c, text: "Add `PhoneNumber`, let the new version write both, and drop `Phone` in a later release" }
+  - { id: d, text: "Turn on `EnableRetryOnFailure`, so that old servers repeat a query until it succeeds" }
+answer: c
+
+explanation:
+  takeaway: >-
+    In a rolling release, old and new versions use one database at the same time. Split a
+    rename or a drop into steps that both versions can work with.
+  details: |
+    A rename in one step breaks one side. After it, the old version asks for a column
+    that is gone. Before it, the new version asks for one that isn't there yet, so the
+    tempting answer a only moves the errors to the new servers.
+
+    With c, both columns exist. The new version writes both, but still reads `Phone`,
+    because old servers fill only that one. When none is left, copy `Phone` to
+    `PhoneNumber` in every row. The next release reads `PhoneNumber` and still writes
+    both. A later one stops using `Phone`, and the release after that can drop it.
+
+    With b, old servers wait for the lock and then still fail. d repeats queries after
+    temporary errors, such as a lost connection. A missing column isn't one.
+
+    If only the C# name should change, map the property to the old column with
+    `HasColumnName("Phone")`. The database then stays unchanged.
+
+sources:
+  - kind: proof
+    title: "CI/CD for microservices: Rolling updates"
+    url: https://learn.microsoft.com/en-us/azure/architecture/microservices/ci-cd#rolling-updates
+    look_for: "During a rolling update, a mix of previous and new versions runs and receives traffic, and any request can go to either version."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Site update strategies in Azure Functions: Rolling update strategy considerations"
+    url: https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-site-updates#rolling-update-strategy-considerations
+    look_for: "While a rolling update runs, changes have to work with the previous version too."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Eliminate downtime through versioned service updates: Deployment sequence"
+    url: https://learn.microsoft.com/en-us/devops/operate/achieving-no-downtime-versioned-service-updates#deployment-sequence
+    look_for: "To add columns and transform data unnoticed, create the new schema next to the old one, keep the data in sync, deploy the code after that, and spread large changes over several deployments."
+    checked: 2026-12-31
+  - kind: proof
+    title: "EF Core connection resiliency: Execution strategies and transactions"
+    url: https://learn.microsoft.com/en-us/ef/core/miscellaneous/connection-resiliency#execution-strategies-and-transactions
+    look_for: "With retries enabled, a query or SaveChangesAsync call is retried as a unit if a transient failure occurs."
+    checked: 2026-12-30
+  - kind: further
+    title: "Azure SQL blog: Schema change in phases"
+    url: https://devblogs.microsoft.com/azure-sql/schema-change/
+    look_for: "Expand and contract, step by step: add the new columns, write old and new ones, copy the old rows, move the reads, stop writing the old column, and drop it last."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/ci-cd-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that a rename in one step breaks one side in either order, that the steps from both columns to the drop are right, and that the sources state their claims; the first audit led to copying every row." }
+
+status: verified

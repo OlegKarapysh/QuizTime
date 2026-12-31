@@ -567,6 +567,26 @@
   area: EF Core & PostgreSQL
   nodes: [ef-migrations]
 
+- id: rebuild-can-change-the-artifact
+  idea: "Building the same commit again can give a different result, for example through a new package in the feed, so every environment gets the artifact that was tested"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd]
+
+- id: schema-change-must-fit-both-app-versions
+  idea: "During a rolling release old and new versions use one database, so a rename or a drop is split into steps that both versions can work with"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd, ef-migrations, database-design]
+
+- id: pipe-hides-the-exit-code
+  idea: "A pipeline step fails by its exit code, and a Bash pipe returns the code of its last command, so a failed dotnet test before tee is lost without pipefail"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd, linux, github-actions]
+
+- id: moving-image-tag-loses-the-old-release
+  idea: "A tag such as latest points to the newest push, so going back to an old release needs a tag of its own, or the digest, for every build"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd, docker]
+
 - id: float-cannot-hold-decimal-money
   idea: "double precision stores binary approximations of decimal amounts, so sums drift and comparisons fail; money needs numeric"
   area: EF Core & PostgreSQL
