@@ -1,0 +1,74 @@
+id: playwright-004
+roadmap: dotnet-developer
+node: playwright
+concept: storage-state-leaves-out-session-storage
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  After the sign-in, the Shop's web app stores the user's token in `sessionStorage` and
+  the language in `localStorage`. It shows the heading `Orders` only when it finds a
+  token, and the sign-in form otherwise.
+
+  To sign in only once, the tests use the code below (a fragment; .NET 10,
+  Microsoft.Playwright 1.66). In each test, the page has the right language, but it shows
+  the sign-in form. Why?
+
+code:
+  lang: csharp
+  text: |
+    // Once, after the sign-in:
+    await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Orders" })).ToBeVisibleAsync();
+    await page.Context.StorageStateAsync(new() { Path = "state.json" });
+
+    // In each test:
+    var context = await browser.NewContextAsync(new() { StorageStatePath = "state.json" });
+    var testPage = await context.NewPageAsync();
+    await testPage.GotoAsync(ordersUrl);
+
+options:
+  - { id: a, text: "The state was saved too early, before the app had stored the user's token" }
+  - { id: b, text: "The state is restored too late, after the app has looked for the token" }
+  - { id: c, text: "The state has cookies and local storage in it, but not session storage" }
+  - { id: d, text: "The state has the token in it, but only the context that saved it can use it" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `StorageStateAsync` saves cookies and local storage, but not session storage. A
+    sign-in that is kept in session storage is missing in the next browser context.
+  details: |
+    The language came back, because local storage is part of the state. The token is in
+    session storage, and `StorageStateAsync` has no option that adds it. So `state.json`
+    has no token, and the app in the new context shows the sign-in form.
+
+    Save the session storage yourself. Read it after the sign-in, for example with
+    `page.EvaluateAsync`, and write it back in each new context with `AddInitScriptAsync`.
+    That script runs before the scripts of the page.
+
+    The tempting answer a can't be right: the code waits for the heading `Orders`, and the
+    app shows it only when the token is there. b is wrong, because the new context has the
+    state before a page opens. d is wrong, because the file has no token. A saved state is
+    meant for other contexts, and the language shows that it works there.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Authentication, Session storage"
+    url: https://playwright.dev/dotnet/docs/auth#session-storage
+    look_for: "Reusing the signed-in state covers cookies, local storage, IndexedDB and passkeys. There is no API to persist session storage; a snippet saves it and sets it again with AddInitScriptAsync."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright for .NET: BrowserContext.StorageStateAsync"
+    url: https://playwright.dev/dotnet/docs/api/class-browsercontext#browser-context-storage-state
+    look_for: "The parts of the storage state, and the options that add IndexedDB, the origin private file system and passkeys. Session storage isn't among them."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/playwright-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The saved state holds the language but no token, with every option on too; both sources state it." }
+
+status: verified

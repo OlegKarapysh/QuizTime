@@ -1,0 +1,73 @@
+id: playwright-001
+roadmap: dotnet-developer
+node: playwright
+concept: locator-must-match-one-element
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  The orders page of the Shop shows each open order as a list item with its number and a
+  `Cancel` button. A test opens the page and runs the code below (a fragment; .NET 10,
+  Microsoft.Playwright 1.66). It passed as long as the test customer had one order, number
+  18. Now the customer has two: the page shows order 17 and, below it, order 18. The test
+  fails. Why?
+
+code:
+  lang: csharp
+  text: |
+    await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+    await Expect(page.GetByText("Order 18 is cancelled")).ToBeVisibleAsync();
+
+options:
+  - { id: a, text: "`ClickAsync` clicks the first button, so order 17 is cancelled instead of 18" }
+  - { id: b, text: "`ClickAsync` comes too early, before the page has rendered the two buttons" }
+  - { id: c, text: "`ToBeVisibleAsync` throws, because its text is found in both of the orders" }
+  - { id: d, text: "`ClickAsync` throws, because its locator matches the buttons of both orders" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Playwright locators are strict: an action such as `ClickAsync` throws when its
+    locator matches more than one element. Narrow the locator to the element you mean.
+  details: |
+    `GetByRole` finds both `Cancel` buttons. Playwright doesn't guess which one you mean:
+    `ClickAsync` throws a `PlaywrightException` with the text "strict mode violation" and
+    a list of the matches. No order is cancelled.
+
+    Say which order you mean. Start from its list item,
+    `page.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Order 18" })`, and look
+    for the button inside it.
+
+    The tempting answer a describes what `.First` does: it takes the first match and
+    turns the strict check off. Here the test would then cancel the wrong order.
+
+    b is wrong, because `ClickAsync` waits until its button is there and can be clicked.
+    c is wrong, because the test doesn't get to its second line, and only the message
+    contains that text.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Locators, Strictness"
+    url: https://playwright.dev/dotnet/docs/locators#strictness
+    look_for: "Operations on a locator that imply one target element throw an exception if more than one element matches; First, Last and Nth opt out of this check and aren't recommended."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright for .NET: Auto-waiting"
+    url: https://playwright.dev/dotnet/docs/actionability#introduction
+    look_for: "Before a click, Playwright waits until the locator resolves to exactly one element, and until that element is visible, stable, enabled and receives events."
+    checked: 2026-12-30
+  - kind: further
+    title: "Playwright for .NET: Locators, Filter by text"
+    url: https://playwright.dev/dotnet/docs/locators#filter-by-text
+    look_for: "How to find the list item with a certain text first, and then the button inside it."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/playwright-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The check clicks nothing with two matches; the reviewer found d alone defensible and all three sources state their claims." }
+
+status: verified

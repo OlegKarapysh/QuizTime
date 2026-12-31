@@ -704,6 +704,26 @@
   area: Async, DI & architecture
   nodes: [clean-architecture, minimal-apis]
 
+- id: locator-must-match-one-element
+  idea: "Playwright locators are strict: an action on a locator that matches two elements throws instead of taking the first, so the locator has to be narrowed to the one that is meant"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
+- id: web-first-assertion-waits
+  idea: "A value read from the page once can be too early; a Playwright assertion on the locator reads it again until it's the expected one or the time is up"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
+- id: dialogs-are-dismissed-by-default
+  idea: "Without a handler for the Dialog event, Playwright dismisses alert, confirm and prompt, so confirm() returns false and the action behind it doesn't happen"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
+- id: storage-state-leaves-out-session-storage
+  idea: "Playwright's storage state holds cookies and local storage, but not session storage, so a sign-in kept there is missing in the next browser context"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
 - id: read-model-lags-behind-writes
   idea: "A read model that is updated after the write can miss a change that was already confirmed"
   area: Async, DI & architecture

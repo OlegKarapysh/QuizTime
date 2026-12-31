@@ -1,0 +1,74 @@
+id: playwright-002
+roadmap: dotnet-developer
+node: playwright
+concept: web-first-assertion-waits
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  On the order page of the Shop, a click on `Pay` sends a request. When the answer comes,
+  after two seconds at most, a script changes the status on the page from `Open` to `Paid`.
+  An xUnit test opens the page and runs the code below (a fragment; .NET 10,
+  Microsoft.Playwright 1.66). It often fails, because `text` is `Open`. Which change makes
+  the test reliable?
+
+code:
+  lang: csharp
+  text: |
+    var status = page.GetByTestId("status");
+    await page.GetByRole(AriaRole.Button, new() { Name = "Pay" }).ClickAsync();
+    var text = await status.TextContentAsync();
+    Assert.Equal("Paid", text);
+
+options:
+  - { id: a, text: "Read the text with `await status.TextContentAsync(new() { Timeout = 10_000 })`" }
+  - { id: b, text: "Replace the last two lines with `await Expect(status).ToHaveTextAsync(\"Paid\")`" }
+  - { id: c, text: "Add `await status.WaitForAsync()` in front of the line that reads the text" }
+  - { id: d, text: "Add `await page.WaitForLoadStateAsync()` in front of the line that reads the text" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `TextContentAsync` reads the text once. `Expect(locator).ToHaveTextAsync` reads it
+    again and again until it's the expected text or the time is up.
+  details: |
+    `ClickAsync` doesn't wait for the answer to the request, so the text is still `Open`
+    when the next line reads it. `Assert.Equal` gets that one value and can't read
+    another. A Playwright assertion gets the locator, so it can repeat the reading: for 5
+    seconds by default, or longer with `Timeout`.
+
+    The tempting answer a sets how long `TextContentAsync` waits for the element to
+    exist. This one is there from the start, so the method returns its text at once.
+
+    c waits until the element is visible, which it is already. d waits for the `load`
+    event of the page. That one has happened before the click, so the method returns at
+    once too.
+
+    `IsVisibleAsync` has the same problem: it doesn't wait. Use `ToBeVisibleAsync`.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Assertions, Introduction"
+    url: https://playwright.dev/dotnet/docs/test-assertions#introduction
+    look_for: "ToHaveTextAsync fetches the element and checks it again and again until the condition is met or the timeout is reached, 5 seconds by default."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright for .NET: Locator.TextContentAsync"
+    url: https://playwright.dev/dotnet/docs/api/class-locator#locator-text-content
+    look_for: "To assert text on the page, prefer Expect(Locator).ToHaveTextAsync() to avoid flakiness."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright for .NET: Page.WaitForLoadStateAsync"
+    url: https://playwright.dev/dotnet/docs/api/class-page#page-wait-for-load-state
+    look_for: "It waits for the load event by default and resolves immediately if the current document has already reached the state."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/playwright-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "b passes when the status changes late; a, c and d read Open and fail. All three sources state their claims." }
+
+status: verified

@@ -1,0 +1,64 @@
+id: playwright-003
+roadmap: dotnet-developer
+node: playwright
+concept: dialogs-are-dismissed-by-default
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  An orders page has a `Delete` button for order 17. Its script calls
+  `confirm("Delete order 17?")`. If the result is `true`, it sends the request to the
+  server and removes the order from the page. In a normal browser, that works.
+
+  A test opens the page and then runs the code below (a fragment; .NET 10,
+  Microsoft.Playwright 1.66, headless Chromium). `ClickAsync` succeeds, but the assertion
+  fails: the order is still there, and the server got no request. Why?
+
+code:
+  lang: csharp
+  text: |
+    await page.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
+    await Expect(page.GetByText("Order 17")).ToBeHiddenAsync();
+
+options:
+  - { id: a, text: "Playwright answers the dialog with Cancel, so `confirm()` returns `false`" }
+  - { id: b, text: "Playwright leaves the dialog open, so `confirm()` waits until the test ends" }
+  - { id: c, text: "Headless Chromium has no dialogs, so `confirm()` throws in the click handler" }
+  - { id: d, text: "`ClickAsync` raises the event from a script, so Chromium blocks the dialog" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Without a handler for the `Dialog` event, Playwright dismisses `alert`, `confirm`
+    and `prompt` dialogs, so `confirm()` returns `false`. Register a handler that
+    accepts the dialog.
+  details: |
+    The script did what it does when a user presses Cancel: nothing. Register a handler
+    before the click: `page.Dialog += async (_, dialog) => await dialog.AcceptAsync();`.
+    Then `confirm()` returns `true`, and the order is deleted.
+
+    The tempting answer b is what happens with a handler that only logs the message. Once
+    there is a handler, it has to call `AcceptAsync` or `DismissAsync`. Otherwise the
+    page stands still, and the click fails with a timeout, after 30 seconds by default.
+    Here `ClickAsync` succeeded.
+
+    c is wrong: dialogs work in headless Chromium too, and Playwright raises the `Dialog`
+    event for them. d is wrong, because Playwright sends the click as real input, and the
+    browser treats it like the click of a user.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Dialogs, alert(), confirm(), prompt() dialogs"
+    url: https://playwright.dev/dotnet/docs/dialogs#alert-confirm-prompt-dialogs
+    look_for: "By default, Playwright dismisses dialogs. A registered handler must accept or dismiss the dialog, otherwise the click will hang."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/playwright-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "confirm() returns false without a handler; the note on handlers that only listen now says that the click times out." }
+
+status: verified
