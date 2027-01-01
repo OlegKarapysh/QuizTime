@@ -19,7 +19,9 @@ const string script = """
     """;
 
 var folder = Directory.CreateTempSubdirectory("ci-cd-003-").FullName;
-var container = Run("docker", "run", "-d", "--rm", "-w", "/src", "-e", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "mcr.microsoft.com/dotnet/sdk:10.0.405-resolute", "sleep", "600").Output.Trim();
+// A name of its own, because the output of the first `docker run` has the messages of the pull in it, not only the id.
+var container = $"quiztime-ci-cd-003-{Guid.NewGuid():N}";
+Expect(Run("docker", "run", "-d", "--rm", "--name", container, "-w", "/src", "-e", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "mcr.microsoft.com/dotnet/sdk:10.0.405-resolute", "sleep", "600"));
 try
 {
     Write("Shop.slnx", """
