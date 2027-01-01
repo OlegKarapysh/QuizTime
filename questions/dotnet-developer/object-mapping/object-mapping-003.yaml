@@ -1,0 +1,86 @@
+id: object-mapping-003
+roadmap: dotnet-developer
+node: object-mapping
+concept: enum-mapping-goes-by-number
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Mapster, version: "10.0.16" }] }
+
+stem: |
+  The Shop (.NET 10) maps its orders with Mapster 10.0.16, without any configuration, as in
+  the code below (a fragment). Last week a developer added `Cancelled` to both enums. Since
+  then, the API returns the status `Cancelled` for orders that were shipped. In the
+  debugger, `order.Status` is `Shipped`, and `dto.Status` is `Cancelled`. Why?
+
+code:
+  lang: csharp
+  text: |
+    OrderDto dto = order.Adapt<OrderDto>();
+
+    public enum OrderStatus { New, Paid, Shipped, Cancelled }
+    public enum OrderStatusDto { New, Paid, Cancelled, Shipped }
+
+    public class Order
+    {
+        public int Id { get; set; }
+        public OrderStatus Status { get; set; }
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public OrderStatusDto Status { get; set; }
+    }
+
+options:
+  - { id: a, text: "Mapster copies the number of the status, which is `Cancelled` in the DTO's enum" }
+  - { id: b, text: "Mapster has no rule for two enum types, so it sets a default status in the DTO" }
+  - { id: c, text: "Mapster still uses the mapping that it compiled before `Cancelled` was added" }
+  - { id: d, text: "The database has the old number of the status, which now stands for `Cancelled`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    By default, Mapster maps one enum to another by number, not by name. If the members
+    have different numbers, you get another status, and no error.
+  details: |
+    Without explicit values, enum members count from 0 in the order of the code. `Shipped`
+    is 2 in `OrderStatus`, and 2 is `Cancelled` in `OrderStatusDto`. Cancelled orders are
+    wrong too: they become `Shipped`.
+
+    Map by name for the whole app:
+    `TypeAdapterConfig.GlobalSettings.Default.EnumMappingStrategy(EnumMappingStrategy.ByName)`.
+    The same setting on the pair `Order` and `OrderDto` alone doesn't help, because the two
+    enums are a pair of their own. You can also give the members the same explicit numbers
+    in both enums.
+
+    The tempting answer d is a real danger when the members of a stored enum change their
+    places. But here `order.Status` is right, so the error comes after the database. With
+    b, the DTO would have the status `New`. c is wrong, because Mapster compiles its
+    mappings in memory, again in each new process.
+
+sources:
+  - kind: proof
+    title: "Mapster 10.0.16 docs: Primitive Types, Enums"
+    url: https://github.com/MapsterMapper/Mapster/blob/v10.0.16/docs/articles/mapping/data-types/Primitive-types.md#user-content-enums
+    look_for: "For two different enum types, Mapster maps by value by default; EnumMappingStrategy.ByName in the global default settings maps by name."
+    checked: 2027-01-01
+  - kind: proof
+    title: "C# reference: Enumeration types"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/enum
+    look_for: "By default, the values of enum members start with zero and increase by one in the order of the definition; explicit values are possible."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Mapster 10.0.16 docs: Object references, Preserve reference"
+    url: https://github.com/MapsterMapper/Mapster/blob/v10.0.16/docs/articles/settings/Object-references.md#user-content-preserve-reference-preventing-circular-reference-stackoverflow
+    look_for: "The first note: a Mapster setting is per type pair, not per hierarchy."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/object-mapping-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer reran the check: Mapster maps the two enums by number, by name only with the global setting; the stem's debugger values rule out b and d." }
+
+status: verified

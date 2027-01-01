@@ -1,0 +1,82 @@
+id: object-mapping-001
+roadmap: dotnet-developer
+node: object-mapping
+concept: generated-mapper-warns-at-build-time
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Mapster, version: "10.0.16" }, { name: Riok.Mapperly, version: "4.3.1" }] }
+
+stem: |
+  The Shop (.NET 10) maps its orders with Mapster 10.0.16, without any configuration, as
+  in the code below (a fragment). A developer renamed `Order.Total` to `Order.Amount` and
+  forgot the DTO. The project still built without a warning, and the API returned a total
+  of 0. From now on, `dotnet build` itself should report a DTO property that gets no value.
+  Which change does that?
+
+code:
+  lang: csharp
+  text: |
+    OrderDto dto = order.Adapt<OrderDto>();
+
+    public class Order
+    {
+        public int Id { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public decimal Total { get; set; }
+    }
+
+options:
+  - { id: a, text: "Set `RequireDestinationMemberSource` to `true` in Mapster's global settings" }
+  - { id: b, text: "Let Mapperly 4.3.1 generate the mapping method in a class with `[Mapper]`" }
+  - { id: c, text: "Set `TreatWarningsAsErrors` to `true` in each project that calls `Adapt`" }
+  - { id: d, text: "Call `order.Adapt<Order, OrderDto>()`, so the compiler knows both classes" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A source generator writes the mapping code during the build, so it can warn about a
+    property without a source. A mapper that works at run time can't.
+  details: |
+    Mapperly is a source generator: it runs inside the compiler and sees both classes. For
+    this code it warns that `Total` has no source (RMG012), and that `Amount` isn't used
+    (RMG020). Set the severity of these warnings to `error` in `.editorconfig`, and the
+    build fails. To repair the mapping, rename the DTO's property too, or connect the two
+    with `[MapProperty(nameof(Order.Amount), nameof(OrderDto.Total))]`.
+
+    Mapster builds its mapping when the app runs. By default, it leaves a property without
+    a source at its default value. The tempting answer a makes Mapster strict, but at run
+    time: the first mapping, or a call of `Compile()` at startup, throws an exception. That
+    helps in a test, but the build stays silent. c changes nothing, because there is no
+    warning to turn into an error. With d, the compiler knows both types, but it doesn't
+    compare their properties.
+
+sources:
+  - kind: proof
+    title: "Mapperly 4.3.1 docs: One side strict property mappings"
+    url: https://github.com/riok/mapperly/blob/v4.3.1/docs/docs/configuration/mapper.mdx#user-content-one-side-strict-property-mappings
+    look_for: "By default, Mapperly emits diagnostics with the severity warning if there are unmapped source or target members."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Mapperly 4.3.1 docs: Analyzer diagnostics, Editorconfig"
+    url: https://github.com/riok/mapperly/blob/v4.3.1/docs/docs/configuration/analyzer-diagnostics/index.mdx#user-content-editorconfig
+    look_for: "The severity of each diagnostic can be changed in an .editorconfig file, for example to error."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Mapster 10.0.16 docs: Validation and Compilation, Checking Destination Member"
+    url: https://github.com/MapsterMapper/Mapster/blob/v10.0.16/docs/articles/configuration/Config-validation-and-compilation.md#user-content-checking-destination-member
+    look_for: "RequireDestinationMemberSource is false by default; true forces all destination properties to have a source member or an explicit mapping. Compile() at startup finds such problems when the app starts."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/object-mapping-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that only the Mapperly build reports `Total`, and that Mapster's strict setting throws at run time, while its build stays silent." }
+
+status: verified

@@ -1,0 +1,96 @@
+id: object-mapping-004
+roadmap: dotnet-developer
+node: object-mapping
+concept: mapping-a-cycle-never-ends
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", tools: [{ name: Mapster, version: "10.0.16" }] }
+
+stem: |
+  The Shop's API (ASP.NET Core 10, EF Core 10) maps its orders with Mapster 10.0.16, without
+  any configuration. A unit test of the mapping passes; the customer in it has no orders.
+  But each call of `GET /orders/7` ends the whole process. The endpoint loads the order with
+  `Include(o => o.Customer.Orders)`, logs `order loaded`, and returns
+  `order.Adapt<OrderDto>()`. The exception handler, which logs every exception, logs
+  nothing. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class Order
+    {
+        public int Id { get; set; }
+        public Customer Customer { get; set; } = null!;
+    }
+
+    public class Customer
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public List<Order> Orders { get; set; } = [];
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public CustomerDto Customer { get; set; } = null!;
+    }
+
+    public class CustomerDto
+    {
+        public string Name { get; set; } = "";
+        public List<OrderDto> Orders { get; set; } = [];
+    }
+
+options:
+  - { id: a, text: "The JSON serializer writes the order, its customer, the customer's orders and so on, without end" }
+  - { id: b, text: "EF Core loads the order, its customer, the customer's orders and so on, without end" }
+  - { id: c, text: "Mapster maps the order, its customer, the customer's orders and so on, without end" }
+  - { id: d, text: "Mapster compiles mappings for `Order`, `Customer`, `Order` and so on, without end" }
+answer: c
+
+explanation:
+  takeaway: >-
+    By default, Mapster follows a cycle between objects until the stack overflows, and a
+    stack overflow ends the process. Leave the way back out of the DTO.
+  details: |
+    The order points to its customer, and the customer's `Orders` contain the same order.
+    Mapster doesn't notice that it has mapped it before. No handler can catch a
+    `StackOverflowException`: the runtime writes `Stack overflow` to the error output and
+    ends the process, with all its requests.
+
+    Give the customer inside an order a DTO without `Orders`.
+    `TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true)` also ends the loop,
+    but then the DTOs form a cycle too, and the JSON serializer refuses it.
+
+    That shows why the tempting answer a is wrong: for a cycle, System.Text.Json throws a
+    `JsonException` by default, which the exception handler would log. b is wrong, because
+    the order was loaded before the process ended. d is wrong, because the unit test maps
+    the same classes: the cycle between the objects is the problem, not the one between
+    the classes.
+
+sources:
+  - kind: proof
+    title: "Mapster 10.0.16 docs: Object references, Preserve reference"
+    url: https://github.com/MapsterMapper/Mapster/blob/v10.0.16/docs/articles/settings/Object-references.md#user-content-preserve-reference-preventing-circular-reference-stackoverflow
+    look_for: "Mapping objects with circular references ends in a stack overflow, because Mapster maps the circle again and again; PreserveReference(true) prevents it."
+    checked: 2027-01-01
+  - kind: proof
+    title: "StackOverflowException: Remarks"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.stackoverflowexception?view=net-10.0#remarks
+    look_for: "You can't catch a StackOverflowException with a try/catch block, and the process is terminated by default."
+    checked: 2027-01-01
+  - kind: proof
+    title: "EF Core: Related data and serialization"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/related-data/serialization
+    look_for: "EF Core's fix-up of navigation properties can give cycles in the loaded objects; System.Text.Json throws a JsonException for a cycle."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/object-mapping-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the process ends inside the mapping, and that the JSON serializer would throw an exception for the cycle, which the handler logs." }
+
+status: verified

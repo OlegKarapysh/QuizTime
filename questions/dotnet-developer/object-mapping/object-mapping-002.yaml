@@ -1,0 +1,91 @@
+id: object-mapping-002
+roadmap: dotnet-developer
+node: object-mapping
+concept: mapper-copies-the-reference
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Riok.Mapperly, version: "4.3.1" }] }
+
+stem: |
+  The Shop (ASP.NET Core 10, Riok.Mapperly 4.3.1) keeps each open order as an `Order` object
+  in `IMemoryCache`. Two pages get the order from there and map it with the mapper below,
+  which is a singleton. The tracking page then hides the street with
+  `dto.Address.Street = "***"`. The courier's page changes nothing. It shows the right
+  street at first, but `***` after somebody has opened the tracking page of this order. Why?
+
+code:
+  lang: csharp
+  text: |
+    [Mapper]
+    public partial class OrderMapper
+    {
+        public partial OrderDto ToDto(Order order);
+    }
+
+    public class Order
+    {
+        public int Id { get; set; }
+        public Address Address { get; set; } = new();
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public Address Address { get; set; } = new();
+    }
+
+    public class Address
+    {
+        public string City { get; set; } = "";
+        public string Street { get; set; } = "";
+    }
+
+options:
+  - { id: a, text: "`IMemoryCache` isn't thread-safe, and both pages read the order at the same time" }
+  - { id: b, text: "The mapper keeps the DTO of each order and returns it again in the next call" }
+  - { id: c, text: "The cache gives out copies and saves a copy again when a page has changed it" }
+  - { id: d, text: "The mapper didn't copy `Address`, so the DTO and the cached order share it" }
+answer: d
+
+explanation:
+  takeaway: >-
+    If a member has the same type on both sides, Mapperly assigns it as it is. The DTO is
+    new, but the objects inside it still belong to the source.
+  details: |
+    `ToDto` creates a new `OrderDto`, but `Address` has the same type in both classes, so
+    the generated code assigns the reference. The tracking page then changes the address of
+    the cached order, and every later reader gets `***`. A `List<string>` on both sides
+    would be shared in the same way.
+
+    The fix is `[Mapper(UseDeepCloning = true)]`, or an `AddressDto` class of its own. This
+    default differs between mappers: Mapster 10 creates a new `Address`.
+
+    The tempting answer b is wrong: the mapper is a singleton, but it keeps nothing, and
+    each call returns a new DTO. a and c are wrong, because `IMemoryCache` is thread-safe
+    and stores references, not copies: every reader gets the same `Order` object.
+
+sources:
+  - kind: proof
+    title: "Mapperly 4.3.1 docs: Copy behavior"
+    url: https://github.com/riok/mapperly/blob/v4.3.1/docs/docs/configuration/mapper.mdx#user-content-copy-behavior
+    look_for: "By default, Mapperly doesn't create deep copies: an object that can be assigned to the target directly is assigned. UseDeepCloning = true creates deep copies."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Cache in-memory in ASP.NET Core: Review notes about in-memory caching"
+    url: https://learn.microsoft.com/en-us/aspnet/core/performance/caching/memory?view=aspnetcore-10.0#review-notes-about-in-memory-caching
+    look_for: "MemoryCache is thread-safe. The cache stores references to objects, not copies, so every caller sees a change that code makes to an object from the cache."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Mapster 10.0.16 docs: Object references, Shallow copy"
+    url: https://github.com/MapsterMapper/Mapster/blob/v10.0.16/docs/articles/settings/Object-references.md#user-content-shallow-copy
+    look_for: "By default, Mapster maps nested objects recursively; ShallowCopyForSameType(true) turns on shallow copying."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/object-mapping-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer ran Mapperly and Mapster: Mapperly shares an object or list of the same type, Mapster creates a new one; the cache page states that it stores references." }
+
+status: verified

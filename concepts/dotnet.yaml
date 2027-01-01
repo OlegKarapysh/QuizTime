@@ -115,6 +115,26 @@
   area: ASP.NET Core / APIs
   nodes: [manual-mapping, rest]
 
+- id: generated-mapper-warns-at-build-time
+  idea: "A source-generated mapper such as Mapperly reports a target property without a source when the project is built, so a forgotten property is found before the app runs"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
+- id: mapper-copies-the-reference
+  idea: "A mapper may copy only the reference of a member whose type is the same on both sides, as Mapperly does by default, so a change to the DTO's list or address also changes the source object; ask for a deep clone"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
+- id: enum-mapping-goes-by-number
+  idea: "Mappers such as Mapster and Mapperly map one enum to another by its number by default, so members in another order give another value without an error; map by name instead"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
+- id: mapping-a-cycle-never-ends
+  idea: "Mapping an order whose customer points back to its orders goes on until the stack overflows, unless the mapper keeps track of references or the DTO leaves out the way back"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
 - id: middleware-order-wraps-later
   idea: "Middleware added earlier wraps everything added after it: it runs first on the request and last on the response"
   area: ASP.NET Core / APIs
