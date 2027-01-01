@@ -1,0 +1,77 @@
+id: quartz-003
+roadmap: dotnet-developer
+node: quartz
+concept: quartz-does-not-retry-a-failed-job
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Quartz.NET, version: "4.11" }] }
+
+stem: |
+  The Shop (.NET 10, Quartz.NET 4.11) sends its invoices at night with the job below (a
+  fragment that shows all the settings of Quartz). One night the mail server restarts at
+  02:00. The job throws an `HttpRequestException`, and Quartz logs it as an error. At 02:01
+  the mail server is back, but the invoices don't go out before 02:00 on the next night.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.AddQuartz(q => q.ScheduleJob<SendInvoices>(trigger => trigger
+        .WithIdentity("send-invoices")
+        .WithCronSchedule("0 0 2 * * ?"))); // every day at 02:00
+    builder.AddQuartzHostedService();
+
+    public sealed class SendInvoices(IMailing mailing) : IJob
+    {
+        public async ValueTask Execute(
+            IJobExecutionContext context, CancellationToken cancellationToken = default)
+        {
+            await mailing.SendUnsentInvoicesAsync(cancellationToken);
+        }
+    }
+
+options:
+  - { id: a, text: "The in-memory store forgets failed runs; only a database store repeats them" }
+  - { id: b, text: "The failed run is over; with no retry policy, Quartz waits for the next one" }
+  - { id: c, text: "The failed run counts as a misfire; a cron trigger skips runs that misfired" }
+  - { id: d, text: "The failed run was repeated at once; Quartz gave up after its default tries" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Quartz doesn't retry a failed run by default. It logs the exception, and the job runs
+    again at the next time of its trigger, unless you set a retry policy.
+  details: |
+    The exception ended the run of 02:00. The trigger kept its schedule, and its next time
+    was 02:00 on the next night.
+
+    `[RetryPolicy(3, "00:05:00")]` on the job class gives a failed run up to three retries,
+    five minutes apart. `WithRetryPolicy` does this for one trigger. A run can fail after
+    half of its work, so a retry must not send an invoice twice.
+
+    d is tempting, because some other job libraries retry by default. Quartz repeats a run
+    at once if the job throws a `JobExecutionException` with `RefireImmediately` set, but
+    not for other exceptions. a is wrong, because a database store waits for the next night
+    too. c mixes up two things: a misfire is a run that started too late or not at all. This
+    run started on time and then failed.
+
+sources:
+  - kind: proof
+    title: "Quartz.NET 4: Write a job, When a job throws"
+    url: https://www.quartz-scheduler.net/docs/4.x/jobs/#exceptions
+    look_for: "The run is recorded as failed, and the trigger continues with its schedule; the job runs again only if a retry policy says so. RefireImmediately starts the same run over at once."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Quartz.NET 4: Retry failed jobs"
+    url: https://www.quartz-scheduler.net/docs/4.x/jobs/retries/
+    look_for: "Without a policy, a failed run is recorded and the job waits for its next scheduled time; [RetryPolicy(3, \"00:05:00\")] gives up to three retries with equal waits."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/quartz-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the failed run isn't a misfire and isn't repeated by either store, and ran the details' [RetryPolicy] attribute: the job then runs again at 02:05." }
+
+status: verified

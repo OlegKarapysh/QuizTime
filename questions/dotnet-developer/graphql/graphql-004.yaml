@@ -1,0 +1,84 @@
+id: graphql-004
+roadmap: dotnet-developer
+node: graphql
+concept: protected-field-leaves-the-type-open
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Hot Chocolate, version: "16.8" }] }
+
+stem: |
+  In the Shop's GraphQL API (Hot Chocolate 16.8), all users may see orders, but only users
+  with the role `Billing` may see invoices. The code below (a fragment) uses Hot
+  Chocolate's own `[Authorize]` attribute. A signed-in user without the role still reads an
+  invoice with `{ order(id: 7) { invoice { total } } }`. Which change fixes this?
+
+code:
+  lang: csharp
+  text: |
+    public class Query
+    {
+        [Authorize(Roles = ["Billing"])]
+        public Invoice? GetInvoice(int id, ShopStore store) => store.FindInvoice(id);
+
+        public Order? GetOrder(int id, ShopStore store) => store.FindOrder(id);
+    }
+
+    public record Order(int Id, string Status, Invoice? Invoice);
+
+    public record Invoice(int Id, decimal Total);
+
+options:
+  - { id: a, text: "Put the same `[Authorize]` on the `Invoice` record, so that it covers the type" }
+  - { id: b, text: "Call `MapGraphQL().RequireAuthorization()`, so that it covers the endpoint" }
+  - { id: c, text: "Call `DisableIntrospection()`, so that users can't find the `invoice` field" }
+  - { id: d, text: "Put the same `[Authorize]` on `GetOrder`, so that it covers the whole order" }
+answer: a
+
+explanation:
+  takeaway: >-
+    In GraphQL, clients can reach a type by many paths. Put the authorization rule on the
+    type, not only on one field that returns it.
+  details: |
+    The rule on `GetInvoice` guards that one field. The `invoice` field of an order has no
+    rule, so Hot Chocolate returns the invoice there. A rule on the `Invoice` type covers
+    both fields, and any field you add later that returns an invoice. Users without the
+    role then get `null` for `invoice` and an entry in `errors`, and the rest of the order
+    stays readable.
+
+    b is tempting, because it covers every query. But without a policy it asks only for a
+    signed-in user, and this user is signed in. With c, a query that names the field works
+    as before. Turning introspection off isn't meant to hide the schema: clients can still
+    download it from `/graphql/schema.graphql`. d closes this path, but it takes the orders
+    away from users without the role, and the next field that returns an invoice is open
+    again.
+
+sources:
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: Applying Authorization"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/security/authorization.md#user-content-applying-authorization
+    look_for: "The authorize directive can be put on types and fields; on a type, it applies to every field of that type."
+    checked: 2027-01-01
+  - kind: proof
+    title: "AuthorizationEndpointConventionBuilderExtensions.RequireAuthorization"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.authorizationendpointconventionbuilderextensions.requireauthorization?view=aspnetcore-10.0
+    look_for: "Without a policy, the method adds the default authorization policy to the endpoint."
+    checked: 2027-01-01
+  - kind: proof
+    title: "AuthorizationOptions.DefaultPolicy"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authorization.authorizationoptions.defaultpolicy?view=aspnetcore-10.0
+    look_for: "The default policy requires an authenticated user."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: Disabling Introspection"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/security/introspection.md#user-content-disabling-introspection
+    look_for: "Disabling introspection is not about hiding the schema, which MapGraphQL still serves at /graphql/schema.graphql."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/graphql-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "Round 1 failed on a sentence that could mean the type rule also covers order; reworded. Round 2 confirmed that the rule on the type gives null for invoice on both paths and that b and c still leak." }
+
+status: verified

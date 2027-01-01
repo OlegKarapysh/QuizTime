@@ -1,0 +1,70 @@
+id: quartz-004
+roadmap: dotnet-developer
+node: quartz
+concept: cron-trigger-uses-the-local-time-zone
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Quartz.NET, version: "4.11" }] }
+
+stem: |
+  The Shop (.NET 10, Quartz.NET 4.11) mails a digest to its staff in Berlin with the code
+  below (a fragment that shows all the settings of Quartz). On a developer's laptop in
+  Berlin, the mail goes out at 7:00. In production, the app runs in a container of the image
+  `mcr.microsoft.com/dotnet/aspnet:10.0`. There the mail goes out at 9:00 Berlin time in
+  summer, and at 8:00 in winter. Why?
+
+code:
+  lang: csharp
+  text: |
+    builder.AddQuartz(q => q.ScheduleJob<SendDigest>(trigger => trigger
+        .WithIdentity("send-digest")
+        .WithCronSchedule("0 0 7 * * ?"))); // every day at 7:00
+    builder.AddQuartzHostedService();
+
+options:
+  - { id: a, text: "Quartz reads each cron expression as UTC, unless the trigger names a zone" }
+  - { id: b, text: "The container has a clock of its own, and it runs behind the real time" }
+  - { id: c, text: "The app was idle at 7:00, and Quartz made up for the missed run later" }
+  - { id: d, text: "The trigger uses the time zone of the machine, and the container has UTC" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A cron trigger without a time zone uses the zone of the machine. In a container, that is
+    often UTC, so name the zone in code.
+  details: |
+    In the container, the job runs at 7:00 UTC. That is 9:00 in Berlin in summer and 8:00 in
+    winter.
+
+    a is the tempting one. But if Quartz read the expression as UTC, the mail from the
+    laptop would be late too. b is wrong, because the container's clock shows the right
+    time, and only its zone differs. c is wrong, because the run wasn't late: Quartz had
+    planned it for 7:00 UTC.
+
+    Name the zone for one trigger with
+    `cron => cron.InTimeZone(TimeZones.FindById("Europe/Berlin"))` as the second argument of
+    `WithCronSchedule`, or set a default for all triggers with `q.UseDefaultTimeZone(...)`.
+    The job then runs at 7:00 in Berlin in summer and winter, on every machine that knows
+    this zone. Setting the variable `TZ` of the container helps too, but then the schedule
+    depends on something outside the code.
+
+sources:
+  - kind: proof
+    title: "Quartz.NET 4: Time zones and daylight saving"
+    url: https://www.quartz-scheduler.net/docs/4.x/triggers/time-zones/
+    look_for: "Without a zone, a trigger uses the zone of the machine: often your own zone on a laptop and UTC in a container, so the same job runs at another time in production."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Quartz.NET 4: Time zones, Name a zone on one trigger"
+    url: https://www.quartz-scheduler.net/docs/4.x/triggers/time-zones/#name-a-zone-on-one-trigger
+    look_for: "WithCronSchedule takes InTimeZone with TimeZones.FindById, and the zone is stored with the trigger."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/quartz-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The first audit found that the fix doesn't work on every machine, because some images have no zone data; the details now say so. The second found no fault: the container's zone is UTC, and both fixes give 7:00 in Berlin." }
+
+status: verified

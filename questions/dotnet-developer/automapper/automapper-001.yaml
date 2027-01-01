@@ -1,0 +1,76 @@
+id: automapper-001
+roadmap: dotnet-developer
+node: automapper
+concept: project-to-reads-only-the-needed-columns
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", tools: [{ name: AutoMapper, version: "17.0" }] }
+
+stem: |
+  The Shop (.NET 10, EF Core 10, AutoMapper 17.0) lists its open orders with the code
+  below (a fragment). An order has many columns, one of them a long text. Lazy loading is
+  off. The log shows one query, which reads every column of the orders and nothing of the
+  customers, and `CustomerName` is null in every row. Which change gives the list its
+  names, and reads only the columns that `OrderDto` needs?
+
+code:
+  lang: csharp
+  text: |
+    // The profile has one line for orders: CreateMap<Order, OrderDto>();
+    var orders = await db.Orders
+        .Where(o => o.Status == "open")
+        .ToListAsync();
+    var result = mapper.Map<List<OrderDto>>(orders);
+
+    public record OrderDto(int Id, decimal Total, string? CustomerName);
+
+options:
+  - { id: a, text: "Add `.Include(o => o.Customer)` to the query, and keep `Map` as it is" }
+  - { id: b, text: "Use `CreateProjection` in the profile, and keep `Map` where it is now" }
+  - { id: c, text: "Call `ProjectTo<OrderDto>` before `ToListAsync`, and remove `Map`" }
+  - { id: d, text: "Call `Map` for each order in a `Select` placed before `ToListAsync`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `Map` works on objects that are already loaded. `ProjectTo` puts the mapping into the
+    query as a `Select`, so the database returns only the columns that the DTO needs.
+  details: |
+    `ProjectTo` builds a `Select` from the map, and EF Core translates it to SQL. Here the
+    query reads `Id` and `Total` of the order and `Name` of the customer. The join comes
+    from the map, without an `Include`.
+
+    The tempting answer is a. `Include` does load the names, but the query then reads every
+    column of both tables, the long text too. With d, EF Core can't look into `Map`: it
+    reads the whole order, without the customer, and calls `Map` in your app. With b, `Map`
+    throws an exception, because a map from `CreateProjection` works only with `ProjectTo`.
+
+    The call is `.ProjectTo<OrderDto>(mapper.ConfigurationProvider)`. Put it after `Where`
+    and `OrderBy`, as the last step before `ToListAsync`. `ProjectTo` doesn't support every
+    rule of a map: custom resolvers and `AfterMap`, for example, don't run.
+
+sources:
+  - kind: proof
+    title: "AutoMapper 17.0: Queryable Extensions"
+    url: https://docs.automapper.io/en/v17.0.0/Queryable-Extensions.html#queryable-extensions
+    look_for: "With mapper.Map, the ORM queries all the fields of the objects; ProjectTo emits a select clause, so that only the needed column of the related table is queried."
+    checked: 2027-01-01
+  - kind: proof
+    title: "AutoMapper 17.0: Preventing lazy loading/SELECT N+1 problems"
+    url: https://docs.automapper.io/en/v17.0.0/Queryable-Extensions.html#preventing-lazy-loading-select-n-1-problems
+    look_for: "The projection is translated to SQL by the query provider, so ProjectTo needs no explicit eager loading with Include."
+    checked: 2027-01-01
+  - kind: proof
+    title: "EF Core: Client evaluation in the top-level projection"
+    url: https://learn.microsoft.com/en-us/ef/core/querying/client-eval#client-evaluation-in-the-top-level-projection
+    look_for: "The provider has no insight into how a helper method in Select is implemented, so it can't translate it into SQL and runs it on the client."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/automapper-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that only ProjectTo gives the names from just the three needed columns, and that resolvers and AfterMap don't run." }
+
+status: verified

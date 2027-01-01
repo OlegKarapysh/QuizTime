@@ -1,0 +1,69 @@
+id: hangfire-004
+roadmap: dotnet-developer
+node: hangfire
+concept: hangfire-dashboard-is-local-only
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Hangfire, version: "1.8" }] }
+
+stem: |
+  An ASP.NET Core 10 app with Hangfire 1.8 sets up its requests with the code below (a
+  fragment). On the developer's computer, `/hangfire` shows the dashboard. In production,
+  the clients call the app directly, without a reverse proxy. There, all other pages work,
+  but admins who are signed in get the status 403 from `/hangfire`. Why?
+
+code:
+  lang: csharp
+  text: |
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseHangfireDashboard("/hangfire");
+    app.MapControllers();
+
+options:
+  - { id: a, text: "The dashboard answers only local requests until it gets an authorization filter" }
+  - { id: b, text: "The dashboard answers only in Development until the app turns it on for Production" }
+  - { id: c, text: "The dashboard comes after `UseAuthorization`, which refuses paths that it doesn't know" }
+  - { id: d, text: "The dashboard answers only users with the role `HangfireAdmin` until it's told another" }
+answer: a
+
+explanation:
+  takeaway: >-
+    The Hangfire dashboard accepts only requests from its own computer until you set an
+    authorization filter. Give it one that checks the user.
+  details: |
+    The dashboard can delete and start jobs, so by default it has a filter that refuses all
+    requests from other computers. A signed-in user then gets a 403, anyone else a 401. On
+    the developer's computer, the request was local.
+
+    Write a class that implements `IDashboardAuthorizationFilter` and checks
+    `context.GetHttpContext().User.IsInRole("Admin")`. Pass it to `UseHangfireDashboard` in
+    `DashboardOptions.Authorization`. It replaces the default filter.
+
+    b is tempting, but the filter compares addresses and doesn't look at the environment.
+    The order of the calls is right, so c is wrong: the filter needs the user that
+    `UseAuthentication` sets. And the default filter doesn't check roles.
+
+    Set a filter behind a reverse proxy too. If the proxy is on the same computer, all
+    requests can look local, and then everyone can open the dashboard.
+
+sources:
+  - kind: proof
+    title: "Hangfire: Using Dashboard UI, Configuring Authorization"
+    url: https://docs.hangfire.io/en/latest/configuration/using-dashboard.html#configuring-authorization
+    look_for: "Only local requests are allowed by default; to change that, pass your own IDashboardAuthorizationFilter to UseHangfireDashboard."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Hangfire: ASP.NET Core Applications, Adding Dashboard UI"
+    url: https://docs.hangfire.io/en/latest/getting-started/aspnet-core-applications.html#adding-dashboard-ui
+    look_for: "By default, only local access to the dashboard is permitted; remote access needs dashboard authorization."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/hangfire-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed from the 1.8.25 source and the check that the default filter accepts local requests only, with 403 for signed-in users and 401 for others; both docs sections say so." }
+
+status: verified

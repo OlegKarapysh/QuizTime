@@ -115,6 +115,26 @@
   area: ASP.NET Core / APIs
   nodes: [manual-mapping, rest]
 
+- id: generated-mapper-warns-at-build-time
+  idea: "A source-generated mapper such as Mapperly reports a target property without a source when the project is built, so a forgotten property is found before the app runs"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
+- id: mapper-copies-the-reference
+  idea: "A mapper may copy only the reference of a member whose type is the same on both sides, as Mapperly does by default, so a change to the DTO's list or address also changes the source object; ask for a deep clone"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
+- id: enum-mapping-goes-by-number
+  idea: "Mappers such as Mapster and Mapperly map one enum to another by its number by default, so members in another order give another value without an error; map by name instead"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
+- id: mapping-a-cycle-never-ends
+  idea: "Mapping an order whose customer points back to its orders goes on until the stack overflows, unless the mapper keeps track of references or the DTO leaves out the way back"
+  area: ASP.NET Core / APIs
+  nodes: [object-mapping]
+
 - id: middleware-order-wraps-later
   idea: "Middleware added earlier wraps everything added after it: it runs first on the request and last on the response"
   area: ASP.NET Core / APIs
@@ -250,6 +270,26 @@
   area: ASP.NET Core / APIs
   nodes: [http, http-client]
 
+- id: quartz-starts-a-job-that-still-runs
+  idea: "Quartz starts a job at its next time even while an earlier run of it is still going, unless the job class has [DisallowConcurrentExecution] or the trigger an overlap policy"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
+- id: misfired-runs-collapse-into-one
+  idea: "By default a stored cron trigger makes up for all the runs it missed during a downtime with one run, and then goes on with its schedule"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
+- id: quartz-does-not-retry-a-failed-job
+  idea: "An exception ends the run of a Quartz job: Quartz logs it and waits for the next time of the trigger, unless a retry policy is set or the job asks for a refire"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
+- id: cron-trigger-uses-the-local-time-zone
+  idea: "A Quartz cron trigger without a time zone uses the zone of the machine, so the same schedule fires at another hour in a container in UTC"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
 - id: sliding-expiration-needs-an-absolute-cap
   idea: "Sliding expiration restarts on every read, so an entry in demand never expires; only an absolute expiration limits how old it can get"
   area: ASP.NET Core / APIs
@@ -325,6 +365,26 @@
   area: ASP.NET Core / APIs
   nodes: [task-scheduling, background-services]
 
+- id: job-arguments-are-saved-as-they-were
+  idea: "Hangfire serializes a job's arguments when the job is created, so a job that got a whole entity works with old data; pass the id and load it in the job"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
+- id: retried-job-starts-from-the-top
+  idea: "Hangfire retries a failed job from its first line, 10 times by default, so steps that already succeeded run again unless the job records and checks them"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
+- id: hangfire-passes-its-own-cancellation-token
+  idea: "Hangfire replaces a job's CancellationToken argument with its own token, and cancels it when the running job is deleted or the server shuts down"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
+- id: hangfire-dashboard-is-local-only
+  idea: "Hangfire's dashboard accepts only requests from its own machine until an authorization filter is set, so it works in development and refuses everybody in production"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
 - id: distributed-memory-cache-is-per-process
   idea: "AddDistributedMemoryCache stores entries in the memory of one process, so servers don't share them in spite of the interface's name"
   area: ASP.NET Core / APIs
@@ -355,6 +415,26 @@
   area: ASP.NET Core / APIs
   nodes: [rest]
 
+- id: project-to-reads-only-the-needed-columns
+  idea: "AutoMapper's Map works on loaded entities, with all their columns and only the related data that was loaded; ProjectTo puts the mapping into the query, which then returns just what the DTO needs"
+  area: ASP.NET Core / APIs
+  nodes: [automapper, ef-querying]
+
+- id: unmapped-member-needs-a-validation-test
+  idea: "AutoMapper leaves a DTO property without a matching source member at its default value and reports no error; a test that calls AssertConfigurationIsValid finds it"
+  area: ASP.NET Core / APIs
+  nodes: [automapper]
+
+- id: reverse-map-is-not-validated
+  idea: "AssertConfigurationIsValid leaves out the map that ReverseMap creates, so an entity property that it doesn't fill stays unnoticed until ValidateMemberList turns the check on"
+  area: ASP.NET Core / APIs
+  nodes: [automapper]
+
+- id: null-list-is-mapped-to-an-empty-one
+  idea: "AutoMapper maps a null source collection to an empty one by default, so a client can't tell data that wasn't loaded from data that doesn't exist"
+  area: ASP.NET Core / APIs
+  nodes: [automapper]
+
 - id: grpc-has-no-default-deadline
   idea: "A gRPC call has no time limit unless the caller passes a deadline, which also cancels the work on the server"
   area: ASP.NET Core / APIs
@@ -369,6 +449,26 @@
   idea: "A Protobuf message identifies fields by number, not by name, so renaming is safe on the wire and reusing a number is not"
   area: ASP.NET Core / APIs
   nodes: [grpc]
+
+- id: resolver-per-row-needs-a-data-loader
+  idea: "A GraphQL resolver runs once for each parent object, so a query in it runs once per row; a DataLoader collects the keys and reads them all in one query"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
+- id: null-in-a-non-null-field-removes-the-parent
+  idea: "A null or an error in a non-null GraphQL field moves up to the nearest nullable parent, so more than the one field disappears from the answer"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
+- id: graphql-error-can-come-with-status-200
+  idea: "A failed GraphQL resolver gives an entry in errors in an answer with a success status, so a client that checks only the status misses it"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
+- id: protected-field-leaves-the-type-open
+  idea: "An authorization rule on one GraphQL field doesn't protect the type behind it when another field returns the same type; a rule on the type does"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
 
 - id: websocket-receive-returns-a-fragment
   idea: "One ReceiveAsync call returns at most a part of a WebSocket message; the message is complete only when EndOfMessage is true"

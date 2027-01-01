@@ -1,0 +1,84 @@
+id: quartz-001
+roadmap: dotnet-developer
+node: quartz
+concept: quartz-starts-a-job-that-still-runs
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Quartz.NET, version: "4.11" }] }
+
+stem: |
+  The Shop (.NET 10, Quartz.NET 4.11) runs on one server and gets its orders with the job
+  below (a fragment). A run usually takes one minute. On a busy day a run took eight
+  minutes, and many orders were saved twice. The log shows no errors. Which change prevents
+  this?
+
+code:
+  lang: csharp
+  text: |
+    builder.AddQuartz(q => q.ScheduleJob<ImportOrders>(trigger => trigger
+        .WithIdentity("import-orders")
+        .WithCronSchedule("0 0/5 * * * ?"))); // every 5 minutes
+    builder.AddQuartzHostedService();
+
+    public sealed class ImportOrders(IOrderFeed feed, IOrderStore store) : IJob
+    {
+        public async ValueTask Execute(
+            IJobExecutionContext context, CancellationToken cancellationToken = default)
+        {
+            var orders = await feed.GetNewAsync(cancellationToken);
+            await store.SaveAsync(orders, cancellationToken);
+            await feed.MarkAsReadAsync(orders, cancellationToken);
+        }
+    }
+
+options:
+  - { id: a, text: "Put `[DisallowConcurrentExecution]` on the class `ImportOrders`" }
+  - { id: b, text: "Register `ImportOrders` as a singleton service in the container" }
+  - { id: c, text: "Give the trigger `DoNothing` as its instruction for misfired runs" }
+  - { id: d, text: "Keep the jobs in a database store, and turn on clustering for it" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Quartz starts a job at its next time even if the last run is still going. With
+    `[DisallowConcurrentExecution]` on the job class, the next run waits.
+  details: |
+    The run took longer than five minutes, so a second one started beside it. The orders
+    weren't marked as read yet, and so the second run got the same ones and saved them
+    again. With the attribute, the second run starts after the first and gets only orders
+    that are still new.
+
+    d is the tempting one. In a cluster, one server takes each planned run, but two runs
+    planned for different times can still overlap. With b, both runs use the same object, and
+    Quartz still calls its `Execute` a second time. c is for runs that start too late, and
+    here the second run was on time.
+
+    To leave out the next run instead of letting it wait, set an overlap policy on the
+    trigger: `WithOverlapPolicy(OverlapPolicy.Skip)`. On several servers, both need a
+    clustered store, because servers with in-memory stores know nothing of each other.
+
+sources:
+  - kind: proof
+    title: "Quartz.NET 4: Write a job, Prevent overlapping runs"
+    url: https://www.quartz-scheduler.net/docs/4.x/jobs/#overlap
+    look_for: "When a run takes longer than its interval, the next one starts beside it, and [DisallowConcurrentExecution] prevents that; servers with in-memory stores know nothing of each other."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Quartz.NET 4: Overlap policies"
+    url: https://www.quartz-scheduler.net/docs/4.x/triggers/overlap/#overlap-policy-or-disallowconcurrentexecution
+    look_for: "The attribute makes a new run of the job wait, whichever trigger it comes from; an overlap policy is set on one trigger, and Skip drops the new run."
+    checked: 2026-12-31
+  - kind: further
+    title: "Quartz.NET 4: Clustering"
+    url: https://www.quartz-scheduler.net/docs/4.x/operations/clustering/#run-something-on-one-node-only
+    look_for: "The cluster runs a job once per planned time; for no overlap between runs, use [DisallowConcurrentExecution]."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/quartz-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer found no fault: two runs read the same unread orders, and of the four changes only the attribute makes the second run wait; clustering, a singleton and DoNothing leave the overlap." }
+
+status: verified
