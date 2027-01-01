@@ -1,0 +1,87 @@
+id: automapper-003
+roadmap: dotnet-developer
+node: automapper
+concept: reverse-map-is-not-validated
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: AutoMapper, version: "17.0" }] }
+
+stem: |
+  The Shop (.NET 10, AutoMapper 17.0) maps orders in both directions with the code below
+  (a fragment). `Phone` is a new property of `Order`, and the developer forgot to add it
+  to `OrderDto`. So the `Phone` is null in every `Order` that `Map` makes from an
+  `OrderDto`. A unit test calls `AssertConfigurationIsValid()` on this configuration, and
+  it still passes. Why does the test not report the gap?
+
+code:
+  lang: csharp
+  text: |
+    cfg.CreateMap<Order, OrderDto>()
+        .ReverseMap();
+
+    public class Order
+    {
+        public int Id { get; set; }
+        public decimal Total { get; set; }
+        public string? Phone { get; set; }
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public decimal Total { get; set; }
+    }
+
+options:
+  - { id: a, text: "The validation leaves out each property that can be null, such as `Phone`" }
+  - { id: b, text: "The validation leaves out the map that `ReverseMap` makes from the first one" }
+  - { id: c, text: "The validation asks if the properties of the source are used, not the target's" }
+  - { id: d, text: "The validation ran before the first `Map`, which creates the reverse map" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `AssertConfigurationIsValid()` doesn't check the map that `ReverseMap()` creates,
+    unless you ask for it with `ValidateMemberList`. A property that this map doesn't fill
+    stays unnoticed.
+  details: |
+    The map from `OrderDto` to `Order` has no source for `Phone`, so the property keeps its
+    default value. A map from `CreateMap` with such a gap makes the test fail. But
+    `ReverseMap()` creates its map with `MemberList.None`, and that turns the validation
+    off for it.
+
+    The tempting answer is c, but by default it's the other way round: each property of the
+    target needs a source. If the validation looked at the source, it would report the
+    first map, because nothing there uses `Order.Phone`. a is wrong too: a property that
+    can be null is checked like any other.
+
+    Add `.ValidateMemberList(MemberList.Destination)` after `ReverseMap()`, and the test
+    fails and names `Phone`. Then add `Phone` to `OrderDto`. If the client must not set it,
+    add `.ForMember(order => order.Phone, member => member.Ignore())` instead. If you write
+    two `CreateMap` calls instead of `ReverseMap()`, both maps are checked by default.
+
+sources:
+  - kind: proof
+    title: "AutoMapper 17.0: Selecting members to validate"
+    url: https://docs.automapper.io/en/v17.0.0/Configuration-validation.html#selecting-members-to-validate
+    look_for: "By default the destination type's members are validated; MemberList.None skips the validation for a map, and it's the default for ReverseMap."
+    checked: 2027-01-01
+  - kind: proof
+    title: "AutoMapper 17.0: Configuration Validation"
+    url: https://docs.automapper.io/en/v17.0.0/Configuration-validation.html#configuration-validation
+    look_for: "AssertConfigurationIsValid checks that every member of the destination type has a corresponding member on the source type."
+    checked: 2027-01-01
+  - kind: further
+    title: "AutoMapper 17.0.0 source: IMappingExpression.ReverseMap"
+    url: https://github.com/LuckyPennySoftware/AutoMapper/blob/v17.0.0/src/AutoMapper/Configuration/IMappingExpression.cs#L92-L97
+    look_for: "The doc comment says that ReverseMap creates the map from the destination to the source type with validation disabled."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/automapper-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed in the docs and the 17.0.0 source that ReverseMap creates its map with MemberList.None, and that the check rules out nullable properties, the source side and lazy creation." }
+
+status: verified

@@ -395,6 +395,26 @@
   area: ASP.NET Core / APIs
   nodes: [rest]
 
+- id: project-to-reads-only-the-needed-columns
+  idea: "AutoMapper's Map works on loaded entities, with all their columns and only the related data that was loaded; ProjectTo puts the mapping into the query, which then returns just what the DTO needs"
+  area: ASP.NET Core / APIs
+  nodes: [automapper, ef-querying]
+
+- id: unmapped-member-needs-a-validation-test
+  idea: "AutoMapper leaves a DTO property without a matching source member at its default value and reports no error; a test that calls AssertConfigurationIsValid finds it"
+  area: ASP.NET Core / APIs
+  nodes: [automapper]
+
+- id: reverse-map-is-not-validated
+  idea: "AssertConfigurationIsValid leaves out the map that ReverseMap creates, so an entity property that it doesn't fill stays unnoticed until ValidateMemberList turns the check on"
+  area: ASP.NET Core / APIs
+  nodes: [automapper]
+
+- id: null-list-is-mapped-to-an-empty-one
+  idea: "AutoMapper maps a null source collection to an empty one by default, so a client can't tell data that wasn't loaded from data that doesn't exist"
+  area: ASP.NET Core / APIs
+  nodes: [automapper]
+
 - id: grpc-has-no-default-deadline
   idea: "A gRPC call has no time limit unless the caller passes a deadline, which also cancels the work on the server"
   area: ASP.NET Core / APIs

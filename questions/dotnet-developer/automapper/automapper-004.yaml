@@ -1,0 +1,70 @@
+id: automapper-004
+roadmap: dotnet-developer
+node: automapper
+concept: null-list-is-mapped-to-an-empty-one
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: AutoMapper, version: "17.0" }] }
+
+stem: |
+  The store of the Shop (ASP.NET Core 10, AutoMapper 17.0) doesn't load the lines of an
+  order here, so `order.Lines` is null in the code below (a fragment). The response of
+  the endpoint should say so with `"lines":null`. But it has `"lines":[]`, and the page
+  shows an order without products. What makes an empty list out of the null?
+
+code:
+  lang: csharp
+  text: |
+    // The profile: CreateMap<Order, OrderDto>(); CreateMap<OrderLine, OrderLineDto>();
+    app.MapGet("/orders/{id}", (int id, OrderStore store, IMapper mapper) =>
+    {
+        var order = store.Find(id);
+        return mapper.Map<OrderDto>(order);
+    });
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public List<OrderLineDto>? Lines { get; set; }
+    }
+
+options:
+  - { id: a, text: "ASP.NET Core: it writes a list property that is null as `[]` in the JSON" }
+  - { id: b, text: "C#: it starts a `List<T>` property of a new object with an empty list" }
+  - { id: c, text: "AutoMapper: it skips a null, so the DTO keeps the list that it had before" }
+  - { id: d, text: "AutoMapper: it maps a list that is null to a new list without any items" }
+answer: d
+
+explanation:
+  takeaway: >-
+    By default, AutoMapper maps a null collection to an empty one. If null means "not
+    loaded" in your API, set `AllowNullCollections` to true.
+  details: |
+    The list is already empty when `Map` returns. AutoMapper does this on purpose. It
+    follows the Framework Design Guidelines, which advise an empty collection instead of
+    null, so that callers need no null check. But then a client can't tell "not loaded"
+    from "none".
+
+    `cfg.AllowNullCollections = true` keeps the null for the whole configuration.
+    `.ForMember(dto => dto.Lines, member => member.AllowNull())` does it for this property.
+
+    a is tempting, because you see the `[]` only in the JSON. But System.Text.Json, which
+    writes the response, writes a null list as `null`. b is wrong: a property without an
+    initial value starts as null. And c is wrong, because AutoMapper doesn't skip a null.
+    For a string, for example, it overwrites the DTO's initial value with null.
+
+sources:
+  - kind: proof
+    title: "AutoMapper 17.0: Handling null collections"
+    url: https://docs.automapper.io/en/v17.0.0/Lists-and-arrays.html#handling-null-collections
+    look_for: "If the source value of a collection property is null, the destination becomes an empty collection; AllowNullCollections changes that, also per profile and per member with AllowNull."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/automapper-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the docs for 17.0 state the empty collection as the default, and that the check rules out JSON, C# and a skipped null as the cause." }
+
+status: verified

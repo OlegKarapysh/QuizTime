@@ -1,0 +1,85 @@
+id: automapper-002
+roadmap: dotnet-developer
+node: automapper
+concept: unmapped-member-needs-a-validation-test
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: AutoMapper, version: "17.0" }] }
+
+stem: |
+  In the Shop (.NET 10, AutoMapper 17.0), a developer renamed `Order.Total` to
+  `Order.GrandTotal` and forgot the DTO. The code below (a fragment) shows the result.
+  The build and all tests passed, and the API returned the total 0 for every order. The
+  map is repaired now. Which addition makes the CI run fail when the next rename breaks
+  a map in this way?
+
+code:
+  lang: csharp
+  text: |
+    var configuration = new MapperConfiguration(
+        cfg => cfg.CreateMap<Order, OrderDto>(), loggerFactory);
+
+    public class Order
+    {
+        public int Id { get; set; }
+        public decimal GrandTotal { get; set; }
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public decimal Total { get; set; }
+    }
+
+options:
+  - { id: a, text: "A test that calls `configuration.AssertConfigurationIsValid()`" }
+  - { id: b, text: "A test that calls `configuration.CompileMappings()` for all maps" }
+  - { id: c, text: "A test that maps an order and expects `Map` to throw no exception" }
+  - { id: d, text: "The modifier `required` on every property of the class `OrderDto`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    AutoMapper doesn't set a DTO property that has no matching source property, and it
+    reports no error. `AssertConfigurationIsValid()` in a test finds it.
+  details: |
+    `AssertConfigurationIsValid()` checks that each property of the destination type has a
+    match in the source type or a rule of its own. Here it throws an
+    `AutoMapperConfigurationException` that names `Order`, `OrderDto` and `Total`.
+    AutoMapper doesn't run this check by itself, so a test has to call it.
+
+    The tempting answer is d, because `required` does help when you write the mapping by
+    hand: the compiler refuses an object initializer that leaves a property out. But
+    AutoMapper creates the DTO at run time and doesn't check `required`, so the total is
+    still 0. b builds the code of the maps before their first use, and c runs it. Both
+    accept the missing total, just as the API did.
+
+    If a property is meant to stay empty, say so in the map:
+    `.ForMember(dto => dto.Total, member => member.Ignore())`. By default, a new property
+    of `Order` that no DTO shows isn't reported.
+
+sources:
+  - kind: proof
+    title: "AutoMapper 17.0: Configuration Validation"
+    url: https://docs.automapper.io/en/v17.0.0/Configuration-validation.html#configuration-validation
+    look_for: "A unit test that calls AssertConfigurationIsValid gets an AutoMapperConfigurationException if a destination member has no corresponding source member, for example after a rename in the source."
+    checked: 2027-01-01
+  - kind: proof
+    title: "AutoMapper 17.0: Configuration compilation"
+    url: https://docs.automapper.io/en/v17.0.0/Configuration.html#configuration-compilation
+    look_for: "AutoMapper compiles the map plans lazily on the first map; CompileMappings compiles them directly."
+    checked: 2027-01-01
+  - kind: proof
+    title: "C# reference: required modifier"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/required
+    look_for: "An expression that creates an instance must initialize all required members; the compiler issues an error if one isn't initialized."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/automapper-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that only AssertConfigurationIsValid throws for the unmapped total; after the first audit, the explanation says that AutoMapper, rather than nobody, skips the check of required." }
+
+status: verified
