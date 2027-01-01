@@ -1,0 +1,77 @@
+id: hangfire-001
+roadmap: dotnet-developer
+node: hangfire
+concept: job-arguments-are-saved-as-they-were
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Hangfire, version: "1.8" }] }
+
+stem: |
+  The Shop (ASP.NET Core 10, Hangfire 1.8) sends the invoice one hour after the order. The
+  code below is a fragment: `ShopDb` is an EF Core context, and `sender` prints
+  `order.Address` on the invoice. Ten minutes after an order, the customer enters another
+  delivery address for it, and another request saves that address in the order's row. The
+  invoice still has the old one. Why?
+
+code:
+  lang: csharp
+  text: |
+    // In the request that places an order:
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+    jobs.Schedule<InvoiceJob>(job => job.SendAsync(order), TimeSpan.FromHours(1));
+
+    // The job:
+    public class InvoiceJob(ShopDb db, IInvoiceSender sender)
+    {
+        public async Task SendAsync(Order order)
+        {
+            var customer = await db.Customers.SingleAsync(c => c.Id == order.CustomerId);
+            await sender.SendAsync(customer.Email, order);
+        }
+    }
+
+options:
+  - { id: a, text: "The job's `DbContext` still tracked the order as the first request had saved it" }
+  - { id: b, text: "The new address wasn't committed yet when the job read the order's row" }
+  - { id: c, text: "The Hangfire server read the order's row early, before the job's time came" }
+  - { id: d, text: "The order's values were stored with the job when the request scheduled it" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Hangfire turns a job's arguments into JSON when you create the job. Pass ids instead of
+    entities, and load the current data inside the job.
+  details: |
+    `Schedule` stored the job with the whole order in it, including the address. An hour
+    later, Hangfire built a new `Order` object from that JSON. The change in the database
+    had no effect on it.
+
+    Pass `order.Id` instead, and load the order at the start of `SendAsync`. The stored job
+    is then smaller, too.
+
+    The tempting answer a is wrong: Hangfire gives each run of the job a new `DbContext`
+    here, and that one doesn't track anything yet. The new address was saved 50 minutes
+    before the job ran, so b is wrong too. And c describes something that Hangfire doesn't
+    do: it reads its own tables, not yours.
+
+sources:
+  - kind: proof
+    title: "Hangfire: Passing Arguments"
+    url: https://docs.hangfire.io/en/latest/background-methods/passing-arguments.html#passing-arguments
+    look_for: "Arguments are serialized into JSON; data in them may be stale when the job runs, so it's mostly better to pass identifiers only."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hangfire: Best Practices, Make job arguments small and simple"
+    url: https://docs.hangfire.io/en/latest/best-practices.html#make-job-arguments-small-and-simple
+    look_for: "The method call is serialized while the job is created, with its arguments as JSON strings; keep entities in a database and pass only their ids."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/hangfire-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the stored JSON holds the old address and that the job never reads the order; the stem now says that the address is the order's." }
+
+status: verified

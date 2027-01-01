@@ -1,0 +1,73 @@
+id: hangfire-002
+roadmap: dotnet-developer
+node: hangfire
+concept: retried-job-starts-from-the-top
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Hangfire, version: "1.8" }] }
+
+stem: |
+  The Shop (.NET 10, Hangfire 1.8 with its default settings) runs `CompleteAsync` below
+  (a fragment) as a background job for each new order. `payments` calls the web service of
+  a payment provider. One day, the mail server was down for an hour. After that, some
+  customers had one receipt, but had paid several times. Which change prevents this, and
+  still sends the receipt once the mail server is back?
+
+code:
+  lang: csharp
+  text: |
+    public class PaymentJob(ShopDb db, IPayments payments, IEmailSender email)
+    {
+        public async Task CompleteAsync(int orderId)
+        {
+            var order = await db.Orders.SingleAsync(o => o.Id == orderId);
+            await payments.ChargeAsync(order.CustomerId, order.Total);
+            await email.SendReceiptAsync(order);
+        }
+    }
+
+options:
+  - { id: a, text: "Put `[AutomaticRetry(Attempts = 0)]` on the method, so a failed job isn't run again" }
+  - { id: b, text: "Save `order.PaidAt` right after the charge, and skip the charge if it's already set" }
+  - { id: c, text: "Put `[DisableConcurrentExecution(60)]` on the method, so that two runs can't overlap" }
+  - { id: d, text: "Put both calls in one `TransactionScope`, so that a failed email undoes the charge" }
+answer: b
+
+explanation:
+  takeaway: >-
+    Hangfire runs a failed job again from its first line. Record each step that must happen
+    only once, and check the record before you do it.
+  details: |
+    When the email failed, the whole job failed. By default, Hangfire retries a failed job
+    up to 10 times. Each attempt called `CompleteAsync` from the start, so it charged the
+    customer again. With b, the next attempts find `PaidAt` and only send the email.
+
+    With a, customers pay once, but the job stays failed and the receipt isn't sent. c keeps
+    two runs from overlapping, but the attempts come one after the other. The tempting
+    answer d doesn't work: a transaction can undo changes in the database, but not a call
+    to a web service.
+
+    A small gap remains: if the app stops between the charge and the save, the next attempt
+    charges again. If the provider accepts an idempotency key, send the order's id as the
+    key.
+
+sources:
+  - kind: proof
+    title: "Hangfire: Dealing with Exceptions"
+    url: https://docs.hangfire.io/en/latest/background-processing/dealing-with-exceptions.html#dealing-with-exceptions
+    look_for: "The AutomaticRetry filter applies to all methods and has 10 attempts by default, so a method that throws is run again automatically."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Hangfire: Best Practices, Make your background methods reentrant"
+    url: https://docs.hangfire.io/en/latest/best-practices.html#make-your-background-methods-reentrant
+    look_for: "A job can be interrupted in the middle and is then tried again; the example checks whether the email was delivered, sends it, and records the delivery."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/hangfire-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that each retry charges again, that only option b gives one charge and one receipt, and that both docs sections state the retries and the check before a repeated step." }
+
+status: verified

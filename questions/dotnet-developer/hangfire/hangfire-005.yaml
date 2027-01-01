@@ -1,0 +1,85 @@
+id: hangfire-005
+roadmap: dotnet-developer
+node: hangfire
+concept: hangfire-passes-its-own-cancellation-token
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Hangfire, version: "1.8" }] }
+
+stem: |
+  The Shop (.NET 10, Hangfire 1.8 with its default settings) sends its prices to a partner
+  with the code below (a fragment). `Start` enqueues the job, which runs for about 20
+  minutes. Both methods that get `token` stop at once when that token is canceled. Two
+  minutes after the job has started, a developer selects it on the dashboard's Processing
+  page and clicks "Delete selected". What happens to the run?
+
+code:
+  lang: csharp
+  text: |
+    public class PriceExports(IBackgroundJobClient jobs)
+    {
+        public string Start() =>
+            jobs.Enqueue<PriceExportJob>(job => job.RunAsync(CancellationToken.None));
+    }
+
+    public class PriceExportJob(IPriceList prices, IPartner partner)
+    {
+        public async Task RunAsync(CancellationToken token)
+        {
+            foreach (var page in await prices.GetPagesAsync(token))
+            {
+                await partner.SendAsync(page, token);
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "It goes on to the last page, because `CancellationToken.None` is never canceled" }
+  - { id: b, text: "It goes on to the last page, because a delete only changes the job's stored state" }
+  - { id: c, text: "It stops within seconds, because Hangfire gives the method a token of its own" }
+  - { id: d, text: "It stops, but starts again later, because Hangfire retries a job that was canceled" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Hangfire replaces a job's `CancellationToken` argument with its own token. It cancels
+    that token when the running job is deleted or the server shuts down.
+  details: |
+    The token in the `Enqueue` call is only a placeholder, so a is wrong: `RunAsync` never
+    gets `CancellationToken.None`. While the job runs, the server reads the job's state from
+    the storage, every 5 seconds by default. After the delete, the job is no longer in the
+    `Processing` state, so the server cancels the token.
+
+    b would be right for a method without a `CancellationToken` parameter: the dashboard
+    shows the job as deleted, but the run goes on to the end. d is wrong because the job was
+    deleted. An `OperationCanceledException` from somewhere else, such as a timeout, does
+    count as a failure, and Hangfire retries the job.
+
+    When the server shuts down, the token is canceled too, but the job goes back to its
+    queue. The next run starts from the first page again.
+
+sources:
+  - kind: proof
+    title: "Hangfire: Using Cancellation Tokens, CancellationToken"
+    url: https://docs.hangfire.io/en/latest/background-methods/using-cancellation-tokens.html#cancellationtoken
+    look_for: "Any token can be passed when the job is created, because it's replaced just before the job runs; a process polls the storage for the states of running jobs (every 5 seconds by default) and cancels the token when a state changes or a shutdown is requested."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hangfire: Using Cancellation Tokens"
+    url: https://docs.hangfire.io/en/latest/background-methods/using-cancellation-tokens.html#using-cancellation-tokens
+    look_for: "The tokens tell a job about a shutdown or that it was aborted; after a shutdown, the job is put back to its queue and is processed after the restart."
+    checked: 2027-01-01
+  - kind: further
+    title: "Source of CoreBackgroundJobPerformer in Hangfire 1.8.25"
+    url: https://github.com/HangfireIO/Hangfire/blob/v1.8.25/src/Hangfire.Core/Server/CoreBackgroundJobPerformer.cs#L76-L108
+    look_for: "An OperationCanceledException of an aborted job ends the run without a retry; during a shutdown the job is queued again; any other exception is a failure of the job."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/hangfire-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed in the docs and the 1.8.25 source that the token argument is replaced, that a delete cancels it within the 5-second check interval, and that an aborted run is not retried." }
+
+status: verified

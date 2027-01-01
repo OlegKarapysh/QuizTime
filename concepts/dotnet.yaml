@@ -365,6 +365,26 @@
   area: ASP.NET Core / APIs
   nodes: [task-scheduling, background-services]
 
+- id: job-arguments-are-saved-as-they-were
+  idea: "Hangfire serializes a job's arguments when the job is created, so a job that got a whole entity works with old data; pass the id and load it in the job"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
+- id: retried-job-starts-from-the-top
+  idea: "Hangfire retries a failed job from its first line, 10 times by default, so steps that already succeeded run again unless the job records and checks them"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
+- id: hangfire-passes-its-own-cancellation-token
+  idea: "Hangfire replaces a job's CancellationToken argument with its own token, and cancels it when the running job is deleted or the server shuts down"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
+- id: hangfire-dashboard-is-local-only
+  idea: "Hangfire's dashboard accepts only requests from its own machine until an authorization filter is set, so it works in development and refuses everybody in production"
+  area: ASP.NET Core / APIs
+  nodes: [hangfire]
+
 - id: distributed-memory-cache-is-per-process
   idea: "AddDistributedMemoryCache stores entries in the memory of one process, so servers don't share them in spite of the interface's name"
   area: ASP.NET Core / APIs
