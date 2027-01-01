@@ -400,6 +400,26 @@
   area: ASP.NET Core / APIs
   nodes: [signalr]
 
+- id: wait-for-navigation-before-the-click
+  idea: "A wait for the navigation that starts after the click can miss it and time out: start the wait, click, then await the wait"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
+- id: page-function-sees-no-outer-variables
+  idea: "A function passed to evaluate runs in the browser and can't see the variables of the test; pass their values as arguments"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
+- id: evaluate-returns-a-copy-not-the-element
+  idea: "Evaluate sends its result back as JSON, so a DOM element comes back empty; use a handle or return the values you need"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
+- id: network-idle-does-not-come-with-polling
+  idea: "A page that polls or keeps requests open doesn't reach network idle, so wait for the element that the test needs"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
 - id: in-memory-provider-ignores-constraints
   idea: "The EF Core in-memory provider isn't a relational database: it doesn't enforce unique indexes or foreign keys, so a green test proves nothing about them"
   area: ASP.NET Core / APIs

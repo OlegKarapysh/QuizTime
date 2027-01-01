@@ -1,0 +1,70 @@
+id: puppeteer-004
+roadmap: dotnet-developer
+node: puppeteer
+concept: network-idle-does-not-come-with-polling
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: PuppeteerSharp, version: "26.3.0" }] }
+
+stem: |
+  The order page of the Shop has three live boxes: status, delivery and messages. After the
+  `load` event, each box sends a request of its own. The first answer comes at once and
+  fills the box; for the status, a script adds the element `#status`. Then each box keeps
+  one request open until the server has news, and sends the next one after that. In an
+  end-to-end test (.NET 10, PuppeteerSharp 26.3.0), `GoToAsync` in the code below (a
+  fragment) ends with a `NavigationException` after 30 seconds. Which change fixes the test?
+
+code:
+  lang: csharp
+  text: |
+    await page.GoToAsync($"{shop}/orders/42", WaitUntilNavigation.Networkidle0);
+    var status = await page.QuerySelectorAsync("#status");
+
+options:
+  - { id: a, text: "Pass `Networkidle2` to `GoToAsync`, so that requests in the background don't count" }
+  - { id: b, text: "Pass `Load` to `GoToAsync`, and get the element with `WaitForSelectorAsync`" }
+  - { id: c, text: "Keep `Networkidle0`, and set the `Timeout` of `GoToAsync` to two minutes" }
+  - { id: d, text: "Pass `Load` to `GoToAsync`, and call `WaitForNetworkIdleAsync()` after it" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `Networkidle0` needs 500 ms without an open request, and a page that polls may never be
+    that quiet. Wait for the element that the test needs.
+  details: |
+    Each box has a request open nearly all the time, so there is no quiet half second, and
+    `GoToAsync` gives up after its timeout. A `fetch` every 300 ms has the same effect.
+
+    `Load` ends the navigation when the page and its files are there. The status comes a
+    little later, and `WaitForSelectorAsync` waits until `#status` is in the page.
+    `QuerySelectorAsync` right after `Load` could return null.
+
+    a is tempting, and with one or two such boxes it would work: `Networkidle2` allows two
+    open requests, whatever they are for. Here there are three. c only makes the test fail
+    later. d waits for the same quiet time as `Networkidle0`, only in a separate call.
+
+sources:
+  - kind: proof
+    title: "Puppeteer Sharp API: WaitUntilNavigation, Networkidle0"
+    url: https://www.puppeteersharp.com/api/PuppeteerSharp/WaitUntilNavigation/#networkidle0
+    look_for: "The navigation is finished when there are no more than 0 network connections for at least 500 ms; Networkidle2, the next entry, allows 2."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Puppeteer Sharp API: IPage.WaitForSelectorAsync"
+    url: https://www.puppeteersharp.com/api/PuppeteerSharp/IPage/#waitforselectorasyncstring-waitforselectoroptions
+    look_for: "Waits for a selector to be added to the DOM, and returns the element."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Puppeteer Sharp API: WaitForNetworkIdleOptions"
+    url: https://www.puppeteersharp.com/api/PuppeteerSharp/WaitForNetworkIdleOptions/#concurrency
+    look_for: "Concurrency defaults to 0, so the network is idle when there are no active connections; IdleTime defaults to 500 milliseconds."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/puppeteer-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that three open requests rule out Networkidle0, Networkidle2 and WaitForNetworkIdleAsync, and that the sources state the limits." }
+
+status: verified
