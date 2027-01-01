@@ -66,7 +66,7 @@ sources:
 verification:
   method: run
   check: checks/ci-cd-003/check.cs
-  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-31 }
-  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that the pipe returns the exit code of tee, that each wrong option fails its control, and that the sources state the pipefail claims; the audit before it corrected the sentence on GitHub Actions defaults." }
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the pipe returns the exit code of tee, that the check tests each wrong option against a control of its own, and that all three sources state their claims." }
 
 status: verified
