@@ -420,6 +420,26 @@
   area: ASP.NET Core / APIs
   nodes: [webapplicationfactory]
 
+- id: parallel-browser-tests-need-their-own-data
+  idea: "End-to-end tests that share an account or an order disturb each other when they run in parallel, so each test creates its own data"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing]
+
+- id: selector-tied-to-markup-breaks
+  idea: "A CSS path or a styling class breaks when the page is restyled; a role with its accessible name, or a test id, stays"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing, playwright]
+
+- id: browser-cannot-reach-the-test-server
+  idea: "WebApplicationFactory hosts the app in memory by default, so a real browser can't open it; since .NET 10 the factory can host it on Kestrel"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing, webapplicationfactory]
+
+- id: browser-uses-the-time-zone-of-the-machine
+  idea: "A browser formats dates in the time zone of its machine, so a test that passes on a laptop can fail on a CI server in UTC, unless it sets the time zone"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing]
+
 # EF Core & PostgreSQL
 
 - id: ef-update-detached-marks-all-modified

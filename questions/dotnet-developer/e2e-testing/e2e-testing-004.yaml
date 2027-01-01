@@ -1,0 +1,75 @@
+id: e2e-testing-004
+roadmap: dotnet-developer
+node: e2e-testing
+concept: browser-uses-the-time-zone-of-the-machine
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  An end-to-end test (Microsoft.Playwright 1.66, headless Chromium) opens an old order in
+  the Shop's test environment and expects the date `2.7.2026`. The code below is a fragment
+  of the page that the Shop sends to the browser. The test passes on the team's laptops in
+  Berlin. On the CI server, whose time zone is UTC, it fails, because the page shows
+  `1.7.2026`. It is the same order in the same test environment. Why does the date differ?
+
+code:
+  lang: text
+  text: |
+    <p>Placed on <time id="placed" datetime="2026-07-01T22:30:00Z"></time></p>
+    <script>
+      const placed = document.getElementById("placed");
+      placed.textContent = new Date(placed.dateTime).toLocaleDateString("de-DE");
+    </script>
+
+options:
+  - { id: a, text: "The Shop's web server converts the time to its own time zone, which is UTC" }
+  - { id: b, text: "The browser converts the time to the time zone of the computer it runs on" }
+  - { id: c, text: "Playwright runs a headless browser in UTC if the test sets no time zone" }
+  - { id: d, text: "The CI server has no German language pack, so the format of the date differs" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A browser shows dates in the time zone of its computer. Set the time zone of the browser
+    context in the test, so that each machine shows the same date.
+  details: |
+    The page contains one moment: 22:30 on 1 July in UTC. In Berlin it's then 00:30 on
+    2 July. `toLocaleDateString` uses the browser's time zone when the code names no other,
+    and the browser takes it from its computer. So this test depends on the machine that
+    runs it.
+
+    Fix the time zone in the test: `browser.NewContextAsync(new() { TimezoneId =
+    "Europe/Berlin" })`. Then the browser behaves like one in Berlin everywhere. `Locale`
+    does the same for the language, which can also differ between machines.
+
+    c is tempting, but Playwright leaves the time zone of the system unless the test sets
+    one. With c, the laptops would show 1 July too. a is wrong: the Shop sends both
+    browsers the same text, with the time in UTC. And d could change how the date is
+    written, but not which day it is.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Browser.NewContextAsync, TimezoneId"
+    url: https://playwright.dev/dotnet/docs/api/class-browser#browser-new-context-option-timezone-id
+    look_for: "TimezoneId changes the time zone of the context; it defaults to the system time zone."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright for .NET: Emulation, locale and time zone"
+    url: https://playwright.dev/dotnet/docs/emulation#locale--timezone
+    look_for: "The browser's locale and time zone can be emulated, for example with Locale de-DE and TimezoneId Europe/Berlin for a new context."
+    checked: 2026-12-30
+  - kind: further
+    title: "MDN: Intl.DateTimeFormat() constructor, timeZone"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#timezone
+    look_for: "Without the timeZone option, the runtime's time zone is used, the same one that Date.prototype.toString() uses."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/e2e-testing-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer reran the check with the same result: only the time zone of the machine changes the day, and Playwright's docs say that TimezoneId defaults to the system time zone." }
+
+status: verified

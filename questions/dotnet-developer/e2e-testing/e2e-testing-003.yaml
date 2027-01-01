@@ -1,0 +1,77 @@
+id: e2e-testing-003
+roadmap: dotnet-developer
+node: e2e-testing
+concept: browser-cannot-reach-the-test-server
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  The integration tests of the Shop (ASP.NET Core 10) start the app with
+  `WebApplicationFactory`. Now you write the first test with a real browser, using
+  Microsoft.Playwright 1.66. The code below is a fragment of it. `page` belongs to a
+  Chromium browser that runs on the same computer. The request of `client` works, but
+  `GotoAsync` fails with `net::ERR_CONNECTION_REFUSED`. Why?
+
+code:
+  lang: csharp
+  text: |
+    await using var factory = new WebApplicationFactory<Program>();
+    using var client = factory.CreateClient();
+    var response = await client.GetAsync("/orders"); // 200 OK
+
+    var url = new Uri(client.BaseAddress!, "/orders"); // http://localhost/orders
+    await page.GotoAsync(url.ToString());
+
+options:
+  - { id: a, text: "The browser doesn't have the cookies of `client`, so the app turns it away" }
+  - { id: b, text: "The factory stops the app after a response, so the browser comes too late" }
+  - { id: c, text: "The factory starts the app on a random port, which isn't in `BaseAddress`" }
+  - { id: d, text: "The factory hosts the app in memory, so no port is open for the browser" }
+answer: d
+
+explanation:
+  takeaway: >-
+    By default, `WebApplicationFactory` hosts the app on an in-memory test server. The
+    factory's own clients reach it, a real browser doesn't. For a browser, let the factory
+    use Kestrel.
+  details: |
+    `CreateClient` returns an `HttpClient` that hands each request to the app inside the
+    test process, without a network. `http://localhost/` is only the address that such
+    requests carry. The browser opens a real connection to port 80, and nobody listens
+    there.
+
+    Since .NET 10, the factory can start the app on Kestrel. Call `factory.UseKestrel(0)`
+    and then `factory.StartServer()` before anything else uses the factory. Port 0 selects
+    a free port. Then open `factory.ClientOptions.BaseAddress` in the browser.
+
+    c is tempting, because test tools often pick a random port. But the in-memory server
+    has no port at all. a is wrong, because an app that turns a caller away still answers,
+    for example with status 401. Here, the connection itself failed. b is wrong too: the
+    app runs until the factory is disposed, and `client` can send more requests.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Testing an ASP.NET Core app"
+    url: https://playwright.dev/dotnet/docs/test-runners#testing-an-aspnet-core-app
+    look_for: "By default, WebApplicationFactory uses an in-memory server that a browser cannot reach; since ASP.NET Core 10, UseKestrel starts the app on a real port."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Integration tests in ASP.NET Core"
+    url: https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0#aspnet-core-integration-tests
+    look_for: "The Microsoft.AspNetCore.Mvc.Testing package provides the in-memory test server, TestServer; WebApplicationFactory starts the app with it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "WebApplicationFactory<TEntryPoint>.UseKestrel(Int32)"
+    url: https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.testing.webapplicationfactory-1.usekestrel?view=aspnetcore-10.0#microsoft-aspnetcore-mvc-testing-webapplicationfactory-1-usekestrel(system-int32)
+    look_for: "Configures the factory to use Kestrel as the server; port 0 allows dynamic port selection. Call it before CreateClient or StartServer initializes the factory."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/e2e-testing-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that the default test server opens no port, that the factory keeps the app running, and that UseKestrel(0) with StartServer lets the browser in." }
+
+status: verified

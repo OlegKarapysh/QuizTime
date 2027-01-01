@@ -1,0 +1,76 @@
+id: e2e-testing-002
+roadmap: dotnet-developer
+node: e2e-testing
+concept: selector-tied-to-markup-breaks
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  An end-to-end test of the Shop (Microsoft.Playwright 1.66) clicks the "Pay now" button on
+  the page below (a fragment). Each redesign of the page has broken this test, although
+  customers could still pay. The next redesign gives all elements new CSS classes, puts
+  each button into a `<span>` of its own, and moves "Pay now" before "Cancel" in the HTML.
+  The buttons keep their texts and still do the same. Which locator finds the "Pay now"
+  button both today and after the redesign?
+
+code:
+  lang: text
+  text: |
+    <form class="checkout">
+      <div class="actions">
+        <button class="btn btn-link" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Pay now</button>
+      </div>
+    </form>
+
+options:
+  - { id: a, text: "`page.Locator(\"form.checkout div.actions button.btn-primary\")`" }
+  - { id: b, text: "`page.Locator(\"form > div > button:nth-child(2)\")`" }
+  - { id: c, text: "`page.GetByRole(AriaRole.Button, new() { Name = \"Pay now\" })`" }
+  - { id: d, text: "`page.Locator(\"form\").GetByRole(AriaRole.Button).Last`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Find an element the way a user does: by role and visible name. CSS classes, nesting
+    and order are details of the markup, and a redesign can change them.
+  details: |
+    `GetByRole` with a name looks for a button that is called "Pay now". The page has one
+    today and one after the redesign, whatever its class and its place are.
+
+    Option a needs today's class names, and b needs today's nesting. After the redesign,
+    both find nothing, so a click waits until its timeout and fails. d is tempting,
+    because it uses the role too. But it takes the last button in the HTML, and that is
+    "Cancel" then: the test would click the wrong button.
+
+    If the text changes often, agree on a test id with the developers of the page: put
+    `data-testid="pay"` on the button and find it with `page.GetByTestId("pay")`. A test id
+    survives a new text as well, but then the test no longer notices a wrong text on the
+    button.
+
+sources:
+  - kind: proof
+    title: "Playwright for .NET: Locate by CSS or XPath"
+    url: https://playwright.dev/dotnet/docs/locators#locate-by-css-or-xpath
+    look_for: "CSS and XPath selectors can be tied to the DOM structure and break when it changes; prefer role locators or an explicit contract with test ids."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright: Best practices, user-facing attributes"
+    url: https://playwright.dev/docs/best-practices#prefer-user-facing-attributes-to-xpath-or-css-selectors
+    look_for: "If a designer changes something, the CSS class of a button might change and break the test; a locator by role and name is resilient to changes in the DOM."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Playwright for .NET: Locate by test id"
+    url: https://playwright.dev/dotnet/docs/locators#locate-by-test-id
+    look_for: "A test with test ids still passes when the text or the role changes, but test ids are not user facing."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/e2e-testing-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that only the role with the name survives all three changes; the stem now says that the order changes in the HTML, not only on the screen." }
+
+status: verified
