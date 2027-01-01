@@ -270,6 +270,26 @@
   area: ASP.NET Core / APIs
   nodes: [http, http-client]
 
+- id: quartz-starts-a-job-that-still-runs
+  idea: "Quartz starts a job at its next time even while an earlier run of it is still going, unless the job class has [DisallowConcurrentExecution] or the trigger an overlap policy"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
+- id: misfired-runs-collapse-into-one
+  idea: "By default a stored cron trigger makes up for all the runs it missed during a downtime with one run, and then goes on with its schedule"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
+- id: quartz-does-not-retry-a-failed-job
+  idea: "An exception ends the run of a Quartz job: Quartz logs it and waits for the next time of the trigger, unless a retry policy is set or the job asks for a refire"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
+- id: cron-trigger-uses-the-local-time-zone
+  idea: "A Quartz cron trigger without a time zone uses the zone of the machine, so the same schedule fires at another hour in a container in UTC"
+  area: ASP.NET Core / APIs
+  nodes: [quartz]
+
 - id: sliding-expiration-needs-an-absolute-cap
   idea: "Sliding expiration restarts on every read, so an entry in demand never expires; only an absolute expiration limits how old it can get"
   area: ASP.NET Core / APIs

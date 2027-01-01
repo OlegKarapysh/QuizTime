@@ -1,0 +1,77 @@
+id: quartz-002
+roadmap: dotnet-developer
+node: quartz
+concept: misfired-runs-collapse-into-one
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Quartz.NET, version: "4.11" }] }
+
+stem: |
+  The Shop (.NET 10, Quartz.NET 4.11) keeps its jobs in PostgreSQL with
+  `UsePersistentStore`, and all other settings of Quartz have their defaults. The code below
+  (a fragment) ran once, when an administrator turned on the import. The app doesn't
+  schedule this job anywhere else. One day the only server stops at 01:30 and starts again
+  at 06:20. What does Quartz do with the job after the start?
+
+code:
+  lang: csharp
+  text: |
+    var job = JobBuilder.Create<ImportOrders>()
+        .WithIdentity("import-orders")
+        .Build();
+    var trigger = TriggerBuilder.Create()
+        .WithIdentity("import-orders")
+        .WithCronSchedule("0 0 * * * ?") // every hour, on the hour
+        .Build();
+    await scheduler.ScheduleJob(job, trigger);
+
+options:
+  - { id: a, text: "It runs the job five times in a row, and the next run is at 07:00" }
+  - { id: b, text: "It leaves out all the missed runs, and the next run is at 07:00" }
+  - { id: c, text: "It runs the job once right away, and the next run is at 07:00" }
+  - { id: d, text: "It runs the job once right away, and the next run is at 07:20" }
+answer: c
+
+explanation:
+  takeaway: >-
+    By default, a stored cron trigger makes up for all missed runs with one run as soon as
+    the scheduler is back. After that, it follows its schedule again.
+  details: |
+    The runs from 02:00 to 06:00 were missed. In a database store, a run that is more than a
+    minute late is a misfire, and the misfire instruction of the trigger says what happens
+    then. The default for a cron trigger does the same as `FireAndProceed`: one run now, then
+    the next time of the schedule. That is 07:00 and not 07:20, because a cron expression
+    names times of the clock and not an interval.
+
+    a is what `IgnoreMisfires` does, and b is what `DoNothing` does. So write the job to do
+    all the work that is waiting, not the work of one hour.
+
+    Two cases differ. An in-memory store loses its triggers when the app stops. And a
+    trigger declared in `AddQuartz` is replaced at each start, so its missed runs are lost,
+    unless `ExistingTriggers` is set to `Keep`.
+
+sources:
+  - kind: proof
+    title: "Quartz.NET 4: Misfires, Cron triggers"
+    url: https://www.quartz-scheduler.net/docs/4.x/triggers/misfires/#cron-calendar-interval-daily-and-recurrence-triggers
+    look_for: "SmartPolicy, the default, does the same as FireAndProceed: one run now, then the schedule. DoNothing skips to the next time, and IgnoreMisfires makes every missed run."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Quartz.NET 4: Misfires, Allow a run to be late"
+    url: https://www.quartz-scheduler.net/docs/4.x/triggers/misfires/#allow-a-run-to-be-late
+    look_for: "A run may start up to one minute late with a database store, and up to five seconds late in memory, before it counts as a misfire."
+    checked: 2026-12-31
+  - kind: further
+    title: "Quartz.NET 4: What a restart changes"
+    url: https://www.quartz-scheduler.net/docs/4.x/configuration/restarts/
+    look_for: "At each start, the jobs and triggers that the code declares replace the stored ones of the same name; with ExistingTriggers = Keep, the code only creates triggers that are missing."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/quartz-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the stored trigger has the default misfire handling and isn't replaced at the start, so one run makes up for five; the controls show what IgnoreMisfires, DoNothing and AddQuartz do." }
+
+status: verified
