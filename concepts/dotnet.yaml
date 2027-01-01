@@ -400,6 +400,26 @@
   area: ASP.NET Core / APIs
   nodes: [signalr]
 
+- id: wait-for-navigation-before-the-click
+  idea: "A wait for the navigation that starts after the click can miss it and time out: start the wait, click, then await the wait"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
+- id: page-function-sees-no-outer-variables
+  idea: "A function passed to evaluate runs in the browser and can't see the variables of the test; pass their values as arguments"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
+- id: evaluate-returns-a-copy-not-the-element
+  idea: "Evaluate sends its result back as JSON, so a DOM element comes back empty; use a handle or return the values you need"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
+- id: network-idle-does-not-come-with-polling
+  idea: "A page that polls or keeps requests open doesn't reach network idle, so wait for the element that the test needs"
+  area: ASP.NET Core / APIs
+  nodes: [puppeteer]
+
 - id: in-memory-provider-ignores-constraints
   idea: "The EF Core in-memory provider isn't a relational database: it doesn't enforce unique indexes or foreign keys, so a green test proves nothing about them"
   area: ASP.NET Core / APIs
@@ -419,6 +439,26 @@
   idea: "A WebApplicationFactory starts the app once, so all tests that share the factory share its singletons, caches and data"
   area: ASP.NET Core / APIs
   nodes: [webapplicationfactory]
+
+- id: parallel-browser-tests-need-their-own-data
+  idea: "End-to-end tests that share an account or an order disturb each other when they run in parallel, so each test creates its own data"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing]
+
+- id: selector-tied-to-markup-breaks
+  idea: "A CSS path or a styling class breaks when the page is restyled; a role with its accessible name, or a test id, stays"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing, playwright]
+
+- id: browser-cannot-reach-the-test-server
+  idea: "WebApplicationFactory hosts the app in memory by default, so a real browser can't open it; since .NET 10 the factory can host it on Kestrel"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing, webapplicationfactory]
+
+- id: browser-uses-the-time-zone-of-the-machine
+  idea: "A browser formats dates in the time zone of its machine, so a test that passes on a laptop can fail on a CI server in UTC, unless it sets the time zone"
+  area: ASP.NET Core / APIs
+  nodes: [e2e-testing]
 
 # EF Core & PostgreSQL
 
@@ -614,6 +654,26 @@
   area: Async, DI & architecture
   nodes: [xunit, integration-testing]
 
+- id: nunit-fixture-instance-is-shared
+  idea: "NUnit creates one instance of a test class for all its tests by default, so a field keeps what earlier tests left in it"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
+- id: throws-expects-the-exact-type
+  idea: "Assert.Throws and Throws.TypeOf accept only exactly the named exception type; Assert.Catch and Throws.InstanceOf accept derived types too"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
+- id: parallel-tests-need-their-own-instance
+  idea: "Tests of one NUnit class that run in parallel share its fields, unless the class asks for an instance per test case"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
+- id: test-case-source-runs-before-setup
+  idea: "NUnit reads a test case source when it discovers the tests, before any setup method runs, so data prepared in a setup is missing there"
+  area: Async, DI & architecture
+  nodes: [nunit]
+
 - id: unmatched-call-gets-a-default
   idea: "A loose mock answers a call that matches no setup with a default value instead of failing, so a wrong argument in a setup looks like a wrong result"
   area: Async, DI & architecture
@@ -628,6 +688,26 @@
   idea: "Moq can set up and verify only members that it can override, so extension methods such as LogError are out of its reach"
   area: Async, DI & architecture
   nodes: [moq]
+
+- id: rule-with-a-value-gives-all-the-same
+  idea: "A Bogus rule with a value gives that one value to every object, because the value is computed before RuleFor runs; a rule with a function runs for each object"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
+- id: strict-mode-finds-a-missing-rule
+  idea: "Bogus leaves a property without a rule at its default value and reports nothing, unless strict mode is on"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
+- id: seed-makes-fake-data-repeatable
+  idea: "Bogus generates other data in every run unless a seed is set, so without one a failure can't be repeated with the same data"
+  area: Async, DI & architecture
+  nodes: [bogus]
+
+- id: seeded-dates-still-follow-the-clock
+  idea: "A seed fixes only the random part of a Bogus date; Past, Recent, Soon and Future count from the current time unless they get a reference date"
+  area: Async, DI & architecture
+  nodes: [bogus]
 
 - id: unroutable-message-is-dropped
   idea: "By default RabbitMQ drops a message that no binding matches, and confirms it all the same; a mandatory message comes back to the publisher"
@@ -663,6 +743,26 @@
   idea: "Validation that runs before an endpoint protects only that way in; other callers of the same service skip it"
   area: Async, DI & architecture
   nodes: [clean-architecture, minimal-apis]
+
+- id: locator-must-match-one-element
+  idea: "Playwright locators are strict: an action on a locator that matches two elements throws instead of taking the first, so the locator has to be narrowed to the one that is meant"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
+- id: web-first-assertion-waits
+  idea: "A value read from the page once can be too early; a Playwright assertion on the locator reads it again until it's the expected one or the time is up"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
+- id: dialogs-are-dismissed-by-default
+  idea: "Without a handler for the Dialog event, Playwright dismisses alert, confirm and prompt, so confirm() returns false and the action behind it doesn't happen"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
+
+- id: storage-state-leaves-out-session-storage
+  idea: "Playwright's storage state holds cookies and local storage, but not session storage, so a sign-in kept there is missing in the next browser context"
+  area: ASP.NET Core / APIs
+  nodes: [playwright]
 
 - id: read-model-lags-behind-writes
   idea: "A read model that is updated after the write can miss a change that was already confirmed"
@@ -798,6 +898,26 @@
   idea: "An exception in an async method stays in its task, so a caller that doesn't await the task never sees it"
   area: Async, DI & architecture
   nodes: [unit-testing, async-await]
+
+- id: assertion-scope-reports-on-dispose
+  idea: "Inside an AssertionScope a failed assertion doesn't throw; the scope throws all failures together when it's disposed, so without using the test passes"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
+- id: unawaited-throw-assertion-checks-nothing
+  idea: "ThrowAsync reports its failure through the task it returns, so a test that doesn't await it passes whatever the code does"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
+- id: equivalence-trusts-an-overridden-equals
+  idea: "BeEquivalentTo compares an entity class that overrides Equals with that Equals, so entities equal by id pass although other members differ"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
+
+- id: expectation-decides-the-compared-members
+  idea: "BeEquivalentTo compares the members of the expectation, so members that only the subject has aren't checked"
+  area: Async, DI & architecture
+  nodes: [fluentassertions]
 
 # Security
 

@@ -1,0 +1,64 @@
+id: fluentassertions-005
+roadmap: dotnet-developer
+node: fluentassertions
+concept: assertion-scope-reports-on-dispose
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: FluentAssertions, version: "8.12" }] }
+
+stem: |
+  A test (.NET 10, FluentAssertions 8.12) ends with the code below (a fragment). It uses an
+  `AssertionScope` to report all wrong values of the order in one message. The loaded order
+  has the status `new` and a total of 20, but the test passes. Which change makes the test
+  fail with both wrong values in the message?
+
+code:
+  lang: csharp
+  text: |
+    var order = shop.LoadOrder(17);
+
+    var scope = new AssertionScope();
+
+    order.Status.Should().Be("paid");
+    order.Total.Should().Be(25m);
+
+options:
+  - { id: a, text: "Give the scope a name, because a scope without a name reports nothing" }
+  - { id: b, text: "Give each assertion its own scope, because a scope keeps one failure" }
+  - { id: c, text: "Call `scope.Discard()` at the end, because it throws the failures" }
+  - { id: d, text: "Write `using var scope`, because disposing it throws the failures" }
+answer: d
+
+explanation:
+  takeaway: >-
+    Inside an `AssertionScope`, a failed assertion doesn't throw. The scope throws all
+    failures together when it's disposed, so create it with `using`.
+  details: |
+    Both assertions fail here, but the scope only collects their messages, and the test goes
+    on. The scope would throw one exception with both messages in its `Dispose` method. This
+    code doesn't dispose the scope, so nobody hears about the failures. The compiler gives no
+    warning about it.
+
+    With `using var scope`, the scope is disposed at the end of the test method. A `using`
+    block works too, and it can end the scope earlier. Without any scope, the first failure
+    would stop the test, and the message wouldn't mention the total.
+
+    c is tempting, but `Discard()` returns the messages and removes them from the scope, so
+    that it doesn't throw. In a, the name becomes a part of the messages and changes nothing
+    else. In b, there are two scopes that nobody disposes.
+
+sources:
+  - kind: proof
+    title: "FluentAssertions 8.12.1 docs, Introduction: Assertion Scopes"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/docs/_pages/introduction.md#user-content-assertion-scopes
+    look_for: "The scope batches the failures and throws one exception with all of them at the point of disposing it; Discard() collects the messages and prevents the exception; a name becomes part of the message."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/fluentassertions-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that a scope throws its failures only when disposed, that a name just adds a prefix to the messages, and that Discard returns the messages instead of throwing them." }
+
+status: verified

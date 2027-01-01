@@ -1,0 +1,75 @@
+id: fluentassertions-002
+roadmap: dotnet-developer
+node: fluentassertions
+concept: unawaited-throw-assertion-checks-nothing
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: FluentAssertions, version: "8.12" }, { name: xUnit.net v3, version: "4.0" }] }
+
+stem: |
+  `PlaceAsync` is an `async` method that throws an `ArgumentException` for an order without
+  items. The test below (.NET 10, xUnit.net v3 4.0, FluentAssertions 8.12) passes. Then
+  someone deletes the check from `PlaceAsync` by mistake. Now the method throws nothing and
+  saves the empty order. The project builds without warnings, and the test still passes. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class CheckoutTests
+    {
+        private readonly CheckoutService _service = new();
+
+        [Fact]
+        public void Rejects_an_order_without_items()
+        {
+            var act = () => _service.PlaceAsync([]);
+
+            act.Should().ThrowAsync<ArgumentException>();
+        }
+    }
+
+options:
+  - { id: a, text: "`ThrowAsync` puts its failure in the task it returns, so the test misses it" }
+  - { id: b, text: "`ThrowAsync` only checks the type of an exception, so none at all is fine" }
+  - { id: c, text: "`Should()` only wraps the lambda, so this test doesn't call `PlaceAsync`" }
+  - { id: d, text: "`ThrowAsync` needs an `async` lambda, so here it only checks for a task" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `ThrowAsync` reports a failure through the task that it returns. Make the test an
+    `async Task` method and `await` the assertion; otherwise it checks nothing.
+  details: |
+    `ThrowAsync` calls the lambda, waits for its task and looks for the exception. It finds
+    none, so it fails. But it's an `async` method, and the exception of an `async` method
+    goes into its task. This test drops the task and ends without an exception, and to
+    xUnit.net that is a passed test.
+
+    The compiler doesn't help here. In a method that isn't `async`, it gives no warning
+    (CS4014) about a missing `await` for a call into a library. So the mistake is easy to
+    make when `Throw` becomes `ThrowAsync` and the test stays `void`.
+
+    b is tempting, but with `await` the same assertion fails, because no exception was
+    thrown. c is wrong: `ThrowAsync` calls `PlaceAsync`, with or without `await`. d is wrong
+    too: a lambda that returns the task works as well as an `async` one.
+
+sources:
+  - kind: proof
+    title: "C# compiler messages: Async practices (CS4014)"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/async-await-errors#async-practices
+    look_for: "Without await, any exception thrown by the asynchronous operation is lost, and the calling method continues before the operation finishes."
+    checked: 2026-12-30
+  - kind: proof
+    title: "FluentAssertions 8.12.1 docs, Exceptions: asynchronous methods"
+    url: https://github.com/fluentassertions/fluentassertions/blob/8.12.1/docs/_pages/exceptions.md?plain=1#L107-L122
+    look_for: "The examples for asynchronous methods await the assertion, also with a lambda that isn't async: await act.Should().ThrowAsync<...>()."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/fluentassertions-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that ThrowAsync is an async method whose failure goes into the dropped task, that only the awaited version turns red, and that the project builds without a CS4014 warning." }
+
+status: verified

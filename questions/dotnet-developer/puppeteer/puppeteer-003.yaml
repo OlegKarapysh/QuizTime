@@ -1,0 +1,68 @@
+id: puppeteer-003
+roadmap: dotnet-developer
+node: puppeteer
+concept: evaluate-returns-a-copy-not-the-element
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: PuppeteerSharp, version: "26.3.0" }] }
+
+stem: |
+  An end-to-end test of the Shop (.NET 10, PuppeteerSharp 26.3.0) reads a field of the
+  order form. The page contains `<input id="email" value="a@shop.example">`. After the code
+  below (a fragment), `field` isn't null, but `field.Id` and `field.Value` are both null.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    var field = await page.EvaluateFunctionAsync<Field>(
+        "() => document.querySelector('#email')");
+
+    record Field(string Id, string Value);
+
+options:
+  - { id: a, text: "The names differ in case: `id` and `value` in the browser, `Id` and `Value` in the record" }
+  - { id: b, text: "The function ran too early, before the browser had set the `id` and `value` of the element" }
+  - { id: c, text: "The element is sent back as JSON, and its `id` and `value` don't become part of that JSON" }
+  - { id: d, text: "The result is a handle to the element, and it takes a second call to read `id` and `value`" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `EvaluateFunctionAsync` returns a JSON copy of the result, and the copy of a DOM element
+    lacks its `id` and `value`. Return the values you need, or ask for a handle.
+  details: |
+    The browser turns the result into JSON, and PuppeteerSharp makes a `Field` of it. `id`
+    and `value` aren't properties of the element itself: they come from its prototypes, which
+    the JSON leaves out. So here the JSON is `{}`, and nothing fills the record. No exception
+    tells you.
+
+    Return a plain object with the values: `{ id: e.id, value: e.value }`. Or keep the
+    element in the browser: `QuerySelectorAsync` and `EvaluateFunctionHandleAsync` return a
+    handle, which you can pass to another function as an argument.
+
+    a is tempting, but PuppeteerSharp expects names in camelCase in the JSON: `id` fills `Id`,
+    so the plain object above fills the record. With `Id` in the JSON, it would stay empty.
+    b can't be: the function found the element by its `id`, and `value` is in the same HTML
+    tag. d describes `EvaluateFunctionHandleAsync`, not the method in the code.
+
+sources:
+  - kind: proof
+    title: "Puppeteer 26.3.0: JavaScript execution, Return types"
+    url: https://pptr.dev/guides/javascript-execution#return-types
+    look_for: "A returned object is serialized to JSON, which gives an unexpected {} for a DOM node; evaluateHandle returns objects by reference."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Puppeteer Sharp API: IPage.EvaluateFunctionAsync<T>"
+    url: https://www.puppeteersharp.com/api/PuppeteerSharp/IPage/#evaluatefunctionasynctstring-params-object
+    look_for: "T is the type to deserialize the result to; EvaluateFunctionHandleAsync, the next method on the page, returns an IJSHandle."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/puppeteer-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed the empty JSON of the element and the corrected sentence on camelCase names; the guide shows the same empty copy of a DOM node." }
+
+status: verified

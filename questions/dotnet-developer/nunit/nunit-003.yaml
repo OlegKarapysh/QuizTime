@@ -1,0 +1,85 @@
+id: nunit-003
+roadmap: dotnet-developer
+node: nunit
+concept: parallel-tests-need-their-own-instance
+area: Async, DI & architecture
+level: advanced
+type: single-choice
+targets: { tools: [{ name: NUnit, version: "5.1" }] }
+
+stem: |
+  To save time, you put `[Parallelizable(ParallelScope.All)]` on this NUnit 5.1 class (a
+  fragment). Since then, one of its tests fails now and then, because it finds the product
+  of the other test in its cart. Each `Cart` keeps its products in a list of its own. Which
+  change makes the tests pass every time and still lets them run at the same time?
+
+code:
+  lang: csharp
+  text: |
+    [Parallelizable(ParallelScope.All)]
+    public class CartTests
+    {
+        private Cart _cart = null!;
+
+        [SetUp]
+        public void CreateCart() => _cart = new Cart();
+
+        [Test]
+        public void Keeps_the_tea()
+        {
+            _cart.Add("tea");
+            Assert.That(_cart.Products, Is.EqualTo(new[] { "tea" }));
+        }
+
+        [Test]
+        public void Keeps_the_milk()
+        {
+            _cart.Add("milk");
+            Assert.That(_cart.Products, Is.EqualTo(new[] { "milk" }));
+        }
+    }
+
+options:
+  - { id: a, text: "Put `[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]` on the class too" }
+  - { id: b, text: "Create the cart in the constructor of the class, not in a `[SetUp]` method" }
+  - { id: c, text: "Assign the new cart to the field inside a `lock` on a static object" }
+  - { id: d, text: "Use `ParallelScope.Children` instead of `ParallelScope.All` on the class" }
+answer: a
+
+explanation:
+  takeaway: >-
+    By default, all tests of an NUnit class run on one object and share its fields, in
+    parallel too. With `InstancePerTestCase`, each test gets an object of its own.
+  details: |
+    NUnit calls `CreateCart` before each test, but both calls set the same field. If the
+    second test starts while the first one is still running, it replaces the cart, and the
+    first test can then read the wrong one. With an object for each test, each has its own
+    field.
+
+    b makes it worse: the constructor runs once, so both tests use one cart all the time.
+    The tempting answer c protects only the assignment. The second test still replaces the
+    cart while the first one uses it. With d, the tests of the class still run in parallel
+    with each other; `ParallelScope.All` includes `Children`.
+
+    The attribute doesn't separate static fields, files or database rows. Tests still
+    share those. A method with `[OneTimeSetUp]` must be static in such a class.
+
+sources:
+  - kind: proof
+    title: "NUnit Docs: Tests that only fail when run in parallel"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/parallel-tests.html#tests-that-only-fail-when-run-in-parallel
+    look_for: "A SetUp method that assigns a field overwrites the field that another test is still using; InstancePerTestCase gives each test its own instance of the fixture."
+    checked: 2026-12-30
+  - kind: proof
+    title: "NUnit Docs: Parallelizable, ParallelScope Enumeration"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/attributes/parallelizable.html#parallelscope-enumeration
+    look_for: "With ParallelScope.Children, child tests may be run in parallel with one another."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/nunit-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check: only the instance per test case passes while the tests overlap; the NUnit pages state that the SetUp field is shared and what Children means." }
+
+status: verified

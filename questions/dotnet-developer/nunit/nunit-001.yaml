@@ -1,0 +1,82 @@
+id: nunit-001
+roadmap: dotnet-developer
+node: nunit
+concept: nunit-fixture-instance-is-shared
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: NUnit, version: "5.1" }] }
+
+stem: |
+  Each test of this NUnit 5.1 class (a fragment) passes when you run it alone. When you
+  run the whole class, one of them fails, because its cart has three lines. The test
+  project sets no NUnit options for the whole assembly. Each `Cart` keeps its lines in a
+  list of its own. Why does the test fail?
+
+code:
+  lang: csharp
+  text: |
+    public class CartTests
+    {
+        private readonly Cart _cart = new();
+
+        [Test]
+        public void One_added_product_gives_one_line()
+        {
+            _cart.Add("tea");
+            Assert.That(_cart.Lines, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void Two_added_products_give_two_lines()
+        {
+            _cart.Add("milk");
+            _cart.Add("bread");
+            Assert.That(_cart.Lines, Has.Count.EqualTo(2));
+        }
+    }
+
+options:
+  - { id: a, text: "NUnit runs the tests of a class in parallel, so both add to the cart at the same time" }
+  - { id: b, text: "NUnit creates one object of the class for all its tests, so they add to the same cart" }
+  - { id: c, text: "NUnit creates an object for each test only if the class has a `[TestFixture]` attribute" }
+  - { id: d, text: "NUnit creates an object for each test only if the class implements `IDisposable`" }
+answer: b
+
+explanation:
+  takeaway: >-
+    By default, NUnit runs all tests of a class on one object. What one test leaves in a
+    field is still there in the next test.
+  details: |
+    The field initializer runs once, so there is one cart. The test that runs first adds
+    its products, and the other one finds them in the cart. xUnit works differently: it
+    creates a new object for every test.
+
+    Create the cart in a method with `[SetUp]`, which NUnit calls before each test. Or
+    put `[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]` on the class: then each test
+    gets an object of its own, and the field initializer runs for each of them.
+
+    The tempting answer a is wrong, because NUnit runs tests one at a time unless you
+    mark them with `[Parallelizable]`. `[TestFixture]` is optional on a class like this
+    one and doesn't change how many objects there are. With `IDisposable`, NUnit still
+    creates one object here, and disposes of it once, after the last test.
+
+sources:
+  - kind: proof
+    title: "NUnit Docs: FixtureLifeCycle, LifeCycle enumeration"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/attributes/fixturelifecycle.html#lifecycle-enumeration
+    look_for: "SingleInstance is the default: a single instance is created and shared for all test cases. InstancePerTestCase creates a new one for each."
+    checked: 2026-12-30
+  - kind: proof
+    title: "NUnit Docs: Running Tests in Parallel"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/parallel-tests.html#running-tests-in-parallel
+    look_for: "Within a test assembly, NUnit runs tests one at a time unless you tell it otherwise."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/nunit-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer ran the check: the class gets one cart with or without [TestFixture] and IDisposable, and two with an instance per test; the NUnit page states the default life cycle." }
+
+status: verified

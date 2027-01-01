@@ -1,0 +1,74 @@
+id: nunit-002
+roadmap: dotnet-developer
+node: nunit
+concept: throws-expects-the-exact-type
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: NUnit, version: "5.1" }] }
+
+stem: |
+  The code (a fragment) shows a new NUnit 5.1 test of the Shop. `Order` throws an
+  `OutOfStockException` here, as it should, and the `catch (OrderException)` block of the
+  app handles it. But the test fails. Why?
+
+code:
+  lang: csharp
+  text: |
+    public class OrderException(string message) : Exception(message);
+    public class OutOfStockException(string message) : OrderException(message);
+
+    public class ShopTests
+    {
+        [Test]
+        public void Refuses_an_order_without_stock()
+        {
+            var shop = new Shop(stock: 0);
+            Assert.Throws<OrderException>(() => shop.Order("tea"));
+        }
+    }
+
+options:
+  - { id: a, text: "`Assert.Throws` compares the messages too, and the test doesn't name the expected one" }
+  - { id: b, text: "`Assert.Throws` gets the exception wrapped in another one, so it sees a different type" }
+  - { id: c, text: "`Assert.Throws` works only with exception types that have an empty constructor" }
+  - { id: d, text: "`Assert.Throws` accepts only the named type itself, but `catch` also derived types" }
+answer: d
+
+explanation:
+  takeaway: >-
+    `Assert.Throws<T>` passes only if the type of the exception is exactly `T`. To accept
+    derived types as well, as a `catch` block does, use `Assert.Catch<T>`.
+  details: |
+    The test names `OrderException`, but the code throws an `OutOfStockException`. NUnit
+    compares the two types, finds that they differ, and the test fails.
+
+    If the test is about missing stock, name that type:
+    `Assert.Throws<OutOfStockException>(...)`. If any refusal is fine, use
+    `Assert.Catch<OrderException>(...)`, or `Assert.That(..., Throws.InstanceOf<OrderException>())`.
+    `Throws.TypeOf<OrderException>()` is as strict as `Assert.Throws`.
+
+    a is wrong, because NUnit looks at the message only if the test asks for it.
+    `Assert.Throws` returns the exception, so you can check its message afterwards. That
+    object is the one that the code threw, not a wrapper as in b. And NUnit doesn't create
+    an exception to compare with, so it needs no constructor.
+
+sources:
+  - kind: proof
+    title: "NUnit Docs: Assert.Throws, Exact Versus Derived Types"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/assertions/classic-assertions/Assert.Throws.html#exact-versus-derived-types
+    look_for: "With a type argument, Assert.Throws requires that exact type to be thrown; Assert.Catch differs in allowing derived types."
+    checked: 2026-12-30
+  - kind: proof
+    title: "NUnit Docs: Throws Constraint, Notes"
+    url: https://docs.nunit.org/articles/nunit/writing-tests/constraints/ThrowsConstraint.html#notes
+    look_for: "Throws.TypeOf requires an exact type match; Throws.InstanceOf allows derived exception types."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/nunit-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that Assert.Throws fails only for the base type and returns the thrown exception itself; both NUnit pages state the exact type match." }
+
+status: verified

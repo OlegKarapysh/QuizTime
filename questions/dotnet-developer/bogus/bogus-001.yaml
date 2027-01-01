@@ -1,0 +1,72 @@
+id: bogus-001
+roadmap: dotnet-developer
+node: bogus
+concept: rule-with-a-value-gives-all-the-same
+area: Async, DI & architecture
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Bogus, version: "35.6" }] }
+
+stem: |
+  The tests of the Shop (.NET 10, Bogus 35.6) create customers with the code below (a
+  fragment). The three customers get different names, but all three have the same `Id`.
+  Why?
+
+code:
+  lang: csharp
+  text: |
+    var customers = new Faker<Customer>()
+        .RuleFor(c => c.Id, Guid.NewGuid())
+        .RuleFor(c => c.Name, f => f.Name.FullName())
+        .Generate(3);
+
+options:
+  - { id: a, text: "`Guid.NewGuid()` uses the clock, and the three calls came too close together" }
+  - { id: b, text: "Bogus runs a rule without `f` once per `Generate` call, and this is one call" }
+  - { id: c, text: "`Guid.NewGuid()` ran once, before `RuleFor`, and the rule keeps the result" }
+  - { id: d, text: "Bogus replaces a random `Guid` with one made from its seed, which never changed" }
+answer: c
+
+explanation:
+  takeaway: >-
+    `RuleFor` with a value gives that one value to every object. Pass a function, such as
+    `f => Guid.NewGuid()`, and Bogus runs it for each object.
+  details: |
+    C# evaluates the arguments of a call before it runs the method. So `Guid.NewGuid()` ran
+    once, while the faker was set up, and `RuleFor` got a finished `Guid`. The rule for the
+    name is a function, and Bogus runs it again for each customer.
+
+    Change the first rule to `RuleFor(c => c.Id, f => Guid.NewGuid())`. If the ids should
+    also be the same in every test run, use `f => f.Random.Guid()` and set a seed.
+
+    b is the tempting one, but a new `Generate` call doesn't help: the later customers of
+    this faker get the same `Id` too. And a function without `f`, such as
+    `() => Guid.NewGuid()`, does run for each customer.
+
+    a is wrong, because `Guid.NewGuid()` returns random bits, not the time. d is wrong,
+    because Bogus passes the value on unchanged.
+
+sources:
+  - kind: proof
+    title: "C# specification: Function member invocation"
+    url: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/expressions#12661-general
+    look_for: "The steps of a call at run time: the argument list is evaluated first, and then the member is invoked."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Guid.NewGuid method"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.guid.newguid?view=net-10.0
+    look_for: "The remarks say that the method creates a version 4 UUID with 122 bits of strong entropy."
+    checked: 2026-12-30
+  - kind: further
+    title: "Bogus 35.6.5 source: the RuleFor overloads"
+    url: https://github.com/bchavez/Bogus/blob/v35.6.5/Source/Bogus/Faker%5BT%5D.cs#L200-L228
+    look_for: "The overload with a value adds a rule that returns this value each time; the overloads with a function add a rule that calls the function."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/bogus-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the argument is evaluated once before RuleFor and that a, b and d fail; after the first audit, the Bogus source moved from proof to further reading." }
+
+status: verified

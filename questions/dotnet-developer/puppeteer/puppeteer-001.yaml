@@ -1,0 +1,70 @@
+id: puppeteer-001
+roadmap: dotnet-developer
+node: puppeteer
+concept: wait-for-navigation-before-the-click
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: PuppeteerSharp, version: "26.3.0" }] }
+
+stem: |
+  An end-to-end test of the Shop (.NET 10, PuppeteerSharp 26.3.0) clicks the link
+  `#checkout`, which opens the checkout page, and then reads the title. On the busy build
+  server, the code below (a fragment) sometimes fails: `WaitForNavigationAsync` throws
+  `TimeoutException: Navigation timeout of 30000 ms exceeded`. A screenshot taken after
+  that shows the complete checkout page. Which change makes the test reliable?
+
+code:
+  lang: csharp
+  text: |
+    await page.ClickAsync("#checkout");
+    await page.WaitForNavigationAsync();
+    var title = await page.GetTitleAsync();
+
+options:
+  - { id: a, text: "Call `WaitForNavigationAsync` before the click, and await its task after the click" }
+  - { id: b, text: "Set the `Timeout` of `WaitForNavigationAsync` to 120 seconds for the busy build server" }
+  - { id: c, text: "Tell `WaitForNavigationAsync` to wait for `Networkidle0` instead of the `load` event" }
+  - { id: d, text: "Put `await Task.Delay(500)` between the click and the call of `WaitForNavigationAsync`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    `WaitForNavigationAsync` misses a navigation that happened before the call. Start the
+    wait first, then click, and await the wait after that.
+  details: |
+    The click starts the navigation, but `ClickAsync` doesn't wait for it. Usually the next
+    line runs in time. When the test process gets no processor time for a moment, the
+    checkout page can be complete before `WaitForNavigationAsync` is called. The wait then
+    looks for another navigation, which doesn't come.
+
+    Write `var navigation = page.WaitForNavigationAsync();`, then
+    `await page.ClickAsync("#checkout");`, then `await navigation;`. In Puppeteer for
+    Node.js, `Promise.all` does the same, with the wait as the first call.
+
+    b is tempting because the error is a timeout. But the page is there already, so the
+    test only fails later. With c, the wait starts just as late. d makes it worse: the page
+    has 500 ms more to finish before the wait starts.
+
+    `WaitForSelectorAsync` works too, with an element that only the checkout page has. It
+    also finds an element that is there already.
+
+sources:
+  - kind: proof
+    title: "Puppeteer 26.3.0: Page.click() method, Remarks"
+    url: https://pptr.dev/api/puppeteer.page.click#remarks
+    look_for: "If click() triggers a navigation and a separate waitForNavigation() waits for it, you may get a race condition; the correct pattern starts the wait first, in one Promise.all with the click."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Puppeteer Sharp API: IPage.WaitForNavigationAsync"
+    url: https://www.puppeteersharp.com/api/PuppeteerSharp/IPage/#waitfornavigationasyncnavigationoptions
+    look_for: "The example calls WaitForNavigationAsync first and keeps its task, then awaits ClickAsync, then awaits the task."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/puppeteer-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer worked out the race alone and confirmed that no other option fixes it; both sources start the wait before the click." }
+
+status: verified

@@ -1,0 +1,75 @@
+id: puppeteer-002
+roadmap: dotnet-developer
+node: puppeteer
+concept: page-function-sees-no-outer-variables
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: PuppeteerSharp, version: "26.3.0" }] }
+
+stem: |
+  An end-to-end test of the Shop (.NET 10, PuppeteerSharp 26.3.0) counts the products that
+  cost at least 100. The page shows three of them, as elements like
+  `<li class="product" data-price="150">`. But the code below (a fragment) throws an
+  `EvaluationFailedException`. Why?
+
+code:
+  lang: csharp
+  text: |
+    var minPrice = 100;
+    var count = await page.EvaluateFunctionAsync<int>("""
+        () => [...document.querySelectorAll(".product")]
+            .filter(p => p.dataset.price >= minPrice).length
+        """);
+
+options:
+  - { id: a, text: "`querySelectorAll` returns a `NodeList`, and a `NodeList` has no method `filter`" }
+  - { id: b, text: "`dataset.price` is a string, and JavaScript can't compare a string with a number" }
+  - { id: c, text: "`length` is a JavaScript number, and the library can't convert it to an `int`" }
+  - { id: d, text: "`minPrice` is a variable of the test, and the function runs in the browser" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A function that you pass to `EvaluateFunctionAsync` runs in the browser, which doesn't
+    know the variables of your test. Pass their values as arguments.
+  details: |
+    PuppeteerSharp sends the text of the function to the page, and the browser runs it
+    there. `minPrice` exists in the .NET process only, so the exception says
+    `ReferenceError: minPrice is not defined`. The compiler gives a hint too: warning CS0219
+    says that `minPrice` is never used.
+
+    Give the function a parameter, `min => ...`, use `min` in the filter, and pass the value
+    after the script: `EvaluateFunctionAsync<int>(script, minPrice)`. String
+    interpolation works for a number too, but a text with a quote in it can break the script.
+
+    In Puppeteer for Node.js, the mistake is harder to see, because there the function is
+    code and not a string. It can't use outer variables either.
+
+    a is tempting, because a `NodeList` really has no `filter`. But `[...]` makes an array
+    of it first. JavaScript converts the string for `>=`, and `length` arrives as an `int`.
+
+sources:
+  - kind: proof
+    title: "Puppeteer 26.3.0: JavaScript execution"
+    url: https://pptr.dev/guides/javascript-execution
+    look_for: "The function is converted to a string, sent to the page and evaluated there, so it can't access variables of the scope in your script."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Puppeteer 26.3.0: JavaScript execution, Passing arguments to the evaluate function"
+    url: https://pptr.dev/guides/javascript-execution#passing-arguments-to-the-evaluate-function
+    look_for: "You can give arguments to the function after the function itself; they can be primitive values or JSHandles."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Puppeteer Sharp API: IPage.EvaluateFunctionAsync<T>"
+    url: https://www.puppeteersharp.com/api/PuppeteerSharp/IPage/#evaluatefunctionasynctstring-params-object
+    look_for: "Executes a function in browser context; script is evaluated in the browser, and args are the arguments to pass to it."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/puppeteer-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed the ReferenceError and that the spread, the comparison and the int conversion work; the guide states that the function can't see outer variables." }
+
+status: verified

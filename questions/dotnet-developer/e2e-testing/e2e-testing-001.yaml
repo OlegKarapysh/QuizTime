@@ -1,0 +1,81 @@
+id: e2e-testing-001
+roadmap: dotnet-developer
+node: e2e-testing
+concept: parallel-browser-tests-need-their-own-data
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Microsoft.Playwright, version: "1.66" }] }
+
+stem: |
+  The Shop keeps one cart per customer in its database. The code below (a fragment) is a
+  test in the class `CartTests`. It uses Microsoft.Playwright 1.66. A test in the class
+  `DiscountTests` does the same with product 8. Each test has a browser context of its
+  own, and the cart is emptied after each test. Alone, each test passes. When both run at
+  the same time, they often fail, because the cart page lists two products. Which change
+  makes both pass reliably in parallel?
+
+code:
+  lang: csharp
+  text: |
+    await SignInAsync(page, "anna@shop.example");
+    await page.GotoAsync("/products/7");
+    await page.GetByRole(AriaRole.Button, new() { Name = "Add to cart" }).ClickAsync();
+    // The Shop then opens the cart page, which has one list item per product.
+    await Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+
+options:
+  - { id: a, text: "Let each test create a customer of its own and sign in as that customer" }
+  - { id: b, text: "Let each test start a browser of its own instead of only its own context" }
+  - { id: c, text: "Let each test empty the cart also before it adds its product to the cart" }
+  - { id: d, text: "Let each test wait up to 20 seconds until the cart has only one product" }
+answer: a
+
+explanation:
+  takeaway: >-
+    End-to-end tests that run in parallel must not change the same data on the server. Let
+    each test create the customer, order or product that it changes.
+  details: |
+    A browser context separates cookies and storage, so each test has a session of its
+    own. But both sessions belong to Anna, and the Shop keeps one cart for her. When the
+    tests overlap, a test can find the other's product in it.
+
+    With a customer per test, there is a cart per test, however the tests overlap. The
+    test can create the customer through the Shop's API, with an address that no other test
+    uses, such as `$"{Guid.NewGuid()}@shop.example"`.
+
+    b is tempting, but a second browser, like a second context, separates only what the
+    browser stores, not the rows in the Shop's database. With c, both tests can empty the
+    cart first, and then both add a product. With d, the count doesn't get back to one: the
+    other test's product stays in the cart until that test ends, and then the whole cart is
+    emptied.
+
+sources:
+  - kind: proof
+    title: "EF Core: Testing against your production database system, tests which modify data"
+    url: https://learn.microsoft.com/en-us/ef/core/testing/testing-with-the-database#tests-which-modify-data
+    look_for: "Tests that modify data in the same database may interfere with one another; tests that only read data can't."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Playwright (Node.js docs, no .NET version of this section): Shared account in all tests"
+    url: https://playwright.dev/docs/auth#basic-shared-account-in-all-tests
+    look_for: "Tests that modify server-side state and run in parallel must use different accounts. The rule is about the server, so it holds for tests in .NET too."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Playwright for .NET: Isolation"
+    url: https://playwright.dev/dotnet/docs/browser-contexts#what-is-test-isolation
+    look_for: "With a browser context, each test has its own local storage, session storage and cookies, even when all tests run in a single browser."
+    checked: 2026-12-30
+  - kind: further
+    title: "Playwright (Node.js docs): Give each test its own backend data"
+    url: https://playwright.dev/docs/test-parallel#give-each-test-its-own-backend-data
+    look_for: "Two tests that create or edit the same record race with each other; derive a unique identifier per test, so that parallel tests don't collide."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/e2e-testing-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer found no overlap in which b, c or d helps, on a static or a live cart page, and confirmed that tests that modify the same data interfere." }
+
+status: verified
