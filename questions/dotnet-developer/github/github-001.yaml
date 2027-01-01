@@ -1,0 +1,61 @@
+id: github-001
+roadmap: dotnet-developer
+node: github
+concept: squash-merge-forgets-the-branch-commits
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: GitHub }] }
+
+stem: |
+  On GitHub, your team merges pull requests with "Squash and merge". Your branch `discounts`
+  has three commits, and its pull request into `main` is merged this way. You keep the
+  branch. In the same clone, you change a line from the first pull request again, commit,
+  push and open a second pull request. It lists four commits instead of one, and GitHub
+  reports a conflict, although nobody else has changed `main`. Why?
+
+options:
+  - { id: a, text: "The squash commit on `main` leaves out some changes of the first three commits" }
+  - { id: b, text: "`main` has one new commit with the changes, but not the branch's own commits" }
+  - { id: c, text: "The squash rewrote the branch `discounts` on GitHub, but not the one in your clone" }
+  - { id: d, text: "A branch can be merged only once, so its second pull request starts from zero" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A squash merge puts one new commit on `main` that isn't linked to the branch's commits.
+    Delete the branch after the merge, and start the next one from `main`.
+  details: |
+    To compare two branches, Git looks for the last commit that both have. After the squash,
+    that is still the commit from which you created `discounts`. So the second pull request
+    lists the three old commits again. Since that commit, both sides have changed the same
+    line: `main` in the squash commit, and your branch in its own commits. That is the
+    conflict.
+
+    The tempting answer is d. But after a normal merge commit, `main` contains the branch's
+    commits, and a second pull request lists only the new one. a is wrong, because the squash
+    commit has the same files as the branch. c is wrong too: the merge doesn't touch the
+    branch, so your push worked without force.
+
+    If you have already continued on the old branch, take over only the new commits:
+    `git rebase --onto origin/main <last merged commit>`.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Squashing and merging a long-running branch"
+    url: https://docs.github.com/en/pull-requests/reference/pull-request-merges#squashing-and-merging-a-long-running-branch
+    look_for: "If you keep working on the same head branch after a squash merge, later pull requests can include commits that were already squashed, and merge conflicts become more likely."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Squash and merge your commits"
+    url: https://docs.github.com/en/pull-requests/reference/pull-request-merges#squash-and-merge-your-commits
+    look_for: "Squashing turns all commits of the pull request into one commit on the base branch; they aren't preserved as separate commits there."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/github-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that main lacks the branch's commits after a squash merge, so the old commits come back and the same line conflicts, and that a normal merge commit avoids both." }
+
+status: verified

@@ -1,0 +1,81 @@
+id: github-actions-001
+roadmap: dotnet-developer
+node: github-actions
+concept: fork-pull-request-gets-no-secrets
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: GitHub Actions }] }
+
+stem: |
+  The public GitHub repository of Shop has the workflow below and a repository secret
+  with the name `PAYMENTS_KEY`. The tests send this key to the test server of a payment
+  provider. They pass for pull requests from the repository's own branches. Then
+  somebody opens a pull request from a fork, which changes only the README, and a
+  maintainer approves the run. Now the tests fail: the test server answers
+  `401 Unauthorized`. Why?
+
+code:
+  lang: yaml
+  text: |
+    on: pull_request
+    jobs:
+      test:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+          - uses: actions/setup-dotnet@v6
+            with:
+              dotnet-version: "10.0.x"
+          - run: dotnet test
+            env:
+              PAYMENTS_KEY: ${{ secrets.PAYMENTS_KEY }}
+
+options:
+  - { id: a, text: "GitHub took the secret from the fork, where nobody has set one with that name" }
+  - { id: b, text: "GitHub masked the secret as `***`, and the tests sent these characters as the key" }
+  - { id: c, text: "GitHub gave the run a read-only `GITHUB_TOKEN`, which isn't allowed to read secrets" }
+  - { id: d, text: "GitHub passed no repository secret to the run from the fork, so the key was empty" }
+answer: d
+
+explanation:
+  takeaway: >-
+    In a public repository, a `pull_request` run from a fork gets no secrets except a
+    read-only `GITHUB_TOKEN`. An expression that reads a secret then gives an empty string.
+  details: |
+    The author of a fork can change the tests and the workflow, so they could steal a
+    secret that the run gets. An approval lets the run start, but adds no secrets.
+
+    c is the tempting one, because the token of such a run is read-only. But a workflow
+    doesn't use that token to read secrets, so more rights for it wouldn't help. a is
+    wrong, because a secret in the fork wouldn't reach the run either. b mixes up the
+    log with the value: GitHub writes `***` only in the log.
+
+    Make the tests that need the key skip themselves when it's empty, and run them on a
+    `push` to the main branch. Don't switch to `pull_request_target` for this. Its runs
+    get the secrets, so code from the fork could steal them once you check it out and run
+    it. Public repositories block that event by default.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Events that trigger workflows, Workflows in forked repositories"
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories
+    look_for: "Except for GITHUB_TOKEN, secrets aren't passed to the runner when a workflow is triggered from a fork, and the token is read-only in pull requests from forks."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Using secrets in GitHub Actions, Using secrets in a workflow"
+    url: https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#using-secrets-in-a-workflow
+    look_for: "An expression that refers to a secret that isn't set returns an empty string."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Securely using pull_request_target, Risks"
+    url: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#risks-of-pull_request_target
+    look_for: "For pull requests from forks, pull_request withholds secrets because the fork controls the code; pull_request_target gets them, which is insecure once the fork's code is checked out and run. The next section says that public repositories block the event by default."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed in GitHub's docs that runs from forks get no secrets except a read-only token, that an unset secret is an empty string, and that approval adds none." }
+
+status: verified

@@ -1,0 +1,73 @@
+id: azure-pipelines-002
+roadmap: dotnet-developer
+node: azure-pipelines
+concept: secret-variable-must-be-mapped
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Azure Pipelines }] }
+
+stem: |
+  The integration tests of the Shop read a connection string from the environment variable
+  `SHOP_DB`. Azure Pipelines runs them with the YAML below (a fragment). `ShopDb` is a
+  variable in the pipeline's settings. The tests passed until a teammate turned on "Keep
+  this value secret" for `ShopDb`. Since then, the tests find nothing in `SHOP_DB`. Which
+  change gives them the value and keeps it secret?
+
+code:
+  lang: yaml
+  text: |
+    variables:
+      SHOP_DB: $(ShopDb)
+
+    steps:
+    - script: dotnet test Shop.IntegrationTests
+
+options:
+  - { id: a, text: "Move the line `SHOP_DB: $(ShopDb)` from `variables` to an `env` block of the test step" }
+  - { id: b, text: "Write `SHOP_DB: ${{ variables.ShopDb }}` in the `variables` block instead of `$(ShopDb)`" }
+  - { id: c, text: "Rename `ShopDb` to `SHOP_DB` in the pipeline's settings and remove the `variables` block" }
+  - { id: d, text: "Move `ShopDb` to a variable group as a secret and add the group to the `variables` block" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Azure Pipelines doesn't put secret variables into the environment of a script. Map each
+    one with `env` on the step that needs it.
+  details: |
+    Normal variables become environment variables of the scripts, so the `variables` block was
+    enough at first. A secret isn't passed on in this way, and neither is a variable that gets
+    its value from a secret. The step has to ask for it: add `env:` with
+    `SHOP_DB: $(ShopDb)` to the `script` step. Other steps don't get the value.
+
+    The tempting answer c works for a normal variable. A secret isn't in the environment under
+    its own name either. It makes no difference whether the secret comes from the settings or
+    from a variable group (d). And `${{ }}` is filled in before the run starts, when variables
+    from the settings aren't available yet (b).
+
+    Don't write `$(ShopDb)` into the command itself: some operating systems log the command
+    line, and the secret with it.
+
+sources:
+  - kind: proof
+    title: "Azure Pipelines: Define variables, Set secret variables"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#secret-variables
+    look_for: "Secret variables aren't exported as environment variables; a global variable that takes its value from a secret doesn't work either, while env on the step does."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Reference secret variables in variable groups"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#reference-secret-variables-in-variable-groups
+    look_for: "The secret variable token from a variable group is mapped to an environment variable with env before the script reads it."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Azure Pipelines: Template expressions, Context"
+    url: https://learn.microsoft.com/en-us/azure/devops/pipelines/process/template-expressions?view=azure-devops#context
+    look_for: "A template expression can't see runtime variables, such as those stored on the pipeline, because templates are expanded early in the run."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer matched each option with the docs: a variable that takes its value from a secret stays empty, env on the step works, and a rename or a variable group changes nothing." }
+
+status: verified

@@ -1,0 +1,82 @@
+id: github-actions-003
+roadmap: dotnet-developer
+node: github-actions
+concept: expression-in-a-script-becomes-code
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: GitHub Actions }] }
+
+stem: |
+  The public GitHub repository of Shop has the workflow below. `Triage` is a small .NET
+  app that gets the title of a new issue as an argument and labels the issue. Somebody
+  opened an issue with a special title, and the runner carried out a command that was
+  part of the title. Which change prevents this for every possible title?
+
+code:
+  lang: yaml
+  text: |
+    on:
+      issues:
+        types: [opened]
+    permissions:
+      contents: read
+      issues: write
+    jobs:
+      triage:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+          - run: dotnet run --project tools/Triage -- "${{ github.event.issue.title }}"
+            env:
+              GH_TOKEN: ${{ github.token }}
+
+options:
+  - { id: a, text: "Put the expression in single quotes: `'${{ github.event.issue.title }}'`" }
+  - { id: b, text: "Let GitHub escape the title: `${{ toJSON(github.event.issue.title) }}`" }
+  - { id: c, text: "Set `TITLE` to the expression under `env`, and pass `\"$TITLE\"` to the app" }
+  - { id: d, text: "Set `TITLE` to the expression under `env`, and pass `\"${{ env.TITLE }}\"` to the app" }
+answer: c
+
+explanation:
+  takeaway: >-
+    The runner puts the value of `${{ }}` into the script before the shell reads it. Pass
+    untrusted text through an environment variable instead, and quote the variable.
+  details: |
+    The runner replaces the expressions in `run`, writes the result to a script file and
+    starts Bash with it. So a title such as `$(printenv GH_TOKEN)` becomes a part of the
+    script, and Bash can't tell it from your own code. With c, the script contains
+    just `"$TITLE"`. Bash puts in the value at run time and doesn't read it as code.
+
+    d is the tempting one. It sets the same variable, but reads it with another
+    expression, so the title still ends up in the script. With a, a single quote in the
+    title ends the quoted text. b escapes the double quotes, but Bash also runs `$(...)`
+    inside double quotes.
+
+    Here, anyone who can open an issue could use a token that may change issues. Texts and
+    titles of pull requests, branch names and commit messages are untrusted too.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Script injections, Example of a script injection attack"
+    url: https://docs.github.com/en/actions/concepts/security/script-injections#example-of-a-script-injection-attack
+    look_for: "Before the shell script runs, the expressions inside ${{ }} are evaluated and replaced by their values, which makes the script vulnerable to command injection."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Secure use reference, Use an intermediate environment variable"
+    url: https://docs.github.com/en/actions/reference/security/secure-use#use-an-intermediate-environment-variable
+    look_for: "For inline scripts, set the expression's value to an environment variable; the value is then used as a variable and doesn't take part in generating the script."
+    checked: 2026-12-30
+  - kind: further
+    title: "actions/runner v2.339.1: ScriptHandler.cs, the script file of a step"
+    url: https://github.com/actions/runner/blob/v2.339.1/src/Runner.Worker/Handlers/ScriptHandler.cs#L281-L285
+    look_for: "The runner writes the script of a run step to a file."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/github-actions-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only the shell variable keeps every title out of the script, and that env.TITLE is replaced in the script like the original expression; the note on the runner's source now says only what the lines show." }
+
+status: verified

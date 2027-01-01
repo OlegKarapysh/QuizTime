@@ -1,0 +1,77 @@
+id: git-001
+roadmap: dotnet-developer
+node: git
+concept: reverted-merge-still-counts-as-merged
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Git, version: "2.56" }] }
+
+stem: |
+  In the Shop repository (Git 2.56), the branch `discounts` adds the file
+  `DiscountCalculator.cs`. After it was merged into `main`, the tests failed, because
+  nobody had registered the class in `Program.cs`. The team reverted the merge, added the
+  registration on `discounts` and merged the branch again, as below. Now `main` has the
+  registration, but `DiscountCalculator.cs` is missing. Why?
+
+code:
+  lang: shell
+  text: |
+    git switch main
+    git merge discounts         # merge commit 7c1e2f4
+    git revert -m 1 7c1e2f4     # the tests failed
+    git switch discounts
+    # Add the registration to Program.cs
+    git commit -am "Register DiscountCalculator"
+    git switch main
+    git merge discounts         # no conflicts
+
+options:
+  - { id: a, text: "The revert also removed the old commits from `discounts`, so only the fix was left there" }
+  - { id: b, text: "The second merge was a fast-forward, which adds only the newest commit of a branch" }
+  - { id: c, text: "The old commits still belong to the history of `main`, so Git merged only the new one" }
+  - { id: d, text: "A merge skips commits that are older than the last commit on `main`, here the revert" }
+answer: c
+
+explanation:
+  takeaway: >-
+    Reverting a merge undoes its changes, but its commits stay in the history. When you
+    merge the branch again, Git brings in only the commits added after the first merge.
+  details: |
+    To merge, Git looks for the last commit that both branches share. Here that's the old
+    end of `discounts`, because the first merge made it part of `main`. Since that commit,
+    `main` has deleted the file (the revert), and `discounts` has only added the
+    registration. The merge keeps both changes, so the file stays deleted.
+
+    To get the file back, revert the revert: run `git revert` on `main` with the hash of
+    the revert commit. This works before the second merge and after it.
+
+    The tempting d is wrong: Git follows the links between commits, not their dates. a is
+    wrong, because a revert is a new commit on `main` and doesn't change `discounts`. b is
+    wrong, because `main` has commits that `discounts` doesn't have, so Git can't
+    fast-forward. Besides, a fast-forward brings in all new commits.
+
+sources:
+  - kind: proof
+    title: "Git 2.56.1 documentation, How to revert a faulty merge: reverts and history"
+    url: https://github.com/git/git/blob/v2.56.1/Documentation/howto/revert-a-faulty-merge.adoc?plain=1#L46-L78
+    look_for: "After a reverted merge, merging the updated branch brings none of the earlier changes, because a revert undoes the data but not the history, and future merges see the merge as the last shared state."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, git revert, page for 2.54.0 to 2.56.1: --mainline"
+    url: https://git-scm.com/docs/git-revert/2.54.0#Documentation/git-revert.txt---mainlineparent-number
+    look_for: "Later merges only bring in changes from commits that aren't ancestors of the previously reverted merge."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git 2.56.1 documentation, How to revert a faulty merge: revert the revert"
+    url: https://github.com/git/git/blob/v2.56.1/Documentation/howto/revert-a-faulty-merge.adoc?plain=1#L139-L144
+    look_for: "If the branch was fixed by adding corrections on top, the right thing to do is a revert of the previous revert."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/git-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the old end of discounts is the merge base of the second merge, that no option but c explains the result, and that reverting the revert works before and after that merge." }
+
+status: verified

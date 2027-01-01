@@ -1,0 +1,72 @@
+id: ci-cd-003
+roadmap: dotnet-developer
+node: ci-cd
+concept: pipe-hides-the-exit-code
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Bash, version: "5.3" }] }
+
+stem: |
+  One step in the pipeline of the Shop (.NET 10) runs the script below. The runner starts
+  it with `bash -e` (Bash 5.3), so that it stops at the first command that fails. Since
+  this morning, one test of the Shop fails. Still, the step publishes the app and
+  succeeds. Why?
+
+code:
+  lang: shell
+  text: |
+    dotnet build Shop.slnx -c Release
+    dotnet test Shop.slnx -c Release --no-build | tee test.log
+    dotnet publish Shop.Api -c Release --no-build -o out
+
+options:
+  - { id: a, text: "`dotnet test` exits with 0 when all tests have run, even if some of them failed" }
+  - { id: b, text: "The pipe has the exit code of `tee`, which is 0, and not that of `dotnet test`" }
+  - { id: c, text: "`bash -e` stops at errors in the script itself, not when a program it starts fails" }
+  - { id: d, text: "`tee` moves the output to the file, so the runner doesn't see that a test failed" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A pipeline step fails by its exit code. A Bash pipe returns the code of its last
+    command, unless `pipefail` is on, so an earlier failure can get lost.
+  details: |
+    `dotnet test` does exit with an error code when a test fails. But the pipe as a whole
+    returns the code of its last command, and `tee` wrote its file without a problem. For
+    `bash -e`, nothing failed, so the script goes on.
+
+    Put `set -o pipefail` at the top of the script. Then the pipe fails if any of its
+    commands fails, and the script stops before the publish.
+
+    d is tempting, but `tee` writes to the file and to the output, so the failed test is
+    in the log of the step too. It doesn't matter there, because the exit code decides. c
+    is wrong: without the pipe, `bash -e` would stop after `dotnet test`.
+
+    In GitHub Actions, `shell: bash` turns `pipefail` on, for one step or, under
+    `defaults`, for all of them. If no shell is set at all, a Linux step runs without it.
+
+sources:
+  - kind: proof
+    title: "Bash Reference Manual 5.3: Pipelines"
+    url: https://tiswww.case.edu/php/chet/bash/bashref.html#Pipelines
+    look_for: "The exit status of a pipeline is that of its last command, unless pipefail is enabled; then it's that of the last command that failed, or zero if none did."
+    checked: 2026-12-30
+  - kind: proof
+    title: "dotnet test with VSTest: Exit codes"
+    url: https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-test-vstest#exit-codes
+    look_for: "dotnet test returns 0 for success and 1 for failure, for example when one or more tests failed."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Actions workflow syntax: jobs.<job_id>.steps[*].shell"
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+    look_for: "If no shell is set, a Linux step runs with bash -e; shell: bash also adds -o pipefail. The shell of a step overrides the job's default."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/ci-cd-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer confirmed that the pipe returns the exit code of tee, that the check tests each wrong option against a control of its own, and that all three sources state their claims." }
+
+status: verified

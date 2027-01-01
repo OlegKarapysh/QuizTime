@@ -1,0 +1,87 @@
+id: jenkins-005
+roadmap: dotnet-developer
+node: jenkins
+concept: when-is-checked-after-the-agent
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Jenkins, version: "2.580" }] }
+
+stem: |
+  The Shop's pipeline on Jenkins LTS 2.580 deploys only if someone switches on the
+  parameter `DEPLOY`. One single agent has the label `production`, and it is often busy
+  for hours. Builds with `DEPLOY` switched off finish the stage `Build` quickly, but then
+  they wait for this agent. When it is free at last, their log says `Stage "Deploy"
+  skipped due to when conditional`. Why do these builds wait?
+
+code:
+  lang: text
+  text: |
+    pipeline {
+        agent none
+        parameters {
+            booleanParam(name: 'DEPLOY', defaultValue: false)
+        }
+        stages {
+            stage('Build') {
+                agent { label 'linux' }
+                steps { sh './build.sh' }
+            }
+            stage('Deploy') {
+                agent { label 'production' }
+                when { expression { params.DEPLOY } }
+                steps { sh './deploy.sh' }
+            }
+        }
+    }
+
+options:
+  - { id: a, text: "Jenkins reserves the agents of all stages at the start and gives them back at the end" }
+  - { id: b, text: "`expression` runs its code on the agent of the stage, so Jenkins needs the agent for it" }
+  - { id: c, text: "Jenkins takes the agent of a stage first and checks its `when` condition afterwards" }
+  - { id: d, text: "`when` is written below `agent`, and Jenkins runs a stage's parts from top to bottom" }
+answer: c
+
+explanation:
+  takeaway: >-
+    By default, Jenkins takes the agent of a stage before it checks the `when` condition.
+    With `beforeAgent true` in the `when` block, it checks the condition first.
+  details: |
+    The stage `Deploy` needs an agent with the label `production`. While the only one is
+    busy, the build waits in the queue. When it gets the agent, Jenkins checks the
+    condition, skips the steps and gives the agent back.
+
+    Write `beforeAgent true` into the `when` block. Then Jenkins checks the condition
+    without the agent, and a skipped stage doesn't ask for one. The condition can't use
+    the agent's files then: in this pipeline, `fileExists` would fail.
+
+    d is tempting, because code usually runs from top to bottom. But the order doesn't
+    matter here: with `when` above `agent`, the builds wait too. b is wrong, because the
+    Groovy code of a pipeline runs on the controller, not on the agent. a is wrong,
+    because a build asks for an agent when it reaches the stage. That's why `Build` could
+    finish first.
+
+sources:
+  - kind: proof
+    title: "Pipeline Syntax: Evaluating when before entering agent in a stage"
+    url: https://www.jenkins.io/doc/book/pipeline/syntax/#evaluating-when-before-entering-agent-in-a-stage
+    look_for: "By default, the when condition is evaluated after entering the agent of the stage; with beforeAgent true, it is evaluated first, and the agent is only entered if it is true."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Pipeline Best Practices: Avoiding complex Groovy code in Pipelines"
+    url: https://www.jenkins.io/doc/book/pipeline/pipeline-best-practices/#avoiding-complex-groovy-code-in-pipelines
+    look_for: "The Groovy code of a pipeline is always executed on the controller."
+    checked: 2026-12-31
+  - kind: proof
+    title: "Pipeline: Basic Steps: fileExists"
+    url: https://www.jenkins.io/doc/pipeline/steps/workflow-basic-steps/#fileexists-verify-if-file-exists-in-workspace
+    look_for: "fileExists checks for a file on the current node and must run inside a node context."
+    checked: 2026-12-31
+
+verification:
+  method: run
+  check: checks/jenkins-005/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-31 }
+  audit: { verdict: pass, date: 2026-12-31, notes: "The reviewer confirmed that the build waits because the agent comes before the condition, that the same expression works without an agent under beforeAgent, that the order in the file changes nothing, and that all three pages state their claims." }
+
+status: verified

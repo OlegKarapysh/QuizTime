@@ -290,6 +290,26 @@
   area: ASP.NET Core / APIs
   nodes: [testcontainers]
 
+- id: fork-pull-request-gets-no-secrets
+  idea: "A pull_request run from a fork gets no secrets except a read-only GITHUB_TOKEN, so an expression that reads a secret gives an empty string"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
+- id: cache-entry-never-changes
+  idea: "A saved cache entry can't be changed, so its key needs a hash of the lock files for new dependencies to get a new entry"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
+- id: expression-in-a-script-becomes-code
+  idea: "An expression in a run step is replaced before the shell starts, so untrusted text in it can run commands; an environment variable keeps it data"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
+- id: jobs-do-not-share-files
+  idea: "Each job on a GitHub-hosted runner starts on a new machine, so files must be handed to another job as an artifact"
+  area: "Tools, DevOps & cloud"
+  nodes: [github-actions]
+
 - id: memory-cache-size-limit-is-opt-in
   idea: "MemoryCache doesn't measure anything: a size limit counts the sizes that the entries declare, and once it is set every entry must declare one"
   area: ASP.NET Core / APIs
@@ -546,6 +566,26 @@
   idea: "Migrate throws when the model differs from the last migration's snapshot, and seed data that changes on every build always differs"
   area: EF Core & PostgreSQL
   nodes: [ef-migrations]
+
+- id: rebuild-can-change-the-artifact
+  idea: "Building the same commit again can give a different result, for example through a new package in the feed, so every environment gets the artifact that was tested"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd]
+
+- id: schema-change-must-fit-both-app-versions
+  idea: "During a rolling release old and new versions use one database, so a rename or a drop is split into steps that both versions can work with"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd, ef-migrations, database-design]
+
+- id: pipe-hides-the-exit-code
+  idea: "A pipeline step fails by its exit code, and a Bash pipe returns the code of its last command, so a failed dotnet test before tee is lost without pipefail"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd, linux, github-actions]
+
+- id: moving-image-tag-loses-the-old-release
+  idea: "A tag such as latest points to the newest push, so going back to an old release needs a tag of its own, or the digest, for every build"
+  area: "Tools, DevOps & cloud"
+  nodes: [ci-cd, docker]
 
 - id: float-cannot-hold-decimal-money
   idea: "double precision stores binary approximations of decimal amounts, so sums drift and comparisons fail; money needs numeric"
@@ -1010,6 +1050,26 @@
   area: "Tools, DevOps & cloud"
   nodes: [dotnet-cli, docker]
 
+- id: reverted-merge-still-counts-as-merged
+  idea: "Reverting a merge undoes its changes but not its history, so merging the branch again brings only later commits"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
+- id: reflog-finds-commits-without-a-branch
+  idea: "Commits that no branch points to any more, as after a hard reset or a deleted branch, can be found in the reflog for a while"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
+- id: gitignore-skips-tracked-files
+  idea: ".gitignore affects only untracked files, so a tracked file must be removed from the index first"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
+- id: force-with-lease-refuses-unseen-commits
+  idea: "A plain force push overwrites commits that others pushed meanwhile; --force-with-lease refuses when the branch has moved since the last fetch"
+  area: "Tools, DevOps & cloud"
+  nodes: [git]
+
 - id: localhost-is-the-container-itself
   idea: "Inside a container, localhost is the container, so an app that listens there can't be reached from outside"
   area: "Tools, DevOps & cloud"
@@ -1024,6 +1084,26 @@
   idea: "Files written inside a container are gone when it is replaced, also the data protection keys that cookies depend on"
   area: "Tools, DevOps & cloud"
   nodes: [docker]
+
+- id: squash-merge-forgets-the-branch-commits
+  idea: "A squash merge puts one new commit on the target branch, not linked to the branch's own commits, so the next pull request of that branch shows them again and tends to conflict"
+  area: "Tools, DevOps & cloud"
+  nodes: [github, git]
+
+- id: codeowners-last-match-wins
+  idea: "In CODEOWNERS the last pattern that matches a file decides alone, so a general pattern at the end takes over from the specific ones before it"
+  area: "Tools, DevOps & cloud"
+  nodes: [github]
+
+- id: skipped-required-check-stays-pending
+  idea: "A workflow skipped by a path filter leaves its required check pending and blocks the merge, while a job skipped by its if condition counts as successful"
+  area: "Tools, DevOps & cloud"
+  nodes: [github, github-actions]
+
+- id: pushed-secret-stays-in-the-history
+  idea: "A secret that was pushed must be revoked, because a commit that deletes it leaves it in the history, and clones and forks keep it even after a rewrite"
+  area: "Tools, DevOps & cloud"
+  nodes: [github]
 
 - id: nvarchar-parameter-scans-a-varchar-index
   idea: "A .NET string goes to SQL Server as nvarchar; compared with a varchar column it converts the column, which can turn an index seek into a scan"
@@ -1044,6 +1124,26 @@
   idea: "SQL Server compiles a procedure's plan for the parameter values of one call and reuses it for others, for which it can be a bad plan"
   area: "Tools, DevOps & cloud"
   nodes: [sql-server, stored-procedures]
+
+- id: custom-condition-replaces-succeeded
+  idea: "In Azure Pipelines, a condition replaces the default succeeded(), so a step, job or stage that only checks the branch also runs after a failure"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
+- id: secret-variable-must-be-mapped
+  idea: "Azure Pipelines doesn't put secret variables into the environment of a script; each step that needs one maps it with env"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
+- id: output-variable-needs-its-job-and-step
+  idea: "A variable that a script sets reaches another job only as an output variable of a named step, read through dependencies or stageDependencies"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
+
+- id: template-expression-is-read-before-the-run
+  idea: "Azure Pipelines works out ${{ }} when it expands the YAML, before the run starts, so a value that a script sets later can't change it"
+  area: "Tools, DevOps & cloud"
+  nodes: [azure-pipelines]
 
 - id: replace-writes-back-the-whole-document
   idea: "Replacing a loaded document writes back every field as it was at loading, so changes that others made in between are lost; an update with $set touches only its own fields"
@@ -1084,6 +1184,26 @@
   idea: "A bulk request to Elasticsearch succeeds as a whole even when some of its items failed; each item has its own result that the code must check"
   area: "Tools, DevOps & cloud"
   nodes: [elasticsearch]
+
+- id: double-quotes-put-the-secret-in-the-command
+  idea: "In a double-quoted string, Groovy writes a secret into the shell script itself, where its special characters act as code; with single quotes, the shell reads it from the environment"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
+- id: input-inside-an-agent-holds-an-executor
+  idea: "A Jenkins pipeline that waits for input inside an agent keeps its executor all the time; outside of every agent, it waits without one"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
+- id: unstable-build-runs-the-next-stage
+  idea: "Failed tests that the junit step records make a Jenkins build UNSTABLE, not FAILURE, and the next stages of an unstable build still run by default"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
+
+- id: when-is-checked-after-the-agent
+  idea: "Jenkins checks the when condition of a stage after it has entered the stage's agent, so a skipped stage waits for the agent too, unless beforeAgent is true"
+  area: "Tools, DevOps & cloud"
+  nodes: [jenkins]
 
 - id: dynamodb-limit-counts-before-the-filter
   idea: "DynamoDB applies Limit and the read capacity to the items it reads, and the filter only afterwards, so a page can hold fewer matches than exist"

@@ -1,0 +1,64 @@
+id: git-002
+roadmap: dotnet-developer
+node: git
+concept: reflog-finds-commits-without-a-branch
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Git, version: "2.56" }] }
+
+stem: |
+  In your clone of the Shop repository (Git 2.56), you made three commits on the new local
+  branch `discounts`. You haven't pushed them, and no other branch or tag contains them.
+  A few minutes later you ran `git reset --hard HEAD~3` by mistake, and the three commits
+  are gone from the branch. How do you get them back?
+
+options:
+  - { id: a, text: "Find the newest of them in `git reflog`, then run `git reset --hard` with its hash" }
+  - { id: b, text: "Find the newest of them in `git log --all`, then run `git reset --hard` with its hash" }
+  - { id: c, text: "Find their changes in `git stash list`, then run `git stash apply` with that entry" }
+  - { id: d, text: "Find the reset in `git log`, then run `git revert` with its hash to undo the reset" }
+answer: a
+
+explanation:
+  takeaway: >-
+    A reset moves the branch, but doesn't delete the commits. The reflog lists where `HEAD`
+    was before, so you can find a lost commit and go back to it.
+  details: |
+    `git reflog` shows every move of `HEAD` in your clone, the newest first: here the
+    reset, and below it your three commits. The newest commit leads to the other two, so
+    one reset to its hash brings back all three.
+
+    The tempting b is wrong: `--all` means all branches, tags and other refs, and none of
+    them leads to these commits any more. c is wrong, because a reset doesn't stash
+    anything. d is wrong, because a reset isn't a commit, so `git log` doesn't list it and
+    there is nothing to revert.
+
+    Don't wait for months: by default, `git gc` removes reflog entries of such commits when
+    they are older than 30 days, and later the commits too. The reflog is local, so a new
+    clone doesn't have it. Changes that you hadn't committed aren't in it either.
+
+sources:
+  - kind: proof
+    title: "Git documentation, git reflog, page for 2.51.1 to 2.56.1: Description"
+    url: https://git-scm.com/docs/git-reflog/2.51.1#_description
+    look_for: "Reflogs record when the tips of branches and other references were updated in the local repository; the command shows the reflog of HEAD by default."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, git gc, page for 2.52.0 to 2.56.1: Notes"
+    url: https://git-scm.com/docs/git-gc/2.52.0#_notes
+    look_for: "git gc keeps objects that reflogs reference, which may be commits in branches that were later amended or rewound."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, git gc, page for 2.52.0 to 2.56.1: gc.reflogExpireUnreachable"
+    url: https://git-scm.com/docs/git-gc/2.52.0#Documentation/git-gc.txt-gcreflogExpireUnreachable
+    look_for: "Reflog entries that can't be reached from the current tip are removed when they are older than 30 days by default."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/git-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that the reflog leads back to all three commits, that log --all doesn't cover them, and the 30-day default for reflog entries of such commits." }
+
+status: verified

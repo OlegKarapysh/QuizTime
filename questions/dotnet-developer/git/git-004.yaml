@@ -1,0 +1,67 @@
+id: git-004
+roadmap: dotnet-developer
+node: git
+concept: force-with-lease-refuses-unseen-commits
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: Git, version: "2.56" }] }
+
+stem: |
+  You and a teammate both work on the branch `discounts` of the Shop (Git 2.56, default
+  settings). This morning you pulled the branch and rebased it on `main`. The server
+  rejects a plain `git push` now, because the rebase has rewritten commits that were
+  already pushed. It allows force pushes to this branch. No `git fetch` has run in your
+  clone since the pull, and your teammate may have pushed new commits in the meantime.
+  Which way to push your rebased branch doesn't lose any of them?
+
+options:
+  - { id: a, text: "`git push --force`: it replaces only your own commits and keeps those of your teammate" }
+  - { id: b, text: "`git push --force-with-lease`: it fails if the branch has changed since your last pull" }
+  - { id: c, text: "`git fetch`, then `git push --force-with-lease`: Git then knows about the new commits" }
+  - { id: d, text: "`git push origin --delete discounts`, then `git push`: a new branch overwrites nothing" }
+answer: b
+
+explanation:
+  takeaway: >-
+    `--force-with-lease` replaces the branch on the server only if it's still where your
+    clone last saw it. Commits that you haven't fetched yet make the push fail.
+  details: |
+    Your clone keeps the last known state of the server's branch in `origin/discounts`.
+    With `--force-with-lease`, the push fails if the server's branch has moved since then.
+    In that case, fetch, add your teammate's commits to your branch, for example with
+    `git cherry-pick`, and push again.
+
+    c is the trap. The fetch moves `origin/discounts` to your teammate's commits, but your
+    branch doesn't have them. The states match, so the push removes these commits from the
+    branch. An editor that fetches in the background causes the same problem. Add
+    `--force-if-includes` to `--force-with-lease`, and Git refuses this push too.
+
+    a is wrong, because `--force` replaces the whole branch, whoever made the commits. d
+    deletes the branch with your teammate's commits, and your push then creates it without
+    them.
+
+sources:
+  - kind: proof
+    title: "Git documentation, git push, page for 2.55.0 to 2.56.1: --force-with-lease"
+    url: https://git-scm.com/docs/git-push/2.55.0#Documentation/git-push.txt---force-with-lease
+    look_for: "Without details, the option requires the remote ref to be the same as your remote-tracking branch, and git push fails otherwise; a fetch in the background defeats this protection."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, git push, page for 2.55.0 to 2.56.1: --force"
+    url: https://git-scm.com/docs/git-push/2.55.0#Documentation/git-push.txt---force
+    look_for: "The flag disables the ancestor check and the checks of --force-with-lease, and can cause the remote repository to lose commits."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Git documentation, git push, page for 2.55.0 to 2.56.1: --force-if-includes"
+    url: https://git-scm.com/docs/git-push/2.55.0#Documentation/git-push.txt---force-if-includes
+    look_for: "Together with --force-with-lease, it rejects the forced update if the tip of the remote-tracking ref hasn't been integrated locally."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/git-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer reran the check and confirmed that only the lease without a fetch keeps the teammate's commit; after round 1, the stem and details say more clearly what the lease compares." }
+
+status: verified

@@ -1,0 +1,85 @@
+id: github-actions-004
+roadmap: dotnet-developer
+node: github-actions
+concept: jobs-do-not-share-files
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: GitHub Actions }] }
+
+stem: |
+  A GitHub Actions workflow builds Shop in one job and packs the result in another (a
+  fragment). The job `build` succeeds. Then `pack` fails with `tar: out: Cannot stat: No
+  such file or directory`. Why?
+
+code:
+  lang: yaml
+  text: |
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+          - uses: actions/setup-dotnet@v6
+            with:
+              dotnet-version: "10.0.x"
+          - run: dotnet publish src/Shop.Api -c Release -o out
+      pack:
+        needs: build
+        runs-on: ubuntu-latest
+        steps:
+          - run: tar -czf shop.tar.gz out
+
+options:
+  - { id: a, text: "Each job starts on a new machine, and nothing hands `out` over from `build` to `pack`" }
+  - { id: b, text: "Jobs run at the same time, and `pack` looks for `out` before `build` has written it" }
+  - { id: c, text: "Each step starts in an empty folder, and `out` is gone once the publish step has ended" }
+  - { id: d, text: "A checkout is missing in `pack`, and that step would bring back the files of `build`" }
+answer: a
+
+explanation:
+  takeaway: >-
+    Each job on a GitHub-hosted runner starts on a new machine. To use files of one job in
+    another, upload them as an artifact and download them there.
+  details: |
+    `out` was on the machine of `build`, and that machine isn't used for `pack`. At the
+    end of `build`, upload the folder with `actions/upload-artifact`. At the start of
+    `pack`, download it with `actions/download-artifact`. If you don't need two jobs, pack
+    the folder in one more step of `build` instead: the steps of a job share the machine
+    and its files. That's also why c is wrong.
+
+    d is the tempting one, but a checkout gets the files that are committed to the
+    repository, and `out` isn't one of them. b is wrong, because `needs: build` makes
+    `pack` wait until `build` has succeeded.
+
+    On a self-hosted runner, files of an earlier job can still be there, so this mistake
+    may stay hidden until the jobs run on different machines.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: Workflow syntax, Choosing GitHub-hosted runners"
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#choosing-github-hosted-runners
+    look_for: "On a GitHub-hosted runner, each job runs in a fresh instance of the runner image that runs-on names."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Store and share data with workflow artifacts, Passing data between jobs"
+    url: https://docs.github.com/en/actions/tutorials/store-and-share-data#passing-data-between-jobs-in-a-workflow
+    look_for: "upload-artifact and download-artifact share data between jobs in a workflow; needs makes the later job wait for the earlier one."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Understanding GitHub Actions, Jobs"
+    url: https://docs.github.com/en/actions/get-started/understand-github-actions#jobs
+    look_for: "The steps of a job run on the same runner, so they can share data; a job that depends on another one waits until it has completed."
+    checked: 2026-12-30
+  - kind: further
+    title: "GitHub Docs: Self-hosted runners"
+    url: https://docs.github.com/en/actions/concepts/runners/self-hosted-runners
+    look_for: "Self-hosted runners don't need to have a clean instance for every job."
+    checked: 2026-12-30
+
+verification:
+  method: docs
+  blind_solve: { model: "claude-sonnet-5-5", picked: a, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed in GitHub's docs that each job gets a fresh machine, that steps of one job share files, and that artifacts hand files to another job." }
+
+status: verified

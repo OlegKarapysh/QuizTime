@@ -1,0 +1,75 @@
+id: jenkins-002
+roadmap: dotnet-developer
+node: jenkins
+concept: double-quotes-put-the-secret-in-the-command
+area: "Tools, DevOps & cloud"
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Jenkins, version: "2.580" }] }
+
+stem: |
+  A pipeline on Jenkins LTS 2.580 passes an API key to a deployment script on a Linux
+  agent (a fragment). The new key is `q7$Kx9`, and since then `deploy.sh` gets only `q7`.
+  Jenkins also logs `Warning: A secret was passed to "sh" using Groovy String
+  interpolation, which is insecure.` Which line inside `withCredentials` solves both
+  problems?
+
+code:
+  lang: text
+  text: |
+    withCredentials([string(credentialsId: 'shop-api-key', variable: 'API_KEY')]) {
+        sh "./deploy.sh ${API_KEY}"
+    }
+
+options:
+  - { id: a, text: "`sh \"./deploy.sh '${API_KEY}'\"`" }
+  - { id: b, text: "`sh \"set +x; ./deploy.sh ${API_KEY}\"`" }
+  - { id: c, text: "`sh './deploy.sh ' + API_KEY`" }
+  - { id: d, text: "`sh './deploy.sh \"$API_KEY\"'`" }
+answer: d
+
+explanation:
+  takeaway: >-
+    In double quotes, Groovy writes the secret into the shell script, where its special
+    characters act as code. In single quotes, the shell reads it from the environment.
+  details: |
+    Groovy replaced `${API_KEY}` before the shell started. So the shell got the script
+    `./deploy.sh q7$Kx9`, and read `$Kx9` as an empty variable. A key with a `;` could
+    even start another command.
+
+    In d, Groovy leaves `$API_KEY` alone. `withCredentials` has put the key into the
+    environment, and the shell reads it there. The inner double quotes keep it in one
+    piece.
+
+    a is tempting, because this key arrives complete. But Groovy still writes it into the
+    script, so the warning stays, and a key with a `'` breaks the command. c removes only
+    the warning: `+` builds the same script as before. b only keeps the command out of
+    the log.
+
+    With d, the key is still an argument of `deploy.sh`, which other processes on the
+    agent may see. If the script reads `API_KEY` itself, it needs no argument.
+
+sources:
+  - kind: proof
+    title: "Using a Jenkinsfile: Interpolation of sensitive environment variables"
+    url: https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#interpolation-of-sensitive-environment-variables
+    look_for: "Double-quoted Groovy strings expand the secret before the command goes to the agent, and special characters in it are executed; send a literal string and let the shell read the secret from its environment."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Using a Jenkinsfile: Injection via interpolation"
+    url: https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#injection-via-interpolation
+    look_for: "Interpolated values with special characters such as $, & or ; can run other commands; credentials with such characters can also be mangled, and single quotes avoid both."
+    checked: 2026-12-30
+  - kind: proof
+    title: "Credentials Binding Plugin: withCredentials"
+    url: https://www.jenkins.io/doc/pipeline/steps/credentials-binding/#withcredentials-bind-credentials-to-variables
+    look_for: "The example uses single quotes, so that the shell expands the secret as an environment variable; the double-quoted one is marked as wrong."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/jenkins-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that only d keeps the whole key and gets rid of the warning, that c removes just the warning, and that the three Jenkins pages state the reasons." }
+
+status: verified

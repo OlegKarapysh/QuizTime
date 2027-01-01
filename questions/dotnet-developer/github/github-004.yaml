@@ -1,0 +1,63 @@
+id: github-004
+roadmap: dotnet-developer
+node: github
+concept: pushed-secret-stays-in-the-history
+area: "Tools, DevOps & cloud"
+level: intermediate
+type: single-choice
+targets: { tools: [{ name: GitHub }] }
+
+stem: |
+  Since yesterday, a public GitHub repository has contained an `appsettings.json` with the
+  password of the Billing database. The database accepts connections from the internet.
+  GitHub lists no forks of the repository. Which step is enough to stop strangers from
+  logging in with this password?
+
+options:
+  - { id: a, text: "Delete the password from the file, and push that as a new commit to `main`" }
+  - { id: b, text: "Rewrite the history without the password, and force-push all the branches" }
+  - { id: c, text: "Set a new password in the database, and keep it outside of the repository" }
+  - { id: d, text: "Make the repository private, and remove the users who don't need access" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A secret that was pushed is no longer secret. Make it useless first: change the password
+    or revoke the key. Cleaning the repository comes after that, if at all.
+  details: |
+    While the repository was public, anyone could clone it, and a normal clone holds the
+    whole history. A clone isn't a fork, so it isn't in GitHub's list, and you can't clean it.
+    After c, the old password opens nothing, whoever has it. Then look at the open sessions
+    of the database, and end those you don't know: a new password doesn't close them.
+
+    a leaves the password in the history, and `git log -p` shows it. b is the tempting one.
+    It cleans your branches, but not the clones, and GitHub may still show an old commit to
+    people who know its hash. GitHub recommends a rewrite only for data that you can't
+    revoke, such as personal data. d stops new readers, but not those who have a copy.
+
+    Give the new password to the app in an environment variable or from a secret store.
+
+sources:
+  - kind: proof
+    title: "GitHub Docs: About removing sensitive data from a repository"
+    url: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository#about-removing-sensitive-data-from-a-repository
+    look_for: "If the sensitive data is a secret, first revoke or rotate it; after that, you generally don't need to rewrite the history."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: About sensitive data exposure"
+    url: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository#about-sensitive-data-exposure
+    look_for: "After a rewrite and a force push, the commits may still be accessible in clones and forks, by their hashes in cached views on GitHub, and through pull requests."
+    checked: 2026-12-30
+  - kind: proof
+    title: "GitHub Docs: Side effects of rewriting history"
+    url: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository#side-effects-of-rewriting-history
+    look_for: "GitHub recommends rewriting history only for data that can't be revoked or rotated, such as personal data or intellectual property."
+    checked: 2026-12-30
+
+verification:
+  method: run
+  check: checks/github-004/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2026-12-30 }
+  audit: { verdict: pass, date: 2026-12-30, notes: "The reviewer confirmed that every other step leaves a copy with a working password; the stem now asks about logins with this password, since a new one does not close open sessions." }
+
+status: verified
