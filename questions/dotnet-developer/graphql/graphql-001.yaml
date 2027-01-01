@@ -1,0 +1,76 @@
+id: graphql-001
+roadmap: dotnet-developer
+node: graphql
+concept: resolver-per-row-needs-a-data-loader
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", efcore: "10.0", tools: [{ name: Hot Chocolate, version: "16.8" }] }
+
+stem: |
+  The Shop's GraphQL API (.NET 10, Hot Chocolate 16.8, EF Core 10) finds the customer of
+  an order with the resolver below (a fragment). The query
+  `{ orders { id customer { name } } }` returns 50 orders of 50 different customers, and
+  the log shows 51 SQL queries for it. Which change to the resolver brings that down to 2?
+
+code:
+  lang: csharp
+  text: |
+    [ObjectType<Order>]
+    public static partial class OrderNode
+    {
+        public static Task<Customer?> GetCustomerAsync(
+            [Parent] Order order, ShopContext db, CancellationToken ct)
+            => db.Customers.FirstOrDefaultAsync(c => c.Id == order.CustomerId, ct);
+    }
+
+options:
+  - { id: a, text: "Load the customer with `FindAsync`, which first looks among the loaded entities" }
+  - { id: b, text: "Load the customer with a DataLoader whose method reads a whole list of ids" }
+  - { id: c, text: "Load the customer with a DataLoader whose method reads one id and caches it" }
+  - { id: d, text: "Return the customer as an `IQueryable`, which EF Core joins to the orders" }
+answer: b
+
+explanation:
+  takeaway: >-
+    A resolver runs once for each parent object, so a query in it runs once per row. A
+    DataLoader collects the keys first and reads them all at once.
+  details: |
+    Hot Chocolate calls the resolver once for each order, so 50 orders mean 50 queries
+    after the one for the orders. A DataLoader notes the ids instead. When no other
+    resolver is ready to run, it calls its method once with all 50 ids, and the method
+    reads them with one `IN` query.
+
+    Write a `[DataLoader]` method that takes an `IReadOnlyList<int>` of ids and returns a
+    `Dictionary<int, Customer>`. In the resolver, call `LoadAsync(order.CustomerId, ct)`
+    on the DataLoader that Hot Chocolate generates from it.
+
+    c is the tempting one: it's a DataLoader too, but its method runs once for each id.
+    The cache helps only when orders share a customer, and here each has its own. With a,
+    none of the customers is loaded yet, so each call still sends a query. With d, EF Core
+    has nothing to join: each resolver runs its own query.
+
+sources:
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: DataLoader, The N+1 Problem"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/fetching-data/batching/dataloader.md#user-content-the-n1-problem
+    look_for: "Without a DataLoader, the resolver executes once per object and sends one query each; a DataLoader collects the keys and sends one query for all of them."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: How the Generator Classifies DataLoader Methods"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/fetching-data/batching/dataloader.md#user-content-how-the-generator-classifies-dataloader-methods
+    look_for: "A method that takes a list of keys is called once per batch; a method with a single key parameter fetches each key individually and only caches the results per request."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: How Execution Works"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/fetching-data/batching/dataloader.md#user-content-how-execution-works
+    look_for: "LoadAsync only adds the key to the current batch; once no more resolver work is ready, the batch is sent as one call with all the collected keys."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/graphql-001/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: b, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer ran the check again: 51 queries with the resolver and with a, c and d, 2 with the list DataLoader; the tagged docs state the batching and the one-key case." }
+
+status: verified

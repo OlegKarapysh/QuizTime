@@ -410,6 +410,26 @@
   area: ASP.NET Core / APIs
   nodes: [grpc]
 
+- id: resolver-per-row-needs-a-data-loader
+  idea: "A GraphQL resolver runs once for each parent object, so a query in it runs once per row; a DataLoader collects the keys and reads them all in one query"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
+- id: null-in-a-non-null-field-removes-the-parent
+  idea: "A null or an error in a non-null GraphQL field moves up to the nearest nullable parent, so more than the one field disappears from the answer"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
+- id: graphql-error-can-come-with-status-200
+  idea: "A failed GraphQL resolver gives an entry in errors in an answer with a success status, so a client that checks only the status misses it"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
+- id: protected-field-leaves-the-type-open
+  idea: "An authorization rule on one GraphQL field doesn't protect the type behind it when another field returns the same type; a rule on the type does"
+  area: ASP.NET Core / APIs
+  nodes: [graphql]
+
 - id: websocket-receive-returns-a-fragment
   idea: "One ReceiveAsync call returns at most a part of a WebSocket message; the message is complete only when EndOfMessage is true"
   area: ASP.NET Core / APIs

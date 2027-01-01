@@ -1,0 +1,82 @@
+id: graphql-002
+roadmap: dotnet-developer
+node: graphql
+concept: null-in-a-non-null-field-removes-the-parent
+area: ASP.NET Core / APIs
+level: advanced
+type: single-choice
+targets: { tools: [{ name: Hot Chocolate, version: "16.8" }] }
+
+stem: |
+  The Shop's GraphQL API runs on Hot Chocolate 16.8 with the default settings. Its schema
+  comes from the types below, and nullable reference types are on. The price of `Ink` isn't
+  known yet, so its resolver throws. A client sends this query:
+  `{ shop order(id: 7) { id lines { product price } } }`. What does it get in `data`?
+
+code:
+  lang: csharp
+  text: |
+    public class Query
+    {
+        public string GetShop() => "Corner Shop";
+
+        public Order? GetOrder(int id) => new(id, [new("Pen"), new("Ink")]);
+    }
+
+    public record Order(int Id, List<OrderLine> Lines);
+
+    public record OrderLine(string Product)
+    {
+        public decimal GetPrice() => Product == "Pen"
+            ? 2.50m
+            : throw new InvalidOperationException("No price yet");
+    }
+
+options:
+  - { id: a, text: "`price` of the Ink line is `null`; all the other values are there" }
+  - { id: b, text: "The Ink line in `lines` is `null`; all the other values are there" }
+  - { id: c, text: "`data` is `null` as a whole; not even the value of `shop` is there" }
+  - { id: d, text: "`order` is `null` as a whole; only the value of `shop` is there" }
+answer: d
+
+explanation:
+  takeaway: >-
+    A non-null field can't hold `null`, so an error in it moves up to the nearest parent
+    that may be `null`. One failed value can remove much of the answer.
+  details: |
+    Hot Chocolate reads the schema from the C# types: `decimal` becomes `Decimal!`, and
+    `List<OrderLine>` becomes `[OrderLine!]!`. So the `null` of the failed price can't stay
+    in `price`, in the line or in `lines`. `GetOrder` returns `Order?`, so `order` is the
+    first place that may be `null`. `shop` is a field next to it and keeps its value. The
+    answer also has an entry in `errors` whose `path` leads to the price.
+
+    a is the tempting one. You would get it if `GetPrice` returned `decimal?`. You would
+    get b with `List<OrderLine?>`, and c if `GetOrder` returned `Order`.
+
+    Make a field nullable if it can fail while the rest of the answer is still useful, for
+    example when its value comes from another service.
+
+sources:
+  - kind: proof
+    title: "GraphQL specification, September 2025: Handling Execution Errors"
+    url: https://spec.graphql.org/September2025/#sec-Handling-Execution-Errors
+    look_for: "An error in a non-null position is passed to the parent, and further up until a position that may be null; a list with a non-null item type becomes null as a whole when one item is null."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: Implicit Nullability from C# Types"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/defining-a-schema/non-null.md#user-content-implicit-nullability-from-c-types
+    look_for: "With nullable reference types on, User becomes User! and User? becomes User; value types are non-null unless they have a question mark."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: Non-Null List Items"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/defining-a-schema/non-null.md#user-content-non-null-list-items
+    look_for: "The table maps List<string> to [String!]! and List<string?> to [String]!: both the list and its items are non-null by default."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/graphql-002/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: d, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "The reviewer rebuilt each wrong option with real C# types and got a, b and c only after one nullability changed; the specification states how the null moves up." }
+
+status: verified

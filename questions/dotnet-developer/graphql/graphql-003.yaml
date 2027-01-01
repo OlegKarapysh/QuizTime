@@ -1,0 +1,81 @@
+id: graphql-003
+roadmap: dotnet-developer
+node: graphql
+concept: graphql-error-can-come-with-status-200
+area: ASP.NET Core / APIs
+level: intermediate
+type: single-choice
+targets: { dotnet: "10.0", tools: [{ name: Hot Chocolate, version: "16.8" }] }
+
+stem: |
+  Billing (.NET 10) cancels orders through the Shop's GraphQL API, which runs on Hot
+  Chocolate 16.8 with the default settings. `shop` in the code below (a fragment) is an
+  `HttpClient`. While the Shop's database was down, the resolver of `cancelOrder` threw an
+  exception on every call. Billing still logged each of these orders as cancelled. Why?
+
+code:
+  lang: csharp
+  text: |
+    var response = await shop.PostAsJsonAsync("/graphql", new
+    {
+        query = "mutation ($id: Int!) { cancelOrder(id: $id) { status } }",
+        variables = new { id },
+    });
+    response.EnsureSuccessStatusCode();
+    logger.LogInformation("Order {Id} is cancelled", id);
+
+options:
+  - { id: a, text: "The answer has status 500, but `EnsureSuccessStatusCode` throws only for 4xx" }
+  - { id: b, text: "The answer starts with status 200 before the resolver runs, and that stays" }
+  - { id: c, text: "The answer has status 200, and its body reports the failure in `errors`" }
+  - { id: d, text: "The answer has status 200, and only the Shop's own log shows the failure" }
+answer: c
+
+explanation:
+  takeaway: >-
+    A GraphQL answer can report errors and still have a success status. After the status
+    check, read the body and treat an entry in `errors` as a failure.
+  details: |
+    The request was valid and Hot Chocolate could run it, so the answer has status 200. The
+    exception became an entry in `errors`, and `data` holds no cancelled order.
+    `EnsureSuccessStatusCode` looks only at the status, so the code goes on to the log line.
+
+    a is the tempting one, because a REST API would often answer 500 here. But the method
+    throws for every status outside 200-299, so a 500 would have stopped the code. b is
+    wrong: Hot Chocolate sends the status after the resolver has run. As for d, the answer
+    does show the failure. Hot Chocolate hides only the details, behind the message
+    `Unexpected Execution Error`.
+
+    The GraphQL over HTTP specification of September 2026 recommends status 294 for such
+    answers. Hot Chocolate 16.8 uses it only if you choose that version, and
+    `EnsureSuccessStatusCode` accepts 294 too.
+
+sources:
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: HTTP Transport, September2026"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/server/http-transport.md#user-content-september2026
+    look_for: "A result with both data and errors has status 294 under September2026 and status 200 under Draft20250508, which the section above names as the default."
+    checked: 2027-01-01
+  - kind: proof
+    title: "Hot Chocolate 16.8.3 docs: Errors, Exceptions"
+    url: https://github.com/ChilliCream/graphql-platform/blob/16.8.3/website/content/docs/hotchocolate/resolvers/errors.md#user-content-exceptions
+    look_for: "Hot Chocolate turns an exception of a resolver into an entry in errors with a generic message, and doesn't send the details by default."
+    checked: 2027-01-01
+  - kind: proof
+    title: "GraphQL over HTTP, September 2026: Status Codes"
+    url: https://http-spec.graphql.org/September2026/#sec-Status-Codes
+    look_for: "An answer whose data isn't null must have a 2xx status; an answer with both data and errors should have status 294; 4xx and 5xx aren't appropriate for it."
+    checked: 2027-01-01
+  - kind: proof
+    title: "HttpResponseMessage.EnsureSuccessStatusCode"
+    url: https://learn.microsoft.com/en-us/dotnet/api/system.net.http.httpresponsemessage.ensuresuccessstatuscode?view=net-10.0
+    look_for: "The method throws an HttpRequestException if the status code is outside the range 200-299."
+    checked: 2027-01-01
+
+verification:
+  method: run
+  check: checks/graphql-003/check.cs
+  blind_solve: { model: "claude-sonnet-5-5", picked: c, agreed: true, date: 2027-01-01 }
+  audit: { verdict: pass, date: 2027-01-01, notes: "Status 200 for a result with data and errors is the documented default of 16.8, for both media types; the reviewer confirmed 294 as the opt-in rule of September 2026." }
+
+status: verified
